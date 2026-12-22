@@ -11,7 +11,7 @@ const LIE = {
   side2: { hx: -0.1, hz: -1.48, t: -0.2, h: [-0.2, -0.25], a: [0.4, -0.2], l: [0.25, 0.5, 0], r: [0.85, 1.35, 0], g: [0.25, -0.3] } };
 const lerp = (a, b, k) => a + (b - a) * k;
 
-export function resetFall(s) { const P = s.userData.parts; P.hips.rotation.set(0, P.hips.rotation.y, 0); P.hips.position.x = P.hips.position.z = 0; P.torso.rotation.z = 0; P.head.rotation.z = P.head.rotation.y = 0; P.aim.rotation.y = P.aim.rotation.z = 0; P.legs[0].leg.rotation.y = P.legs[1].leg.rotation.y = 0; if (P.rifle) { P.rifle.position.set(0.09, -0.05, 0); P.rifle.rotation.set(0, 0, 0); } s.userData.fell = false; }
+export function resetFall(s) { const P = s.userData.parts; P.hips.rotation.set(0, P.hips.rotation.y, 0); P.hips.position.x = P.hips.position.z = 0; P.hips.position.x = 0; P.torso.rotation.z = 0; P.head.rotation.z = P.head.rotation.y = 0; P.aim.rotation.y = P.aim.rotation.z = 0; P.legs[0].leg.rotation.y = P.legs[1].leg.rotation.y = 0; if (P.rifle) { P.rifle.position.set(0.09, -0.05, 0); P.rifle.rotation.set(0, 0, 0); } s.userData.fell = false; }
 
 // pick a fall that fits the hit. lx, lz: where the bullet pushes him, in his own frame (x right, z back); v: his speed
 export function chooseFall(part, lx, lz, v, blast) {
@@ -36,15 +36,15 @@ export function poseFall(s, t, F, c0 = 0, slope = null, wound = 0) {
   const wild = Math.sin(k * Math.PI) * (F.kind === 'thrown' ? 1 : F.kind === 'stiff' ? 0.45 : 0.25); // arms and legs fly about on the way down
   P.torso.rotation.set(lerp(-c0 * 0.28 - drop * 0.35 * (1 - turn), L.t, turn), wild * 0.3, wild * 0.12); P.head.rotation.set(lerp(F.kind === 'stiff' && L.hx > 0 ? -0.5 * wild : 0.4 * wild, L.h[0], turn), L.h[1] * turn * 0.4, L.h[1] * turn);
   P.aim.rotation.set(lerp(-0.2 + wild * 0.9, L.a[0], turn), L.a[1] * turn, 0);
-  const leg = (i, l, sd) => { const q = P.legs[i]; q.leg.rotation.set(lerp(-c0 * (i ? 0.35 : 1.15) - drop * (i ? 0.75 : 1.1) - wild * (i ? 0.5 : 0.1), -l[0], turn), 0, l[2] * turn); q.shin.rotation.x = lerp(c0 * (i ? 1.25 : 1.55) + drop * (i ? 1.9 : 1.6) + wild * 0.4, l[1] * -Math.sign(-1), turn); }; leg(0, L.l); leg(1, L.r);
-  if (L.hx < -1) for (const i of [0, 1]) P.legs[i].leg.rotation.x = Math.min(0.12, P.legs[i].leg.rotation.x * (1 - turn) + turn * 0.04);
-  if (wound) { const w = Math.sin(wound * 2.1), q = Math.sin(wound * 0.9 + 1); P.aim.rotation.x = lerp(P.aim.rotation.x, -1.32 + w * 0.05, turn); P.legs[1].leg.rotation.x += turn * (-0.35 + q * 0.18); P.legs[1].shin.rotation.x += turn * (0.5 - q * 0.2); P.head.rotation.x += turn * w * 0.1; P.torso.rotation.x -= turn * (0.12 + w * 0.03); }
+  const leg = (i, l, sd) => { const q = P.legs[i]; q.leg.rotation.set(lerp(c0 * (i ? 0.12 : 1.4) + drop * (i ? 0.75 : 1.1) + wild * (i ? 0.5 : 0.1), l[0], turn), 0, l[2] * turn); q.shin.rotation.x = -lerp(c0 * (i ? 1.62 : 1.42) + drop * (i ? 1.9 : 1.6) + wild * 0.4, l[1] * (L.hx < -1 ? 0.3 : 1), turn); }; leg(0, L.l); leg(1, L.r);
+  if (L.hx < -1) for (const i of [0, 1]) P.legs[i].leg.rotation.x = P.legs[i].leg.rotation.x * (1 - turn) - turn * 0.04;
+  if (wound) { const w = Math.sin(wound * 2.1), q = Math.sin(wound * 0.9 + 1); P.aim.rotation.x = lerp(P.aim.rotation.x, -1.32 + w * 0.05, turn); if (L.hx > -1) { P.legs[1].leg.rotation.x += turn * (0.35 - q * 0.18); P.legs[1].shin.rotation.x -= turn * (0.5 - q * 0.2); } P.head.rotation.x += turn * w * 0.1; P.torso.rotation.x -= turn * (0.12 + w * 0.03); }
   else if (P.rifle && wound === 0) { P.rifle.position.set(0.09 + L.g[0] * turn, -0.05, -0.1 * turn); P.rifle.rotation.set(0, L.g[1] * turn, 0.9 * turn); } // the rifle slips out of his hands
   if (slope) { s.rotation.x = slope[0] * turn; s.rotation.z = slope[1] * turn; }
 }
 
 // a hit he survives: the body jerks the way the bullet pushes. f: 1 → 0
 export function flinch(s, f, lx, lz, part) {
-  const P = s.userData.parts, w = f * f * Math.sin(Math.min(1, (1 - f) * 7 + 0.25) * 1.57); if (part === 'legs') { P.hips.position.y -= w * 0.17; P.legs[lx > 0 ? 1 : 0].shin.rotation.x += w * 0.9; P.legs[lx > 0 ? 1 : 0].leg.rotation.x -= w * 0.5; P.torso.rotation.x -= w * 0.3; P.torso.rotation.z -= w * 0.15 * Math.sign(lx || 1); return; }
+  const P = s.userData.parts, w = f * f * Math.sin(Math.min(1, (1 - f) * 7 + 0.25) * 1.57); if (part === 'legs') { P.hips.position.y -= w * 0.17; P.legs[lx > 0 ? 1 : 0].shin.rotation.x -= w * 0.9; P.legs[lx > 0 ? 1 : 0].leg.rotation.x += w * 0.5; P.torso.rotation.x -= w * 0.3; P.torso.rotation.z -= w * 0.15 * Math.sign(lx || 1); return; }
   P.torso.rotation.x += lz * 0.42 * w; P.torso.rotation.z -= lx * 0.4 * w; P.torso.rotation.y += (lx > 0 ? -1 : 1) * 0.4 * w * (0.4 + Math.abs(lx)); P.aim.rotation.x -= 0.45 * w; P.head.rotation.x += (lz > 0 ? -0.35 : 0.3) * w; P.hips.position.y -= 0.06 * w; P.hips.position.x += lx * 0.07 * w; P.hips.position.z += lz * 0.09 * w;
 }

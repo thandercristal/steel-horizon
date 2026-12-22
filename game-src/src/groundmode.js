@@ -308,7 +308,7 @@ export class GroundMode {
     }
     const all = this.player.dead ? this.units : this.units.concat([this.player]);
     for (const u of all) {
-      if (u === ignore || u.dead || u.vehicle) continue;
+      if (u === ignore || u.dead || u.vehicle || (this.spare && u.team === 0)) continue; // your own rounds pass your men by, unless you want it otherwise
       const mx = o.x + d.x * best.t / 2, mz = o.z + d.z * best.t / 2;
       if (Math.abs(u.pos.x - mx) > Math.abs(d.x) * best.t / 2 + 2 || Math.abs(u.pos.z - mz) > Math.abs(d.z) * best.t / 2 + 2) continue;
       const grow = ignore === this.player && this.game.settings.aimHelp ? Math.min(0.32, u.pos.distanceTo(o) * 0.0021) : 0;
@@ -345,7 +345,7 @@ export class GroundMode {
   // ----- shooting (hitscan + visual tracer)
   // src: the vehicle whose gun this is
   shoot(shooter, origin, dir, dmg, tracer, src = null) {
-    const hit = this.raycast(origin, dir, 400, src || shooter);
+    this.spare = shooter === this.player && !this.game.settings.ff; const hit = this.raycast(origin, dir, 400, src || shooter); this.spare = false; if (shooter === this.player) this.shotAt = this.time;
     const end = _v.copy(origin).addScaledVector(dir, hit.t);
     if (tracer) this.shots.push({ pos: origin.clone().addScaledVector(dir, 2), vel: dir.clone().multiplyScalar(420), life: hit.t / 420, tracer: true, len: src ? 8 : 3 });
     if (hit.type === 'unit') {
@@ -429,7 +429,7 @@ export class GroundMode {
     const dc = p.distanceTo(this.camera.position); { const R = 16 + 10 * power; if (dc < R) this.feel.blast(this.player, _v.copy(this.camera.position).sub(p).normalize(), (1 - dc / R) * (0.7 + power * 0.4)); } if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
     for (const v of this.vehicles) if (!v.dead && !(owner && owner.team === v.team && owner !== this.player)) { const d = v.dist(p); if (d < 3.5) v.damage(power > 1 ? 520 * (1 - d / 5) : 75 * (1 - d / 3.5), owner, null, false, true); }
     for (const u of this.units.concat([this.player])) {
-      if (u.dead || u.vehicle) continue;
+      if (u.dead || u.vehicle || (owner === this.player && u.team === 0 && u !== owner && !this.game.settings.ff)) continue;
       const d = (u.downed ? _v.copy(u.pos).setY(u.pos.y + 0.3) : u.chest(_v)).distanceTo(p);
       if (d < 9 && this.los(_v2.copy(p).setY(p.y + 0.4), u.chest(_v3))) u.damage(Math.round(160 * power * (1 - d / 9) ** 1.3), owner, _v.copy(u.pos).sub(p).normalize(), false, 'blast', power * (1.15 - d / 9));
       else if (d < 20) u.supp = 1;

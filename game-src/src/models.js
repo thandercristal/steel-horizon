@@ -208,25 +208,28 @@ export function buildSoldier(team, role) {
 }
 
 // stride: phase (radians), amt 0..1 (walk→run), crouch 0..1, aimPitch radians (+ = up), ready: 1 = shouldered, 0 = low ready
-export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 1, prone = 0) {
-  const P = s.userData.parts;
-  const sw = Math.sin(stride) * (0.45 + amt * 0.35) * Math.min(1, amt * 1.5);
-  P.legs[0].leg.rotation.x = sw - crouch * 1.15; P.legs[1].leg.rotation.x = -sw - crouch * 0.35;
-  P.legs[0].shin.rotation.x = Math.max(0, -Math.sin(stride + 1.2) * 0.9 * Math.min(1, amt * 1.5)) + crouch * 1.55;
-  P.legs[1].shin.rotation.x = Math.max(0, Math.sin(stride + 1.2) * 0.9 * Math.min(1, amt * 1.5)) + crouch * 1.25;
-  P.hips.position.y = 0.95 - crouch * 0.36 + Math.abs(Math.cos(stride)) * 0.035 * amt;
-  P.hips.rotation.y = Math.sin(stride) * 0.08 * amt;
-  P.torso.rotation.x = -crouch * 0.28 - amt * 0.12;
-  P.torso.rotation.y = -Math.sin(stride) * 0.1 * amt;
-  P.aim.rotation.x = aimPitch * ready + (1 - ready) * -0.55 + crouch * 0.28 + amt * 0.12;
-  P.head.rotation.x = aimPitch * 0.5 + crouch * 0.2;
+// stride: where in the step (a heel lands at 0 and at pi), amt: speed / 5, side: which way he goes compared to where he looks (radians)
+const THIGH = 0.44, SHIN = 0.49, LEG = THIGH + SHIN;
+export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 1, prone = 0, side = 0) {
+  const P = s.userData.parts, w = Math.min(1, amt * 2.4), run = Math.max(0, Math.min(1, (amt - 0.5) / 0.55)), A = w * (0.36 + run * 0.3) * (1 - crouch * 0.35), K = w * (0.85 + run * 0.75); let low = 0;
+  for (let i = 0; i < 2; i++) {
+    const f = stride + i * Math.PI, c = Math.cos(f), sn = Math.sin(f), up = Math.max(0, -Math.sin(f + 0.35)); // up: this leg is in the air, knee bent, coming forward
+    const th = c * A + up * w * (0.16 + run * 0.34) + w * run * 0.06 + (i ? 0.12 : 1.4) * crouch * (1 - w * 0.55), kn = up ** 1.25 * K + Math.max(0, sn) * w * (0.13 + run * 0.16) + 0.04 + (i ? 1.62 : 1.42) * crouch * (1 - w * 0.55);
+    P.legs[i].leg.rotation.x = th; P.legs[i].shin.rotation.x = -kn; low = Math.max(low, THIGH * Math.cos(th) + SHIN * Math.cos(th - kn));
+  }
+  const c1 = Math.cos(stride), s1 = Math.sin(stride), hop = run * 0.045 * Math.max(0, Math.cos(stride * 2 + 0.5)); // running: both feet off the ground for a moment
+  P.hips.position.y = 0.95 - LEG + low + hop; P.hips.position.x = s1 * 0.022 * w * (1 - run * 0.5); // the standing foot carries him, so he rises and sinks by himself
+  P.hips.rotation.y = c1 * 0.13 * w + side; P.hips.rotation.z = -s1 * 0.035 * w; P.hips.rotation.x = 0;
+  const lean = amt * 0.1 + run * 0.1, tw = c1 * 0.05 * w; P.torso.rotation.x = -crouch * 0.2 - lean; P.torso.rotation.y = -c1 * 0.13 * w - side - tw; P.torso.rotation.z = s1 * 0.03 * w;
+  const nod = Math.cos(stride * 2 + 0.9) * w * (0.012 + run * 0.022); P.aim.rotation.x = aimPitch * ready + (1 - ready) * (-0.55 + nod * 2) + crouch * 0.2 + lean + nod * ready * 0.4; P.aim.rotation.y = tw * ready; P.aim.rotation.z = (1 - ready) * s1 * 0.05 * w;
+  P.head.rotation.x = aimPitch * 0.5 + crouch * 0.16 + lean * 0.85; P.head.rotation.y = tw; P.head.rotation.z = -s1 * 0.02 * w;
   if (s.userData.fell) resetFall(s);
   if (dead > 0) poseFall(s, dead / 2.5, { lie: 'back1', kind: 'stiff', T: 0.8 });
   else {
     s.rotation.x = 0; s.rotation.z = 0;
     if (prone > 0.01) { // flat on the belly, propped on the elbows, rifle forward
       const e = prone; s.rotation.order = 'YXZ'; s.rotation.x = -e * 1.5; P.aim.rotation.x += e * (1.28 - P.aim.rotation.x + aimPitch); P.head.rotation.x += e * 1.05; P.torso.rotation.x += e * 0.22; P.hips.position.y -= e * 0.05;
-      const c = Math.sin(stride * 1.6) * 0.35 * Math.min(1, amt * 6) * e; P.legs[0].leg.rotation.x = c * 0.4; P.legs[1].leg.rotation.x = -c * 0.4; P.legs[0].leg.rotation.z = e * 0.22; P.legs[1].leg.rotation.z = -e * 0.22;
+      const c = Math.sin(stride * 1.6) * 0.35 * Math.min(1, amt * 6) * e; P.hips.position.y += (0.95 - P.hips.position.y) * e; for (let i = 0; i < 2; i++) { const q = P.legs[i], g = (i ? -c : c); q.leg.rotation.x += (g * 0.4 - q.leg.rotation.x) * e; q.shin.rotation.x += (-0.06 - Math.max(0, g) * 0.8 - q.shin.rotation.x) * e; } P.legs[0].leg.rotation.z = e * 0.22; P.legs[1].leg.rotation.z = -e * 0.22;
     } else { P.legs[0].leg.rotation.z = P.legs[1].leg.rotation.z = 0; }
   }
 }

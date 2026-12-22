@@ -92,7 +92,7 @@ const M_place = (M, x, z) => M.world.place(V(x, 0, z));
 // ======================= cheap stand-ins for soldiers far away: all of one side in one pose = one draw call =======================
 import { buildSoldier, poseSoldier, soldierDetail, warmSoldiers } from './models.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-const POSES = { stand: [0, 0, 0, 0, 0, 1, 0], run: [1.2, 1, 0.1, 0, 0, 0.4, 0], run2: [4.35, 1, 0.1, 0, 0, 0.4, 0], crouch: [0, 0, 1, 0, 0, 1, 0], prone: [0, 0, 0, 0, 0, 1, 1], dead: [0, 0, 0, 0, 2.5, 0, 0] };
+const POSES = { stand: [0, 0, 0, 0, 0, 1, 0], run: [0.5, 1, 0.1, 0, 0, 0.4, 0], run2: [3.64, 1, 0.1, 0, 0, 0.4, 0], crouch: [0, 0, 1, 0, 0, 1, 0], prone: [0, 0, 0, 0, 0, 1, 1], dead: [0, 0, 0, 0, 2.5, 0, 0] };
 export class FarSoldiers {
   constructor(scene, max = 64) {
     warmSoldiers(); this.set = {}; this.m = new THREE.Matrix4(); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -102,7 +102,7 @@ export class FarSoldiers {
   }
   sync(units, eye, dist, near = 38) {
     for (const k in this.set) this.set[k].count = 0;
-    for (const u of units) { const d2 = u.pos.distanceToSquared(eye), far = d2 > dist * dist; u.mesh.visible = !far; if (!far) { const L = u.mesh.userData.lod, n = near * (L && L.on ? 1.08 : 0.95); soldierDetail(u.mesh, d2 < n * n); continue; } const v = Math.hypot(u.vel.x, u.vel.z), im = this.set[u.team + (u.dead || u.downed ? 'dead' : u.prone > 0.5 ? 'prone' : v > 1.5 ? (Math.sin(u.stride) > 0 ? 'run' : 'run2') : u.crouch > 0.5 ? 'crouch' : 'stand')]; if (im.count >= this.max) continue; this.m.makeRotationY(u.yaw).setPosition(u.mesh.position); im.setMatrixAt(im.count++, this.m); }
+    for (const u of units) { const d2 = u.pos.distanceToSquared(eye), far = d2 > dist * dist; u.mesh.visible = !far; if (!far) { const L = u.mesh.userData.lod, n = near * (L && L.on ? 1.08 : 0.95); soldierDetail(u.mesh, d2 < n * n); continue; } const v = Math.hypot(u.vel.x, u.vel.z), im = this.set[u.team + (u.dead || u.downed ? 'dead' : u.prone > 0.5 ? 'prone' : v > 1.5 ? (Math.cos(u.stride) > 0 ? 'run' : 'run2') : u.crouch > 0.5 ? 'crouch' : 'stand')]; if (im.count >= this.max) continue; this.m.makeRotationY(u.yaw).setPosition(u.mesh.position); im.setMatrixAt(im.count++, this.m); }
     for (const k in this.set) this.set[k].instanceMatrix.needsUpdate = true;
   }
 }

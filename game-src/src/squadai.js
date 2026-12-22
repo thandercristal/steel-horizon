@@ -227,11 +227,13 @@ export class Squad {
   escort(men, hot) {
     const M = this.mode, T = M.tac, P = M.player, moving = Math.hypot(P.vel.x, P.vel.z) > 1.5; this.calm = moving ? 0 : (this.calm || 0) + 0.5; this.anchor.copy(P.pos); this.path = this.obj = null;
     if (this.veh && this.veh.boss && this.veh.goal && !this.veh.dead && flat(this.veh.pos, P.pos) < 28) { this.convoy(men, this.veh, 2); return; } // pushing with you behind the vehicle: you get the first place
-    const S = [[-4, 4], [4, 5], [-7, 9], [7, 10], [0, 12], [-3, 15]], s = Math.sin(P.yaw), c = Math.cos(P.yaw);
+    const S = [[-4, 4], [4, 5], [-7, 9], [7, 10], [0, 12], [-3, 15]], turn = Math.atan2(Math.sin(P.yaw - (this.head || 0)), Math.cos(P.yaw - (this.head || 0))); this.headT = Math.abs(turn) > 0.6 ? (this.headT || 0) + 0.5 : 0; if (this.head === undefined || moving || this.headT > 2) this.head = (this.head || 0) + clamp(turn, -0.8, 0.8); const s = Math.sin(this.head), c = Math.cos(this.head), free = S.slice(0, Math.max(men.length, 1)).concat(S.slice(men.length)).slice(0, Math.max(6, men.length)), slot = new Map();
+    for (const q of free.slice(0, men.length)) { let b = null, bd = 1e9; for (const u of men) if (!slot.has(u)) { const d = Math.hypot(P.pos.x + q[0] * c + q[1] * s - u.pos.x, P.pos.z - q[0] * s + q[1] * c - u.pos.z) - (u.slot === q[0] ? 3 : 0); if (d < bd) { bd = d; b = u; } } if (b) { slot.set(b, q); b.slot = q[0]; } }
+    const ahead = p => { const x = p.x - P.pos.x, z = p.z - P.pos.z, f = -x * Math.sin(P.yaw) - z * Math.cos(P.yaw), l = Math.abs(-x * -Math.cos(P.yaw) + z * -Math.sin(P.yaw)); return f > 0.5 && l < 1.8 + f * 0.6; }; // in front of your rifle
     men.forEach((u, i) => {
-      const q = S[i % 6], w = V(P.pos.x + q[0] * c + q[1] * s, 0, P.pos.z - q[0] * s + q[1] * c), far = flat(u.pos, P.pos);
+      const q = slot.get(u) || S[i % 6], w = V(P.pos.x + q[0] * c + q[1] * s, 0, P.pos.z - q[0] * s + q[1] * c), far = flat(u.pos, P.pos);
       if (this.calm < 1.5 || far > 26) { u.order = { type: 'march', point: M.world.place(w), hurry: far > 16 }; return; }
-      if (u.order && (u.order.type === 'cover' || u.order.type === 'kneel') && flat(u.order.point, P.pos) < 20) return; const r = T.pick(u, w, 9, this.guess(40)); if (r && flat(r.c.p, P.pos) > 1.5) this.give(u, r); else u.order = { type: 'kneel', point: M.world.place(w) };
+      if (u.order && (u.order.type === 'cover' || u.order.type === 'kneel') && flat(u.order.point, P.pos) < 20) return; const r = T.pick(u, w, 9, this.guess(40)); if (r && flat(r.c.p, P.pos) > 1.5 && !ahead(r.c.p)) this.give(u, r); else u.order = { type: 'kneel', point: M.world.place(w) };
     });
   }
   // a man you sent somewhere on his own: finds cover there, faces the enemy and stays
@@ -287,6 +289,23 @@ export class Squad {
   }
 }
 
+// turning with weight: eases in and out instead of starting and stopping dead
+function swing(u, to, dt, k, max) { const d = Math.atan2(Math.sin(to - u.yaw), Math.cos(to - u.yaw)); u.yv = (u.yv || 0) + (clamp(d * k, -max, max) - (u.yv || 0)) * clamp(dt * 9, 0, 1); u.yaw += Math.abs(u.yv * dt) > Math.abs(d) && Math.abs(d) < 0.05 ? d : u.yv * dt; }
+// Your line of fire belongs to you. Nobody stands in it or walks through it while you aim or shoot: a spot inside it is moved to its edge, and whoever has to cross it
+// goes round behind your back, or waits at the edge when he is further out.
+const _lane = { x: 0, z: 0, up: null, stop: false, fast: 0 };
+function keepLane(M, u, dt, goal, speed) {
+  const P = M.player; if (!active(P) || P.vehicle || Math.abs(P.pos.y - u.pos.y) > 3) return null; const fx = -Math.sin(P.yaw), fz = -Math.cos(P.yaw), x = u.pos.x - P.pos.x, z = u.pos.z - P.pos.z, f = x * fx + z * fz, s = x * -fz + z * fx, hot = M.time - (M.shotAt || -9) < 2.5 || M.ads > 0.4, reach = hot ? 32 : 7; if (f < -4 || f > reach + 6 || Math.abs(s) > reach) { u.laneS = 0; return null; }
+  const half = q => 1.05 + Math.max(0, q) * (hot ? 0.045 : 0.03), W = M.world, H = W.houseAt(u.pos), G = _lane; G.stop = false; G.fast = 0; G.up = goal && goal.up || W.upper(u.pos); if (H && H !== W.houseAt(P.pos)) return null; // indoors somewhere else: walls are between you
+  const inn = f > 0.2 && f < reach && Math.abs(s) < half(f), at = (q, l) => { G.x = P.pos.x + fx * q - fz * l; G.z = P.pos.z + fz * q + fx * l; return G; };
+  if (inn) { u.laneS = u.laneS || (Math.abs(s) > 0.15 ? Math.sign(s) : u.id & 1 ? 1 : -1); G.fast = hot ? 4 : 2.6; u.laneT = 1.2; const t = at(f - (f < 5 ? 0.6 : 0), u.laneS * (half(f) + 0.7)); if (u.stuckT > 0.5) u.laneS = -u.laneS; return t; } // out of it, the short way
+  if ((u.laneT = (u.laneT || 0) - dt) > 0 && u.laneS && (!goal || speed <= 0)) { G.stop = true; return at(f, s); } u.laneS = 0; if (!goal || speed <= 0) return null;
+  const gx = goal.x - P.pos.x, gz = goal.z - P.pos.z; let gf = gx * fx + gz * fz, gs = gx * -fz + gz * fx; const gin = gf > 0.2 && gf < reach && Math.abs(gs) < half(gf); if (gin) gs = (Math.sign(s) || 1) * (half(gf) + 0.6); // the place itself is in the way: beside it, on his side
+  const cross = Math.sign(gs) !== Math.sign(s) && f > -0.5 && (() => { const k = s / (s - gs), q = f + (gf - f) * k; return q > -0.6 && q < reach; })();
+  if (cross) { if (f < 9 || !hot) { at(-1.9, (f > -1 ? Math.sign(s) * 1.2 : 0)); return G; } if ((u.waitL = (u.waitL || 0) + dt) < 4 && Math.abs(s) < half(f) + 2.5) { G.stop = true; return at(f, s); } } else u.waitL = 0;
+  return gin ? at(gf, gs) : null;
+}
+
 // ======================= soldier =======================
 export function aiUpdate(M, u, dt) {
   if (u.dead) { lying(M, u, dt, 0); return; }
@@ -324,22 +343,29 @@ export function aiUpdate(M, u, dt) {
     else if (left > 4) { u.haltCd = (u.haltCd || 0) - dt; if (u.haltCd <= 0) { u.halt = rnd(1.3, 2.4); u.haltCd = u.halt + rnd(1.8, 3); } if ((u.halt = (u.halt || 0) - dt) > 0) { engage = true; speed = 0; crouch = 0.5; } } /* further off: stop, a few aimed shots, on again */ if (engage) exposed = true; }
 
   // ---------- walking ----------
-  let moving = 0; u.vel.set(0, 0, 0); if (u.limp > 0) speed *= 0.6;
+  let moving = 0, wx = 0, wz = 0, want = 0; u.vel.set(0, 0, 0); if (u.limp > 0) speed *= 0.6;
   if (o.type === 'revive') { if (goal) goal.up = W.upper(goal); } if (prone && W.onStairs(u.pos)) prone = false;
+  if (u.team === 0 && !nade) { const g = keepLane(M, u, dt, goal, speed); if (g) { goal = g; tol = 0.35; if (g.stop) speed = 0; else if (g.fast) { speed = Math.max(speed, g.fast); prone = false; crouch = Math.min(crouch, 0.3); } } }
   if (goal && speed > 0) {
-    let dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz);
-    if (u.gap(goal) > tol) {
+    let dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz); const gap = u.gap(goal);
+    if (gap > tol) {
       d = d || 1;
       u.navT = (u.navT || 0) - dt; const jump = !u.navGoal || Math.hypot(u.navGoal.x - goal.x, u.navGoal.z - goal.z) > 1.5 || u.navGoal.up !== (goal.up || null);
       if ((u.navT <= 0 || (jump && u.navT < 0.9)) && W.budget > 0) { u.navT = 1.2 + Math.random() * 0.6; u.navGoal = { x: goal.x, z: goal.z, up: goal.up || null }; u.route = W.walk(u.pos, goal); if (u.route) W.budget--; }
       while (u.route && u.route.length && flat(u.pos, u.route[0]) < 0.45) u.route.shift(); const w = u.route && u.route[0]; if (w) { dx = w.x - u.pos.x; dz = w.z - u.pos.z; d = Math.hypot(dx, dz) || 1; }
-      const sp = prone ? Math.min(speed, 0.9) : speed * (u.prone > 0.4 ? 0.25 : 1), x0 = u.pos.x, z0 = u.pos.z; let vx = dx / d, vz = dz / d;
+      let sp = prone ? Math.min(speed, 0.9) : speed * (u.prone > 0.4 ? 0.25 : 1), vx = dx / d, vz = dz / d; if (!nade) sp = Math.min(sp, 0.9 + Math.sqrt(8 * Math.max(0, gap - tol))); // ease off before he gets there
       for (const q of sq.members) if (q !== u && active(q)) { const ex = u.pos.x - q.pos.x, ez = u.pos.z - q.pos.z, e = Math.hypot(ex, ez); if (e < 1.5 && e > 0.01) { vx += ex / e * (1.5 - e) * 0.7; vz += ez / e * (1.5 - e) * 0.7; } }
-      u.pos.x += vx * sp * dt; u.pos.z += vz * sp * dt; M.collide(u.pos); u.vel.set((u.pos.x - x0) / dt, 0, (u.pos.z - z0) / dt); moving = Math.hypot(u.vel.x, u.vel.z);
-      if (moving < sp * 0.3) { u.stuckT += dt; if (u.stuckT > 1.2) { u.pos.x += rnd(-0.4, 0.4); u.pos.z += rnd(-0.4, 0.4); M.collide(u.pos); if (u.stuckT > 2.5) { u.stuckT = 0; if (!busy(u)) u.order = null; u.route = null; u.navT = 0; } } } else u.stuckT = 0;
-      if (!lean && !engage && !(u.leaning && fresh)) u.yaw = turnTo(u.yaw, Math.atan2(-dx, -dz), dt * 8);
+      wx = vx * sp; wz = vz * sp; want = sp;
     }
-  } else u.stuckT = 0;
+  }
+  // a body with weight: it takes a moment to get going, to stop and to change direction, and slows down for sharp corners
+  { const m = u.mv || (u.mv = { x: 0, z: 0 }), inside = W.houseAt(u.pos) || W.onStairs(u.pos), v = Math.hypot(m.x, m.z); if (want > 2 && v > 1.5 && !nade) { const k = (m.x * wx + m.z * wz) / v / (Math.hypot(wx, wz) || 1), q = clamp(0.72 + 0.28 * k + 0.1, 0.45, 1); wx *= q; wz *= q; }
+    const ax = wx - m.x, az = wz - m.z, a = Math.hypot(ax, az), lim = (nade ? 22 : inside ? 20 : want < v ? 11 : 8.5) * dt, k = a > lim ? Math.max(lim / a, inside ? dt * 9 : dt * 3) : 1; m.x += ax * Math.min(1, k); m.z += az * Math.min(1, k);
+    if (Math.hypot(m.x, m.z) > 0.06 || want > 0) {
+      const x0 = u.pos.x, z0 = u.pos.z; u.pos.x += m.x * dt; u.pos.z += m.z * dt; M.collide(u.pos); u.vel.set((u.pos.x - x0) / dt, 0, (u.pos.z - z0) / dt); moving = Math.hypot(u.vel.x, u.vel.z); if (moving < Math.hypot(m.x, m.z) * 0.6) { m.x += (u.vel.x - m.x) * Math.min(1, dt * 10); m.z += (u.vel.z - m.z) * Math.min(1, dt * 10); }
+      if (want > 0 && moving < want * 0.3 && v > want * 0.02 && (u.goT = (u.goT || 0) + dt) > 0.4) { u.stuckT += dt; if (u.stuckT > 1.2) { u.pos.x += rnd(-0.4, 0.4); u.pos.z += rnd(-0.4, 0.4); M.collide(u.pos); if (u.stuckT > 2.5) { u.stuckT = 0; if (!busy(u)) u.order = null; u.route = null; u.navT = 0; } } } else if (want <= 0 || moving >= want * 0.3) { u.stuckT = 0; u.goT = 0; }
+      if (want > 0.5 && moving > 0.3 && !lean && !engage && !(u.leaning && fresh) && !(goal && goal.face)) swing(u, Math.atan2(-m.x, -m.z), dt, 7, 6.5);
+    } else { m.x = m.z = 0; u.stuckT = 0; } }
   u.crouch += ((moving > 2.5 ? Math.min(crouch, 0.3) : crouch) - u.crouch) * clamp(dt * 7, 0, 1); u.prone += ((prone ? 1 : 0) - u.prone) * clamp(dt * 5, 0, 1);
   shootUpdate(M, u, dt, exposed && (speed < 3.1 || o.type === 'prone'), moving, threat, fresh);
   if (moving < 0.4 && !u.reviving && !u.aiming) keepWatch(M, u, dt, sq); else if (!u.aiming) u.pitch += (0 - u.pitch) * clamp(dt * 4, 0, 1);
@@ -359,7 +385,7 @@ function keepWatch(M, u, dt, sq) {
       const e = u.eye(V()), q = V(c.p.x, c.p.y + 1.3, c.p.z); if (!M.los(e, q)) continue; a = y; u.scanP = Math.atan2(q.y - e.y, d); break; }
     u.scan = a;
   }
-  if (u.scan !== undefined) u.yaw = turnTo(u.yaw, u.scan, dt * 1.9); u.pitch += ((u.scanP || 0) - u.pitch) * clamp(dt * 3, 0, 1);
+  if (u.scan !== undefined) swing(u, u.scan, dt, 3.2, 2.1); u.pitch += ((u.scanP || 0) - u.pitch) * clamp(dt * 3, 0, 1);
 }
 
 function look(M, u, dt) {
@@ -417,11 +443,13 @@ function shootUpdate(M, u, dt, may, moving, threat, fresh) {
 }
 
 function pose(M, u, dt, moving) {
-  { const s0 = Math.floor(u.stride / Math.PI), s1 = Math.floor((u.stride + moving * dt * 2.3) / Math.PI); if (s0 !== s1 && moving > 1.8 && u.pos.distanceToSquared(M.camera.position) < 256) M.audio.step(u.pos, M.floorAt(u.pos), 0.1); }
-  u.moveAmt += (clamp(moving / 5, 0, 1) - u.moveAmt) * clamp(dt * 8, 0, 1); u.stride += moving * dt * 2.3; const hot = M.time - (u.squad ? u.squad.alarm : 0) < 20;
+  const cad = Math.PI * (1.45 + moving * 0.27) * Math.min(1, moving / 0.7) * (u.back ? -1 : 1); { const s0 = Math.floor(u.stride / Math.PI), s1 = Math.floor((u.stride + cad * dt) / Math.PI); if (s0 !== s1 && moving > 1.8 && u.pos.distanceToSquared(M.camera.position) < 256) M.audio.step(u.pos, M.floorAt(u.pos), 0.1); }
+  u.moveAmt += (clamp(moving / 5, 0, 1) - u.moveAmt) * clamp(dt * 7, 0, 1); if (moving > 0.15) u.stride += cad * dt; else { const e = Math.round(u.stride / Math.PI - 0.5) * Math.PI + Math.PI / 2; u.stride += (e - u.stride) * clamp(dt * 5, 0, 1); } const hot = M.time - (u.squad ? u.squad.alarm : 0) < 20;
   u.ready = (u.ready || 0) + ((hot && moving < 4.5 ? 1 : 0) - (u.ready || 0)) * clamp(dt * 6, 0, 1);
+  // the legs go where he goes, the rifle stays where he looks: sideways and backwards steps
+  let sd = 0; if (moving > 0.4 && u.prone < 0.3) { const a = Math.atan2(-u.vel.x, -u.vel.z) - u.yaw; sd = Math.atan2(Math.sin(a), Math.cos(a)); u.back = Math.abs(sd) > (u.back ? 1.5 : 1.9); if (u.back) sd -= Math.sign(sd) * Math.PI; sd = clamp(sd, -1.05, 1.05); } else u.back = false; u.side = (u.side || 0) + (sd - (u.side || 0)) * clamp(dt * 7, 0, 1);
   const k = u.prone * 0.85; u.mesh.position.set(u.pos.x + Math.sin(u.yaw) * k, u.pos.y + u.prone * 0.12, u.pos.z + Math.cos(u.yaw) * k); u.mesh.rotation.y = u.yaw;
-  poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch * (1 - u.prone), u.pitch, 0, u.ready, u.prone);
+  poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch * (1 - u.prone), u.pitch, 0, u.ready, u.prone, u.side); if (u.prone < 0.1) u.mesh.rotation.z = u.roll = (u.roll || 0) + (clamp((u.yv || 0) * moving * 0.006, -0.12, 0.12) - (u.roll || 0)) * clamp(dt * 5, 0, 1);
   if (u.rise > 0) { u.rise -= dt; poseFall(u.mesh, Math.max(0, u.rise) * 0.7, u.fall, 0.6); } // getting back on his feet
   else if (u.fl > 0) { u.fl = Math.max(0, u.fl - dt * 2.4); if (u.prone < 0.5) flinch(u.mesh, u.fl, u.hit.x, u.hit.z, u.hit.part); }
 }

@@ -99,6 +99,7 @@ export class UI {
     el('div', 'group', box, 'Aiming');
     slide('Sensitivity', 'sensitivity', 0.5, 1.6); slide('Recoil', 'recoil', 0, 1.5);
     pick('Aim help', 'aimHelp', [[true, 'On'], [false, 'Off']]);
+    pick('Hurt your own men', 'ff', [[false, 'No'], [true, 'Yes, realistic']]);
     pick('Bodycam feel', 'feel', [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]);
     pick('Aim button', 'holdAim', [[false, 'Tap to switch'], [true, 'Hold']]);
     el('div', 'group', box, 'Flying');
