@@ -30,12 +30,20 @@ class Stick {
 }
 
 class Button {
-  constructor(parent, cls, label) {
+  // look: optional {dx, dy} accumulator. When given, dragging the held button also turns the view.
+  constructor(parent, cls, label, look = null) {
     this.e = el('div', 'btn ' + cls, parent, label);
     this.down = false; this.pressed = false; this.id = null;
-    this.e.addEventListener('pointerdown', ev => { ev.stopPropagation(); this.id = ev.pointerId; this.e.setPointerCapture(ev.pointerId); this.down = true; this.pressed = true; this.e.classList.add('on'); });
-    const up = ev => { if (ev.pointerId !== this.id) return; this.down = false; this.id = null; this.e.classList.remove('on'); };
-    this.e.addEventListener('pointerup', up); this.e.addEventListener('pointercancel', up);
+    this.e.addEventListener('pointerdown', ev => { ev.stopPropagation(); this.id = ev.pointerId; this.e.setPointerCapture(ev.pointerId); this.down = true; this.pressed = true; this.e.classList.add('on'); this.sx = this.px = ev.clientX; this.sy = this.py = ev.clientY; });
+    if (look) this.e.addEventListener('pointermove', ev => {
+      if (ev.pointerId !== this.id) return;
+      look.dx += ev.clientX - this.px; look.dy += ev.clientY - this.py; this.px = ev.clientX; this.py = ev.clientY;
+      // the button leans toward the finger so you can feel the drag
+      const dx = ev.clientX - this.sx, dy = ev.clientY - this.sy, d = Math.hypot(dx, dy) || 1, k = Math.min(d, 34) / d;
+      this.e.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    });
+    const up = ev => { if (ev.pointerId !== this.id) return; this.down = false; this.id = null; this.e.classList.remove('on'); if (look) this.e.style.transform = ''; };
+    for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.e.addEventListener(n, up);
   }
   label(t) { if (this._l !== t) { this._l = t; this.e.innerHTML = t; } }
 }
@@ -97,17 +105,16 @@ export class Input {
     const lup = e => { if (e.pointerId === lid) lid = null; };
     pad.addEventListener('pointerup', lup); pad.addEventListener('pointercancel', lup);
     this.gb = {
-      fire: new Button(G, 'fire big', 'FIRE'),
-      fire2: new Button(G, 'fire2', 'FIRE'),
-      ads: new Button(G, 'ads', 'AIM'),
+      fire: new Button(G, 'fire big', 'FIRE', this.look),
+      fire2: new Button(G, 'fire2', 'FIRE', this.look),
+      ads: new Button(G, 'ads', 'AIM', this.look),
       reload: new Button(G, 'reload', 'R'),
       crouch: new Button(G, 'crouch', 'CROUCH'),
       nade: new Button(G, 'nade', 'NADE'),
       pause: new Button(G, 'pause small', '❚❚'),
-      squad: new Button(G, 'squad small', 'SQUAD'),
       oFollow: new Button(G, 'order o1', 'FOLLOW'),
       oHold: new Button(G, 'order o2', 'HOLD'),
-      oMove: new Button(G, 'order o3', 'MOVE<br><small>to aim</small>'),
+      oMove: new Button(G, 'order o3', 'MOVE'),
       revive: new Button(G, 'revive2', 'HOLD TO<br>REVIVE'),
       giveup: new Button(G, 'giveup small', 'Give up & respawn'),
     };
@@ -127,6 +134,9 @@ export class Input {
 
   setLayout(name) {
     this.mode = name;
+    // let go of everything, so nothing stays held through a pause
+    for (const set of [this.jb, this.gb]) for (const k in set) { const b = set[k]; b.down = b.pressed = false; b.id = null; b.e.classList.remove('on'); b.e.style.transform = ''; }
+    this.look.dx = this.look.dy = 0;
     for (const k in this.layouts) this.layouts[k].style.display = k === name ? 'block' : 'none';
     this.layouts.jet.classList.toggle('tiltmode', this.useTilt);
   }

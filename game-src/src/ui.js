@@ -14,21 +14,66 @@ export class UI {
 
   // ---------- menus ----------
   mainMenu(version) {
+    version = this.version = version || this.version;
     this.clearMenus();
     const m = this.menu = el('div', 'menu', this.root);
     el('div', 'title', m, 'STEEL <b>HORIZON</b>');
     el('div', 'subtitle', m, 'combat sandbox');
     const cards = el('div', 'cards', m);
     const card = (cls, name, desc, fn) => { const c = el('div', 'card ' + cls, cards, `<div class="cname">${name}</div><div class="cdesc">${desc}</div>`); c.onclick = fn; };
-    card('air', 'Air Combat', 'Dogfight waves of enemy jets. Guns, heat-seekers, flares.', () => this.game.start('air'));
+    card('air', 'Air Combat', 'Set up a dogfight: how many jets, how good, with or without wingmen.', () => this.setup('air'));
     card('free', 'Free Flight', 'Take off from the airfield and fly anywhere. No enemies.', () => this.game.start('free'));
-    card('ground', 'Ground Combat', 'Hold the village with your squad against enemy waves.', () => this.game.start('ground'));
+    card('ground', 'Ground Combat', 'Set up a battle: army sizes, reinforcements, enemy skill, time of day.', () => this.setup('ground'));
     const row = el('div', 'menurow', m);
     el('div', 'mbtn', row, 'Settings').onclick = () => this.settings(() => this.mainMenu(version));
     el('div', 'mbtn', row, 'How to play').onclick = () => this.help(() => this.mainMenu(version));
     el('div', 'version', m, version);
   }
   clearMenus() { if (this.menu) { this.menu.remove(); this.menu = null; } }
+
+  // ---------- battle setup ----------
+  setup(kind) {
+    this.clearMenus();
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign({}, G.settings[key]);
+    const m = this.menu = el('div', 'menu panel setup ' + kind, this.root);
+    const top = el('div', 'shead', m);
+    el('div', 'mbtn', top, 'Back').onclick = () => this.mainMenu();
+    el('div', 'ptitle', top, kind === 'ground' ? 'Ground battle' : 'Air battle');
+    el('div', 'mbtn go', top, 'Start battle').onclick = () => G.start(kind);
+    const versus = el('div', 'versus', m), grid = el('div', 'sgrid', m);
+    const draw = () => {
+      const us = (kind === 'ground' ? S.friends : S.wingmen) + 1, them = S.enemies;
+      versus.innerHTML = `<b>${us}</b><div class="vbar"><i style="flex:${us}"></i><i style="flex:${them}"></i></div><b>${them}</b>`;
+      grid.innerHTML = '';
+      const row = (label, k, opts) => {
+        el('div', 'slabel', grid, label); const g = el('div', 'seg', grid);
+        for (const [v, t] of opts) el('div', 'segb' + (S[k] === v ? ' on' : ''), g, t).onclick = () => { S[k] = v; G.saveSettings(); draw(); };
+      };
+      row('Type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
+      if (kind === 'ground') {
+        row('Your side', 'friends', [[0, 'Alone'], [3, '3'], [7, '7'], [11, '11'], [15, '15']]);
+        row(S.type === 'waves' ? 'Wave size' : 'Enemies', 'enemies', [[6, '6'], [12, '12'], [18, '18'], [24, '24']]);
+        if (S.type === 'battle') row('Reinforcements', 'tickets', [[0, 'None'], [1, 'Some'], [3, 'Many']]);
+        row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+        row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
+      } else {
+        row('Wingmen', 'wingmen', [[0, 'None'], [1, '1'], [2, '2'], [4, '4']]);
+        row('Enemy jets', 'enemies', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']]);
+        row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+      }
+    };
+    draw();
+  }
+  endScreen(won, stats, again, change, quit) {
+    this.clearMenus();
+    const m = this.menu = el('div', 'menu panel small', this.root);
+    el('div', 'endtitle ' + (won ? 'good' : 'bad'), m, won ? 'Victory' : 'Defeat');
+    el('div', 'stats', m, stats.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join(''));
+    const r = el('div', 'menurow', m);
+    el('div', 'mbtn go', r, 'Play again').onclick = again;
+    el('div', 'mbtn', r, 'Change setup').onclick = change;
+    el('div', 'mbtn', r, 'Main menu').onclick = quit;
+  }
 
   settings(back) {
     this.clearMenus();
@@ -51,6 +96,7 @@ export class UI {
     choice('Jet steering', 'control', [['joystick', 'Joystick'], ['tilt', 'Tilt phone']]);
     choice('Jet pitch', 'invert', [[false, 'Push up = nose down'], [true, 'Push up = nose up']]);
     slider('Sensitivity', 'sensitivity', 0.5, 1.6, 0.05, v => Math.round(v * 100) + '%');
+    slider('Recoil', 'recoil', 0, 1.5, 0.05, v => Math.round(v * 100) + '%');
     choice('Aim button (ground)', 'holdAim', [[false, 'Tap to toggle'], [true, 'Hold']]);
     choice('Graphics', 'quality', [['low', 'Smooth (low)'], ['high', 'Pretty (high)']]);
     slider('Volume', 'volume', 0, 1, 0.05, v => Math.round(v * 100) + '%');
@@ -68,10 +114,10 @@ export class UI {
       <p>Slow down too much and you'll <b>stall</b> — push the nose down to recover. In Free Flight you start on the runway: full throttle, then gently pull up at about 160 knots. You can land on the runway too.</p>
       <p><b>CAM</b> switches chase / cockpit / far view. <b>TGT</b> picks the next target. In tilt mode, <b>LEVEL</b> sets the current phone angle as straight-and-level.</p>
       <h3>Ground</h3>
-      <p><b>Left stick</b> moves (push it all the way forward to sprint). <b>Drag the right side</b> to look. <b>FIRE</b> shoots (there's a second fire button on the left), <b>AIM</b> aims down the sights, <b>R</b> reloads, <b>NADE</b> throws a grenade.</p>
+      <p><b>Left stick</b> moves (push it all the way forward to sprint). <b>Drag the right side</b> to look. <b>FIRE</b> shoots, and you can drag it while holding to keep steering your aim (there's a second one on the left), <b>AIM</b> aims down the sights, <b>R</b> reloads, <b>NADE</b> throws a grenade.</p>
       <p>Enemies move as squads: one team covers while the other advances, they flank stalled fights and throw grenades. Stay low behind walls and listen — you hear distant shots late, and close rounds crack past you.</p>
       <h3>Your squad</h3>
-      <p>Tap <b>SQUAD</b> for orders: <b>FOLLOW</b> (stay with you), <b>HOLD</b> (dig in where you're standing) or <b>MOVE</b> (go where you're aiming). They call out contacts with direction and distance, and spotted enemies get a red marker.</p>
+      <p>Orders are at the top left: <b>FOLLOW</b> (stay with you), <b>HOLD</b> (dig in where you're standing) or <b>MOVE</b> (go where you're aiming). They call out contacts with direction and distance, and spotted enemies get a red marker.</p>
       <p><b>Wounded:</b> a soldier can go down instead of dying. Squadmates run over and patch each other — and you — up. Kneel next to a wounded squadmate and hold <b>REVIVE</b>. If you're down, wait for a medic or tap <b>Give up</b> to respawn.</p>`);
     el('div', 'mbtn wide', m, 'Back').onclick = back;
   }
@@ -147,7 +193,7 @@ export class UI {
       set: s => {
         setText(K.speed, s.speed); setText(K.alt, s.alt); setText(K.hdg, String(s.hdg).padStart(3, '0')); setText(K.g, s.g);
         setText(K.ammo, s.ammo); setText(K.msl, s.msl); setText(K.flr, s.flr);
-        setText(K.score, (s.wave ? `WAVE ${s.wave} · ` : '') + `KILLS ${s.kills}`);
+        setText(K.score, (s.wave ? `WAVE ${s.wave} · ` : s.left >= 0 ? `BANDITS ${s.left} · ` : '') + `KILLS ${s.kills}`);
         K.hp.style.width = s.hp + '%'; K.hp.style.background = s.hp > 50 ? '#7dffb2' : s.hp > 25 ? '#ffd166' : '#ff5a5a';
         const w = s.warn ? 'MISSILE' : s.pullup ? 'PULL UP' : s.stall ? 'STALL' : '';
         setText(K.warn, w); K.warn.className = 'warn' + (w ? ' on' : '');
@@ -187,7 +233,7 @@ export class UI {
       <div class="ammo"><span data-k="ammo">30</span><small data-k="res">/ 210</small><div class="nades" data-k="nades"></div></div>
       <div class="ghp"><div class="ghpfill" data-k="hp"></div></div>
       <div class="score" data-k="score"></div>
-      <div class="reload" data-k="reload">RELOADING</div>
+      <div class="relmsg" data-k="reload">RELOADING</div>
       <div class="roster" data-k="roster"></div>
       <div class="downbox" data-k="down"><b>WOUNDED</b><span data-k="downtxt"></span></div>
       <div class="revbar" data-k="rev"><i data-k="revfill"></i><span>REVIVING</span></div>
@@ -207,7 +253,7 @@ export class UI {
         setText(ammo, s.ammo); setText(res, '/ ' + s.reserve); ammo.classList.toggle('low', s.ammo <= 6);
         setText(nades, '● '.repeat(s.nades).trim());
         hp.style.width = s.hp + '%'; hp.style.background = s.hp > 50 ? '#7dffb2' : s.hp > 25 ? '#ffd166' : '#ff5a5a';
-        setText(score, `WAVE ${s.wave} · HOSTILES ${s.enemies} · KILLS ${s.kills}`);
+        setText(score, s.battle ? `US ${s.battle.us} · ENEMY ${s.battle.them} · KILLS ${s.kills}` : `WAVE ${s.wave} · HOSTILES ${s.enemies} · KILLS ${s.kills}`);
         rel.style.opacity = s.reloading ? 1 : 0;
         vig.style.opacity = s.dead ? 0.85 : Math.max(0, (60 - s.hp) / 60) * 0.8;
         SUP.style.opacity = Math.min(0.9, s.supp * 1.1);
@@ -215,7 +261,7 @@ export class UI {
         if (s.downed) setText(DTXT, s.beingRevived ? 'Being patched up…' : `Bleeding out — ${s.bleed}s. Hang on, help is coming.`);
         if (s.downed) vig.style.opacity = 0.75;
         REV.style.display = s.revProg > 0 ? '' : 'none'; REVF.style.width = Math.round(s.revProg * 100) + '%';
-        const rh = `<div class="ord">SQUAD · ${s.order.toUpperCase()}</div>` + s.roster.map(r => `<div class="rm ${r.state}"><i></i>${r.name}${r.state === 'down' ? ' — WOUNDED' : r.state === 'medic' ? ' — medic' : ''}</div>`).join('');
+        const rh = s.roster.map(r => `<div class="rm ${r.state}"><i></i>${r.name}${r.state === 'down' ? ' (wounded)' : r.state === 'medic' ? ' (medic)' : ''}</div>`).join('');
         if (ROS._h !== rh) { ROS._h = rh; ROS.innerHTML = rh; }
       },
       radar: (blips, yaw) => radar(blips, yaw, ['#7dd3ff', '#ff5a5a', '#ffd166']),

@@ -13,10 +13,11 @@ const FOLLOW_SLOTS = [[-3.5, 5], [3.5, 5.5], [0, 9], [-6, 10], [6, 10.5], [0, 14
 const WEDGE = [[0, 0], [-5, 5], [5, 5], [-10, 10], [10, 10], [0, 9]];
 
 export class Squad {
-  constructor(mode, team, name) {
-    this.mode = mode; this.team = team; this.name = name;
+  // auto: fights on its own (every enemy squad, and friendly squads other than yours)
+  constructor(mode, team, name, auto = team === 1) {
+    this.mode = mode; this.team = team; this.name = name; this.auto = auto;
     this.members = []; this.contacts = new Map();
-    this.order = team === 0 ? 'follow' : 'assault'; this.anchor = new THREE.Vector3();
+    this.order = auto ? 'assault' : 'follow'; this.anchor = new THREE.Vector3();
     this.boundTeam = 'A'; this.boundT = 0; this.contactT = 0; this.flank = null; this.thinkT = 0;
     this.threat = null; this.replanT = 0;
   }
@@ -31,7 +32,7 @@ export class Squad {
     if (!c) {
       c = { unit: enemy, pos: enemy.pos.clone(), t: now, first: now };
       this.contacts.set(enemy, c);
-      if (this.team === 0) this.mode.callContact(by, enemy);
+      if (!this.auto) this.mode.callContact(by, enemy);
     }
     c.pos.copy(enemy.pos); c.t = now;
   }
@@ -48,7 +49,7 @@ export class Squad {
 
     // casualty care: one medic per downed squadmate (the player counts for the friendly squad)
     const patients = this.members.filter(u => u.downed && !u.dead);
-    if (this.team === 0 && M.player.downed && !M.player.dead) patients.push(M.player);
+    if (!this.auto && M.player.downed && !M.player.dead) patients.push(M.player);
     for (const pt of patients) {
       if (pt.medic && active(pt.medic) && pt.medic.order && pt.medic.order.type === 'revive') continue;
       let med = null, md = 70;
@@ -57,7 +58,7 @@ export class Squad {
     }
 
     // last survivors (or a wave dragging on) stop camping and push in
-    if (this.team === 1 && (alive.length === 1 || M.time - (M.waveStart || 0) > 150)) {
+    if (this.team === 1 && ((alive.length === 1 && M.enemyLeft <= 3) || M.time - (M.waveStart || 0) > 150)) {
       const tgt = active(M.player) ? M.player.pos : (best ? best.pos : null);
       if (tgt) for (const u of alive) if (!u.order || u.order.type !== 'revive') { if (!u.order || u.order.type !== 'goto' || flat(u.order.point, tgt) > 10) u.order = { type: 'goto', point: tgt.clone() }; }
       if (tgt) return;
@@ -65,9 +66,9 @@ export class Squad {
     if (best) {
       this.contactT += dt;
       const dist = flat(cen, best.pos);
-      const advancing = this.team === 1 ? dist > 28 : this.order === 'move' && flat(cen, this.anchor) > 8;
+      const advancing = this.auto ? dist > (M.enemyLeft <= 3 ? 12 : 28) : this.order === 'move' && flat(cen, this.anchor) > 8;
       // ---- flanking: if the fight stalls, team B swings around
-      if (!this.flank && this.contactT > 14 && alive.length >= 3 && (this.team === 1 || this.order === 'move') && dist > 25 && dist < 160 && Math.random() < 0.35) {
+      if (!this.flank && this.contactT > 14 && alive.length >= 3 && (this.auto || this.order === 'move') && dist > 25 && dist < 160 && Math.random() < 0.35) {
         const dir = _a.copy(best.pos).sub(cen).setY(0).normalize();
         const side = Math.random() < 0.5 ? 1 : -1, perp = _b.set(-dir.z * side, 0, dir.x * side);
         const p = best.pos.clone().addScaledVector(perp, 32).addScaledVector(dir, -8);
@@ -99,26 +100,30 @@ export class Squad {
         }
         else if (!u.order || u.order.type === 'form' || u.order.type === 'goto' || (u.order.type === 'cover' && u.supp > 0.6 && u.order.cover && !M.coverGood(u.order.cover, best.unit))) {
           // hold: take cover near the anchor (player / hold point / our position)
-          const c = M.findCover(u, best.unit, false, this.team === 0 ? this.anchorFor(u) : null);
+          const c = M.findCover(u, best.unit, false, this.auto ? null : this.anchorFor(u));
           u.order = c ? { type: 'cover', point: c.p, cover: c } : { type: 'overwatch' };
         }
       }
     } else {
       this.contactT = 0; this.flank = null;
       // ---- no contact: move in formation
-      if (this.team === 1) {
+      if (this.auto) {
         this.replanT -= dt;
-        if (this.replanT <= 0) { this.replanT = 10 + Math.random() * 6; const P = active(M.player) ? M.player.pos : _a.set(0, 0, 0); this.anchor.set(P.x + (Math.random() - 0.5) * 50, 0, P.z + (Math.random() - 0.5) * 50); }
+        if (this.replanT <= 0) {
+          this.replanT = 10 + Math.random() * 6;
+          const foes = M.foesOf(this.team), f = foes.length ? foes[Math.floor(Math.random() * foes.length)].pos : _a.set(0, 0, 0);
+          this.anchor.set(f.x + (Math.random() - 0.5) * 50, 0, f.z + (Math.random() - 0.5) * 50);
+        }
       } else if (this.order === 'follow') this.anchor.copy(M.player.pos);
       const lead = alive[0];
-      const fwd = this.team === 0 && this.order === 'follow' ? M.player.yaw : Math.atan2(-(this.anchor.x - (lead ? lead.pos.x : 0)), -(this.anchor.z - (lead ? lead.pos.z : 0)));
+      const fwd = !this.auto && this.order === 'follow' ? M.player.yaw : Math.atan2(-(this.anchor.x - (lead ? lead.pos.x : 0)), -(this.anchor.z - (lead ? lead.pos.z : 0)));
       alive.forEach((u, i) => {
         if (u.order && u.order.type === 'revive') return;
-        const slot = (this.team === 0 ? FOLLOW_SLOTS : WEDGE)[i % 6];
+        const slot = (this.auto ? WEDGE : FOLLOW_SLOTS)[i % 6];
         const s = Math.sin(fwd), c = Math.cos(fwd);
-        const base = this.team === 0 || i === 0 ? this.anchor : lead.pos;
+        const base = !this.auto || i === 0 ? this.anchor : lead.pos;
         const ox = slot[0] * c + slot[1] * s, oz = -slot[0] * s + slot[1] * c;
-        const target = this.team === 1 && i === 0 ? this.anchor : new THREE.Vector3(base.x + ox, 0, base.z + oz);
+        const target = this.auto && i === 0 ? this.anchor : new THREE.Vector3(base.x + ox, 0, base.z + oz);
         u.order = { type: 'form', point: target.clone ? target.clone() : target };
       });
     }
@@ -177,8 +182,11 @@ export function aiUpdate(M, u, dt) {
   if (o.type !== 'revive' && u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
   let moving = 0; u.vel.set(0, 0, 0);
   if (goal) {
-    const dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz);
+    let dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz);
     if (d > tol) {
+      u.navT = (u.navT || 0) - dt;
+      if (u.navT <= 0 || (u.way && flat(u.pos, u.way) < 0.6)) { u.navT = 0.25; u.way = M.detour(u.pos, goal, u.wayV || (u.wayV = new THREE.Vector3())); }
+      if (u.way) { dx = u.way.x - u.pos.x; dz = u.way.z - u.pos.z; d = Math.hypot(dx, dz) || 1; }
       const sp = run ? 4.9 : 2.7;
       const before = _b.copy(u.pos);
       u.pos.x += dx / d * sp * dt; u.pos.z += dz / d * sp * dt;

@@ -67,16 +67,27 @@ class Unit {
   }
 }
 
+// light and air per time of day: sky top, horizon/fog, fog near/far, sun direction, sun color, sun power, ambient power
+const TIMES = {
+  day: { top: 0x3f7fd0, hor: 0xc9d9e6, near: 120, far: 700, sun: [0.5, 0.75, 0.3], col: 0xfff1dc, pow: 2.4, amb: 1.1 },
+  sunset: { top: 0x47598f, hor: 0xeeb088, near: 90, far: 620, sun: [-0.8, 0.26, -0.35], col: 0xffb070, pow: 2.5, amb: 0.85 },
+  fog: { top: 0x9fabb3, hor: 0xb9c1c5, near: 25, far: 230, sun: [0.3, 0.9, 0.2], col: 0xe9eef2, pow: 1.1, amb: 1.5 },
+};
+const SKILL = { easy: 0.12, normal: 0.38, hard: 0.7 };
+export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day' };
+
 export class GroundMode {
-  constructor(game) {
+  constructor(game, setup) {
+    this.setup = Object.assign({}, GROUND_DEFAULT, setup);
     this.game = game; this.audio = game.audio; this.input = game.input; this.time = 0;
     const hq = game.settings.quality === 'high';
     const scene = this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(72, 1, 0.05, 2500);
-    const sunDir = new THREE.Vector3(0.5, 0.75, 0.3).normalize();
-    scene.add(makeSky(0x4a86d8, 0xcfdbe6, sunDir));
-    scene.fog = new THREE.Fog(0xcfdbe6, 120, 700);
-    this.lights = addLights(scene, sunDir, 2.4, hq ? { size: 2048, range: 70 } : null);
+    const T = TIMES[this.setup.time] || TIMES.day, sunDir = new THREE.Vector3(...T.sun).normalize();
+    scene.add(makeSky(T.top, T.hor, sunDir));
+    scene.fog = new THREE.Fog(T.hor, T.near, T.far);
+    this.lights = addLights(scene, sunDir, T.pow, hq ? { size: 2048, range: 70 } : null);
+    this.lights.sun.color.set(T.col); this.lights.hemi.intensity = T.amb;
     this.sunDir = sunDir;
 
     const N = makeNoise(21);
@@ -165,7 +176,7 @@ export class GroundMode {
     this.shots = []; this.nades = [];
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
     this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends);
-    this.sqOpen = false; this.playerRevT = 0;
+    this.playerRevT = 0; this.climb = 0; this.enemyLeft = 0; this.over = false;
 
     // player
     this.player = new Unit(this, 0, false);
@@ -176,10 +187,17 @@ export class GroundMode {
     this.hurtT = 0; this.regenT = 0; this.respawnT = 0;
     this.wave = 0; this.kills = 0; this.waveT = 0;
     this.spawnPlayer();
-    for (let i = 0; i < 3; i++) this.spawnUnit(0, _v.set(this.player.pos.x + (i - 1) * 3, 0, this.player.pos.z + 4), 0.7);
+    const S = this.setup;
+    this.alphaSize = Math.min(S.friends, 5);
+    for (let i = 0; i < this.alphaSize; i++) this.spawnUnit(0, _v.set(this.player.pos.x + (i - 1) * 3, 0, this.player.pos.z + 4), 0.7);
+    this.spawnForce(0, S.friends - this.alphaSize);
     this.hud = game.ui.groundHud();
     game.input.setLayout('ground');
-    this.nextWave();
+    if (S.type === 'battle') {
+      this.ticketsLeft = [S.friends * S.tickets, S.enemies * S.tickets]; this.reinT = 6; this.waveStart = 0;
+      this.spawnForce(1, S.enemies);
+      game.ui.message(`BATTLE — ${S.friends + 1} VS ${S.enemies}`, 3.5);
+    } else this.nextWave();
     this.started = true;
   }
 
@@ -197,8 +215,8 @@ export class GroundMode {
     p.pos.set(best.x, 0, best.z); p.pos.y = this.terrain.height(p.pos.x, p.pos.z);
     p.yaw = Math.atan2(p.pos.x, p.pos.z); p.pitch = 0; // face the village
     if (this.started) { // squad regroups with you
-      const friends = this.units.filter(u => u.team === 0 && !u.dead).length;
-      for (let i = friends; i < 2; i++) this.spawnUnit(0, _v.set(p.pos.x + (i - 0.5) * 4, 0, p.pos.z + 3), 0.7);
+      const friends = this.friends.members.filter(u => !u.dead).length;
+      for (let i = friends; i < (this.setup.type === 'waves' ? Math.min(2, this.alphaSize) : 0); i++) this.spawnUnit(0, _v.set(p.pos.x + (i - 0.5) * 4, 0, p.pos.z + 3), 0.7);
       this.friends.order = 'follow';
     }
     p.ammo = 30; p.reserve = 210; p.nades = 3; this.reloadT = 0;
@@ -210,23 +228,57 @@ export class GroundMode {
     u.pos.set(at.x, this.terrain.height(at.x, at.z), at.z); u.skill = skill; u.yaw = Math.atan2(-u.pos.x, -u.pos.z);
     u.goal.copy(u.pos); this.units.push(u); return u;
   }
+  // n soldiers in squads of four, arriving from their side of the map (enemy north, yours south)
+  spawnForce(team, n) {
+    if (n <= 0) return;
+    const skill = team === 0 ? 0.6 : SKILL[this.setup.skill] + this.wave * 0.04, names = ['Bravo', 'Charlie', 'Delta', 'Echo'];
+    for (let s = 0; s * 4 < n; s++) {
+      const ang = (team === 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2, r = team === 0 ? 120 : 175;
+      const bx = Math.sin(ang) * r, bz = Math.cos(ang) * r;
+      const sq = new Squad(this, team, team === 0 ? names[s % 4] : 'Hostile ' + (s + 1), true); this.squads.push(sq);
+      sq.anchor.set((Math.random() - 0.5) * 60, 0, (Math.random() - 0.5) * 60); sq.replanT = 12;
+      for (let i = 0; i < Math.min(4, n - s * 4); i++)
+        this.spawnUnit(team, _v.set(bx + (Math.random() - 0.5) * 10, 0, bz + (Math.random() - 0.5) * 10), clamp(skill + Math.random() * 0.2, 0, 0.95), sq);
+    }
+    this.waveStart = this.time;
+  }
+  // battle mode: feed reinforcements while tickets last, then decide the winner
+  battleUpdate(dt) {
+    const T = this.ticketsLeft, S = this.setup, p = this.player;
+    this.reinT -= dt;
+    if (this.reinT <= 0) {
+      this.reinT = 4;
+      for (const team of [0, 1]) {
+        const want = team === 0 ? S.friends : S.enemies, have = this.units.filter(u => u.team === team && !u.dead).length;
+        let n = Math.min(want - have, T[team]);
+        if (n <= 0 || (n < 4 && n < T[team] && have > want * 0.5)) continue; // come in groups, not one by one
+        n = Math.min(n, 8); T[team] -= n;
+        if (team === 0) { // refill your own squad first
+          let k = Math.min(n, this.alphaSize - this.friends.members.filter(u => !u.dead).length); n -= Math.max(0, k);
+          for (; k > 0; k--) this.spawnUnit(0, _v.set(p.pos.x * 0.6 + (Math.random() - 0.5) * 12, 0, 125), 0.7);
+        }
+        this.spawnForce(team, n);
+        this.game.ui.killfeed(team === 0 ? 'Friendly reinforcements arrived' : 'Enemy reinforcements spotted');
+      }
+      this.squads = this.squads.filter(q => q === this.friends || q.members.some(u => !u.dead));
+      this.friends.members = this.friends.members.filter(u => !u.dead);
+    }
+    if (this.enemyLeft === 0 && T[1] <= 0) this.finish(true);
+  }
+  finish(won) {
+    if (this.over) return;
+    this.over = true; this.overT = 2.5; this.won = won;
+    this.game.ui.message(won ? 'VICTORY' : 'DEFEAT', 3, won ? 'good' : 'bad');
+  }
   nextWave() {
     this.wave++; this.waveStart = this.time;
-    const n = Math.min(4 + this.wave * 2, 16);
+    const n = Math.min(Math.round(this.setup.enemies * (0.5 + this.wave * 0.25)), 30);
     this.game.ui.message(`WAVE ${this.wave} — ${n} HOSTILES INBOUND`, 3.5);
-    const squads = Math.ceil(n / 4);
-    for (let s = 0; s < squads; s++) {
-      const ang = Math.PI + (Math.random() - 0.5) * 2.2;
-      const base = new THREE.Vector3(Math.sin(ang) * 175, 0, Math.cos(ang) * 175);
-      const sq = new Squad(this, 1, 'Hostile ' + (s + 1)); this.squads.push(sq);
-      sq.anchor.set((Math.random() - 0.5) * 60, 0, (Math.random() - 0.5) * 60); sq.replanT = 12;
-      for (let i = 0; i < Math.min(4, n - s * 4); i++) {
-        this.spawnUnit(1, _v.set(base.x + (Math.random() - 0.5) * 10, 0, base.z + (Math.random() - 0.5) * 10), clamp(0.3 + this.wave * 0.08 + Math.random() * 0.2, 0, 0.95), sq);
-      }
-    }
+    this.spawnForce(1, n);
     // reinforce friendlies
-    const friends = this.units.filter(u => u.team === 0 && !u.dead).length;
-    for (let i = friends; i < 3; i++) this.spawnUnit(0, _v.set(this.player.pos.x + (Math.random() - 0.5) * 8, 0, this.player.pos.z + 4), 0.7);
+    const alpha = this.friends.members.filter(u => !u.dead).length;
+    this.spawnForce(0, this.setup.friends - this.alphaSize - this.units.filter(u => u.team === 0 && !u.dead && u.squad !== this.friends).length);
+    for (let i = alpha; i < this.alphaSize; i++) this.spawnUnit(0, _v.set(this.player.pos.x + (Math.random() - 0.5) * 8, 0, this.player.pos.z + 4), 0.7);
     this.squads = this.squads.filter(q => q === this.friends || q.members.some(u => !u.dead));
     this.friends.members = this.friends.members.filter(u => !u.dead);
     const p = this.player; if (!p.dead) { p.reserve = Math.max(p.reserve, 150); p.nades = Math.max(p.nades, 2); }
@@ -264,6 +316,29 @@ export class GroundMode {
     for (let t = 2; t < maxT; t += 3) if (o.y + d.y * t < this.groundY(o.x + d.x * t, o.z + d.z * t) + 0.2) return true;
     return false;
   }
+  // walking around buildings: if a box blocks the straight line to the goal, returns the best corner to go to first
+  detour(pos, goal, out) {
+    const dx = goal.x - pos.x, dz = goal.z - pos.z, L = Math.hypot(dx, dz); if (L < 1) return null;
+    const cross = (b, x, z, ex, ez, m) => { // 2D slab test with margin m
+      let t0 = 0, t1 = 1; const X = ex - x, Z = ez - z;
+      for (const [o, d, a, c] of [[x, X, b.x0 - m, b.x1 + m], [z, Z, b.z0 - m, b.z1 + m]]) {
+        if (Math.abs(d) < 1e-6) { if (o < a || o > c) return -1; continue; }
+        let p = (a - o) / d, q = (c - o) / d; if (p > q) { const t = p; p = q; q = t; }
+        if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return -1;
+      }
+      return t0;
+    };
+    const k = Math.min(1, 14 / L), ex = pos.x + dx * k, ez = pos.z + dz * k;
+    let hit = null, ht = 2;
+    for (const b of this.boxes) { const t = cross(b, pos.x, pos.z, ex, ez, 0.3); if (t >= 0 && t < ht) { ht = t; hit = b; } }
+    if (!hit || (goal.x > hit.x0 - 0.3 && goal.x < hit.x1 + 0.3 && goal.z > hit.z0 - 0.3 && goal.z < hit.z1 + 0.3)) return null;
+    let best = 1e9; const m = 0.75;
+    for (const [cx, cz] of [[hit.x0 - m, hit.z0 - m], [hit.x1 + m, hit.z0 - m], [hit.x0 - m, hit.z1 + m], [hit.x1 + m, hit.z1 + m]]) {
+      const a = Math.hypot(cx - pos.x, cz - pos.z); if (a < 0.5 || cross(hit, pos.x, pos.z, cx, cz, 0.05) >= 0) continue;
+      const c = a + Math.hypot(goal.x - cx, goal.z - cz); if (c < best) { best = c; out.set(cx, 0, cz); }
+    }
+    return best < 1e9 ? out : null;
+  }
   collide(pos, r = 0.35) {
     for (const b of this.boxes) {
       if (pos.y + 0.3 > b.y1) continue; // can step over very low stuff only if on top
@@ -290,7 +365,7 @@ export class GroundMode {
     if (tracer) this.shots.push({ pos: origin.clone().addScaledVector(dir, 2), vel: dir.clone().multiplyScalar(420), life: hit.t / 420, tracer: true, len: 3 });
     if (hit.type === 'unit') {
       const u = hit.unit;
-      u.damage(dmg * hit.mul, shooter, dir, hit.mul > 2);
+      if (!(shooter.ai && u.team === shooter.team)) u.damage(dmg * hit.mul, shooter, dir, hit.mul > 2);
       this.fx.blood(end); this.audio.impact(end, 'unit');
       if (shooter === this.player) { this.audio.hit(); this.game.ui.hitmark(hit.mul > 2); }
     } else if (hit.type) { this.fx.dust(end, 1, hit.type); if (hit.type === 'wall') this.fx.spark(end); this.audio.impact(end, hit.type); }
@@ -369,7 +444,7 @@ export class GroundMode {
     return { dir, d: Math.max(10, d) };
   }
   callout(u, text) {
-    if (!u || u.team !== 0) return;
+    if (!u || u.squad !== this.friends) return;
     this.game.ui.callout((u.name || 'Squad') + ': ' + text);
     this.audio.radio && this.audio.radio();
   }
@@ -384,9 +459,9 @@ export class GroundMode {
   onDeath(u, by, wasDown) {
     if (u === this.player) { this.game.ui.message(wasDown ? 'Bled out — respawning' : 'K.I.A. — respawning', 3.5, 'bad'); this.respawnT = 4; this.audio.hurt(); this.audio.deafen(0.8); }
     else {
-      if (by === this.player && !u.credited) { this.kills++; this.game.ui.killfeed(u.team === 1 ? 'Enemy killed' : 'Friendly fire!'); }
+      if (by === this.player && !u.credited) { if (u.team === 1) this.kills++; this.game.ui.killfeed(u.team === 1 ? 'Enemy killed' : 'Friendly fire!'); }
       else if (u.team === 1 && !wasDown) this.game.ui.killfeed('Squad got one');
-      if (u.team === 0 && u.name) this.game.ui.killfeed(`${u.name} is KIA`);
+      if (u.squad === this.friends) this.game.ui.killfeed(`${u.name} is KIA`);
       if (u.cover) { u.cover.taken = null; u.cover = null; }
     }
   }
@@ -396,25 +471,34 @@ export class GroundMode {
   playerUpdate(dt) {
     const p = this.player, inp = this.input, S = this.game.settings, B = inp.gb;
     if (p.dead) {
-      this.respawnT -= dt; if (this.respawnT <= 0) this.spawnPlayer();
+      if (this.over) return;
+      if (this.setup.type === 'battle' && this.ticketsLeft[0] <= 0) { // nobody left to send: take over a man still standing
+        const left = this.friends.alive().concat(this.units.filter(u => u.team === 0 && active(u) && u.squad !== this.friends));
+        if (!left.length) { this.finish(false); return; }
+        this.respawnT -= dt; if (this.respawnT > 0) return;
+        const u = left[0], at = u.pos.clone(), yaw = u.yaw; if (u.cover) u.cover.taken = null;
+        u.dead = true; this.scene.remove(u.mesh); this.units.splice(this.units.indexOf(u), 1); u.squad.members.splice(u.squad.members.indexOf(u), 1);
+        this.spawnPlayer(); p.pos.copy(at); p.yaw = yaw; this.game.ui.message('You took over for ' + (u.name || 'a soldier'), 2.5); return;
+      }
+      this.respawnT -= dt; if (this.respawnT <= 0) { if (this.setup.type === 'battle') this.ticketsLeft[0]--; this.spawnPlayer(); }
       return;
     }
     const L = inp.layouts.ground;
     // squad orders
-    if (B.squad.pressed) this.sqOpen = !this.sqOpen;
-    L.classList.toggle('sqopen', this.sqOpen && !p.downed);
     const F = this.friends, lead = F.alive()[0];
-    if (B.oFollow.pressed) { F.order = 'follow'; this.sqOpen = false; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Roger, on you.'); }
-    if (B.oHold.pressed) { F.order = 'hold'; F.anchor.copy(p.pos); this.sqOpen = false; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Copy, holding here.'); }
+    if (B.oFollow.pressed) { F.order = 'follow'; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Roger, on you.'); }
+    if (B.oHold.pressed) { F.order = 'hold'; F.anchor.copy(p.pos); for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Copy, holding here.'); }
     if (B.oMove.pressed) {
       const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3());
       const hit = this.raycast(o, d, 250, p);
       const pt = o.addScaledVector(d, Math.min(hit.t, 250) - 1.5);
-      F.order = 'move'; F.anchor.set(pt.x, 0, pt.z); this.sqOpen = false;
+      F.order = 'move'; F.anchor.set(pt.x, 0, pt.z);
       for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null;
       const b = this.bearing(pt); this.callout(lead, `Moving to position, ${b.d} meters.`);
       this.markers.push({ unit: null, pos: pt.clone(), t: 3, order: true });
     }
+    for (const [b, k] of [[B.oFollow, 'follow'], [B.oHold, 'hold'], [B.oMove, 'move']]) b.e.classList.toggle('cur', this.friends.order === k);
+    L.classList.toggle('nosquad', this.alphaSize === 0);
     // wounded: can't fight, bleeding out until a squadmate patches you up
     if (p.downed) {
       L.classList.add('downed'); L.classList.remove('canrevive');
@@ -438,6 +522,7 @@ export class GroundMode {
     p.yaw -= look.dx * sens; p.pitch -= look.dy * sens * (S.invertLook ? -1 : 1);
     if (inp.key('ArrowLeft')) p.yaw += dt * 2; if (inp.key('ArrowRight')) p.yaw -= dt * 2;
     if (inp.key('ArrowUp')) p.pitch += dt * 1.5; if (inp.key('ArrowDown')) p.pitch -= dt * 1.5;
+    if (look.dy > 0) this.climb = Math.max(0, this.climb - look.dy * sens); // pulling down cancels climb, so it doesn't over-correct after
     p.pitch = clamp(p.pitch, -1.35, 1.35);
     // move
     let mx = inp.gStick.x, mz = inp.gStick.y;
@@ -474,11 +559,14 @@ export class GroundMode {
     if (firing && this.fireT <= 0 && this.reloadT <= 0 && !sprint) {
       if (p.ammo > 0) {
         this.fireT = 0.092; p.ammo--;
-        const spread = (this.ads > 0.5 ? 0.0025 : 0.022) + moving * 0.004 + this.recoil * 0.25 + this.supp * 0.008;
+        const aim = this.ads > 0.5, spread = (aim ? 0.002 : 0.018) + moving * (aim ? 0.002 : 0.004) + this.recoil * (aim ? 0.03 : 0.12) + this.supp * 0.008;
         const dir = new THREE.Vector3(gauss() * spread, gauss() * spread, -1).normalize().applyQuaternion(this.camera.quaternion);
         const o = this.camera.getWorldPosition(new THREE.Vector3());
         this.shoot(p, o, dir, 34, (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
-        this.recoil += 0.035; this.recoilYaw += (Math.random() - 0.5) * 0.01;
+        this.recoil += 0.035;
+        // aim climb: about a third of a degree per shot. Most of it settles back once you let go of the trigger
+        const kick = 0.0062 * S.recoil * (this.crouching ? 0.75 : 1) * (0.85 + Math.random() * 0.3);
+        p.pitch += kick; this.climb += kick * 0.75; this.recoilYaw += (Math.random() - 0.5) * 0.0026 * S.recoil;
         this.audio.myRifle(); this.flash = 0.05;
         const mz2 = this.viewRifle.userData.muzzle.getWorldPosition(new THREE.Vector3()); this.fx.muzzle(mz2, 0.3, dir, false);
         if (p.ammo === 0 && p.reserve > 0) this.startReload();
@@ -491,7 +579,8 @@ export class GroundMode {
     }
     this._kg = inp.key('KeyG');
     // recoil recovery
-    p.pitch += this.recoil * dt * 14 * 0.5; this.recoil *= Math.exp(-dt * 9);
+    this.recoil *= Math.exp(-dt * 9);
+    if (this.fireT < -0.04 && this.climb > 0) { const back = this.climb * (1 - Math.exp(-dt * 7)); p.pitch -= back; this.climb -= back; }
     p.yaw += this.recoilYaw; this.recoilYaw *= 0.6;
     // health regen (slow, after 6 s without damage)
     this.hurtT += dt; if (this.hurtT > 6 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * 6);
@@ -575,7 +664,10 @@ export class GroundMode {
     // waves
     const enemies = this.units.filter(u => u.team === 1 && active(u)).length;
     if (enemies === 0) for (const u of this.units) if (u.team === 1 && u.downed) this.kill(u, null);
-    if (enemies === 0) { this.waveT += dt; if (this.waveT > 5) { this.waveT = 0; this.nextWave(); } else if (this.waveT < dt * 1.5) this.game.ui.message('AREA CLEAR — next wave soon', 3, 'good'); }
+    this.enemyLeft = enemies;
+    if (this.over) { this.overT -= dt; if (this.overT <= 0) { this.game.endBattle(this.won, [['Your kills', this.kills], ['Your side left', this.units.filter(u => u.team === 0 && active(u)).length + (active(this.player) ? 1 : 0)], ['Enemies left', enemies], ['Time', Math.floor(this.time / 60) + ':' + String(Math.floor(this.time % 60)).padStart(2, '0')]]); return; } }
+    else if (this.setup.type === 'battle') this.battleUpdate(dt);
+    else if (enemies === 0) { this.waveT += dt; if (this.waveT > 5) { this.waveT = 0; this.nextWave(); } else if (this.waveT < dt * 1.5) this.game.ui.message('AREA CLEAR — next wave soon', 3, 'good'); }
     this.fx.update(dt);
     this.updateCamera(dt);
     this.drawHud(enemies);
@@ -588,6 +680,7 @@ export class GroundMode {
       hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reloading: this.reloadT > 0,
       spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
+      battle: this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,
       crouch: this.crouching, dead: p.dead, supp: this.supp,
       downed: p.downed, bleed: Math.max(0, Math.ceil(p.bleed || 0)), beingRevived: !!(p.downed && p.medic && p.medic.reviving === p),
       revProg: this.playerRevT / 3,

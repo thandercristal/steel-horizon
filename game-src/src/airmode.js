@@ -13,8 +13,8 @@ const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new
 
 // ======================= Aircraft =======================
 class Aircraft {
-  constructor(mode, scheme, isPlayer) {
-    this.mode = mode; this.isPlayer = isPlayer; this.team = isPlayer ? 0 : 1;
+  constructor(mode, scheme, isPlayer, team = isPlayer ? 0 : 1) {
+    this.mode = mode; this.isPlayer = isPlayer; this.team = team;
     this.mesh = makeJet(scheme); mode.scene.add(this.mesh);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion();
     this.fwd = new THREE.Vector3(); this.up = new THREE.Vector3(); this.right = new THREE.Vector3();
@@ -310,9 +310,11 @@ class Pilot {
 }
 
 // ======================= Air combat mode =======================
+const SKILL = { easy: 0.1, normal: 0.35, hard: 0.7 };
+export const AIR_DEFAULT = { type: 'battle', wingmen: 1, enemies: 3, skill: 'normal' };
 export class AirMode {
   constructor(game, opts) {
-    this.game = game; this.opts = opts; this.audio = game.audio; this.input = game.input;
+    this.game = game; this.opts = opts; this.setup = Object.assign({}, AIR_DEFAULT, opts.setup); this.audio = game.audio; this.input = game.input;
     this.time = 0;
     const scene = this.scene = new THREE.Scene();
     const hq = game.settings.quality === 'high';
@@ -406,8 +408,16 @@ export class AirMode {
 
   nextWave() {
     this.wave++;
-    const n = Math.min(1 + this.wave, 6);
-    this.game.ui.message(`WAVE ${this.wave} — ${n} BANDITS`, 3.5);
+    const S = this.setup, waves = S.type === 'waves', n = Math.min(waves ? S.enemies + this.wave - 1 : S.enemies, 10);
+    this.game.ui.message(waves ? `WAVE ${this.wave} — ${n} BANDITS` : `DOGFIGHT — ${1 + S.wingmen} VS ${n}`, 3.5);
+    // wingmen join (or rejoin) on your sides
+    const have = this.planes.filter(a => a.team === 0 && !a.isPlayer && !a.dead).length;
+    for (let i = have; i < S.wingmen; i++) {
+      const w = new Aircraft(this, 'player', false, 0), P = this.player, side = i % 2 ? -1 : 1;
+      w.place(P.pos.clone().addScaledVector(P.right, side * (70 + 50 * (i >> 1))).addScaledVector(P.fwd, -60), 0, 220);
+      w.q.copy(P.q); w.updateAxes(); w.vel.copy(w.fwd).multiplyScalar(220);
+      this.planes.push(w); this.pilots.push(new Pilot(w, 0.55));
+    }
     for (let i = 0; i < n; i++) {
       const ac = new Aircraft(this, 'enemy', false);
       const ang = Math.random() * Math.PI * 2, d = 5500 + Math.random() * 1500;
@@ -416,14 +426,14 @@ export class AirMode {
       const head = Math.atan2(-(this.player.pos.x - pos.x), -(this.player.pos.z - pos.z));
       ac.place(pos, head, 230);
       this.planes.push(ac);
-      this.pilots.push(new Pilot(ac, clamp(0.25 + this.wave * 0.12 + Math.random() * 0.2, 0, 1)));
+      this.pilots.push(new Pilot(ac, clamp(SKILL[S.skill] + (waves ? this.wave * 0.06 : 0) + Math.random() * 0.2, 0, 1)));
     }
     // rearm
     const p = this.player; if (!p.dead) { p.missiles = 6; p.flares = 30; p.ammo = 510; p.hp = Math.max(p.hp, 100); p.mesh.userData.missiles.forEach(m => m.visible = true); }
   }
 
   onKill(ac, by) {
-    if (ac === this.player) { this.game.ui.message('SHOT DOWN', 3, 'bad'); this.respawnT = 3.5; }
+    if (ac === this.player) { this.deaths = (this.deaths || 0) + 1; this.game.ui.message('SHOT DOWN', 3, 'bad'); this.respawnT = 3.5; }
     else if (by === this.player) { this.kills++; this.game.ui.message('SPLASH ONE!', 2, 'good'); this.audio.beep(1400, 0.15, 0.15); }
   }
   onCrash(ac) { if (ac === this.player && this.respawnT <= 0) { this.game.ui.message('CRASHED', 3, 'bad'); this.respawnT = 3.5; } }
@@ -532,7 +542,13 @@ export class AirMode {
     }
     this.updateLock(dt);
     // waves
-    if (this.opts.combat && !this.planes.some(a => a.team === 1)) {
+    if (this.opts.combat && this.setup.type === 'battle') {
+      if (!this.planes.some(a => a.team === 1 && !a.dead)) {
+        if (!this.waveT) this.game.ui.message('VICTORY', 3, 'good');
+        this.waveT += dt;
+        if (this.waveT > 3) { this.game.endBattle(true, [['Your kills', this.kills], ['Times shot down', this.deaths || 0], ['Wingmen left', this.planes.filter(a => a.team === 0 && !a.isPlayer && !a.dead).length], ['Time', Math.floor(this.time / 60) + ':' + String(Math.floor(this.time % 60)).padStart(2, '0')]]); return; }
+      }
+    } else if (this.opts.combat && !this.planes.some(a => a.team === 1)) {
       this.waveT += dt; if (this.waveT > 4) { this.waveT = 0; this.nextWave(); }
     }
     // player respawn
@@ -588,7 +604,8 @@ export class AirMode {
       speed: Math.round(p.speed * KTS), alt: Math.round(p.pos.y), hdg: Math.round(hdg),
       g: p.g.toFixed(1), thr: p.inp.throttle, ab: p.ab,
       ammo: p.ammo, msl: p.missiles, flr: p.flares, hp: Math.max(0, p.hp),
-      kills: this.kills, wave: this.opts.combat ? this.wave : 0,
+      kills: this.kills, wave: this.opts.combat && this.setup.type === 'waves' ? this.wave : 0,
+      left: this.opts.combat && this.setup.type === 'battle' ? this.planes.filter(a => a.team === 1 && !a.dead).length : -1,
       stall: p.stall && !p.dead, pullup: !p.dead && !p.grounded && (p.pos.y - p.groundAt(p.pos.x, p.pos.z) < 250 && p.vel.y < -25 || p.pos.y - p.groundAt(p.pos.x, p.pos.z) + p.vel.y * 4 < 0),
       warn: this.missileWarn, cockpit: this.camMode === 1,
     });

@@ -69,7 +69,10 @@ export function makeSky(top, horizon, sunDir) {
         if (vDir.y < 0.0) c = hor * 0.92;
         float s = max(dot(normalize(vDir), sun), 0.0);
         c += vec3(1.0,0.92,0.75) * (pow(s, 900.0) * 3.0 + pow(s, 12.0) * 0.18);
-        gl_FragColor = vec4(c, 1.0); }`
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
   });
   const m = new THREE.Mesh(geo, mat);
   m.scale.setScalar(1000); m.renderOrder = -1; m.frustumCulled = false;

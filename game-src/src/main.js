@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { UI } from './ui.js';
-import { AirMode } from './airmode.js';
-import { GroundMode } from './groundmode.js';
+import { AirMode, AIR_DEFAULT } from './airmode.js';
+import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
@@ -59,7 +59,9 @@ class Game {
     this.ui.clearMenus(); this.ui.loading(true);
     setTimeout(() => {
       if (this.backdrop) { this.backdrop.dispose(); this.backdrop = null; }
-      this.mode = kind === 'ground' ? new GroundMode(this) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free' });
+      if (this.mode) { this.mode.dispose(); this.mode = null; }
+      this.kind = kind;
+      this.mode = kind === 'ground' ? new GroundMode(this, this.settings.groundSetup) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free', setup: this.settings.airSetup });
       this.paused = false; this.ui.loading(false); this.resize();
       document.body.classList.add('ingame');
     }, 30);
@@ -68,6 +70,12 @@ class Game {
     if (!this.mode || this.paused) return;
     this.paused = true; this.audio.silence(); this.input.setLayout('none');
     this.ui.pauseMenu(() => this.resume(), () => this.quit());
+  }
+  endBattle(won, stats) {
+    if (!this.mode || this.paused) return;
+    this.paused = true; this.audio.silence(); this.input.setLayout('none');
+    const kind = this.kind;
+    this.ui.endScreen(won, stats, () => this.start(kind), () => { this.quit(); this.ui.setup(kind); }, () => this.quit());
   }
   resume() {
     this.ui.clearMenus(); this.paused = false;
