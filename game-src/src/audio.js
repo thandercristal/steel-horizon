@@ -169,6 +169,13 @@ export class Audio {
     e.o.frequency.setTargetAtTime(70 + throttle * 120, t, 0.2);
     e.rg.gain.setTargetAtTime(ab ? 1.6 : 0.4 + throttle * 0.6, t, 0.3);
   }
+  // engines of the nearest vehicles: a low diesel growl that rises with speed. list: [{id, p, d, k 0..1, big}]
+  engines(list) {
+    if (!this.ctx) return; const t = this.t, E = this.eng2 || (this.eng2 = new Map());
+    for (const [id, e] of E) if (!list.some(q => q.id === id)) { e.g.gain.setTargetAtTime(0, t, 0.2); const x = e; setTimeout(() => { try { x.o.stop(); x.l.stop(); x.n.stop(); } catch (r) { } x.g.disconnect(); }, 900); E.delete(id); }
+    for (const q of list) { let e = E.get(q.id); if (!e) { const c = this.ctx, g = c.createGain(), o = c.createOscillator(), f = c.createBiquadFilter(), l = c.createOscillator(), lg = c.createGain(), n = this._noise(true), nf = c.createBiquadFilter(), ng = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null; o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 220; l.type = 'square'; lg.gain.value = 9; l.connect(lg); lg.connect(o.frequency); nf.type = 'lowpass'; nf.frequency.value = 260; ng.gain.value = 0.5; g.gain.value = 0; o.connect(f); f.connect(g); n.connect(nf); nf.connect(ng); ng.connect(g); if (pan) { g.connect(pan); pan.connect(this.master); } else g.connect(this.master); o.start(); l.start(); n.start(); e = { g, o, f, l, n, nf, pan }; E.set(q.id, e); }
+      const w = this.where(q.p), b = q.big ? 0.8 : 1; e.g.gain.setTargetAtTime((0.16 + q.k * 0.22) * Math.min(1, 7 / (5 + q.d)) * (q.big ? 1.3 : 1), t, 0.15); e.o.frequency.setTargetAtTime((38 + q.k * 58) * b, t, 0.2); e.l.frequency.setTargetAtTime((19 + q.k * 29) * b, t, 0.2); e.f.frequency.setTargetAtTime(170 + q.k * 420, t, 0.2); e.nf.frequency.setTargetAtTime(220 + q.k * 700, t, 0.2); if (e.pan) e.pan.pan.setTargetAtTime(q.d < 4 ? 0 : w.pan, t, 0.1); }
+  }
   engineOff() { if (!this.eng) return; try { this.eng.n.stop(); this.eng.o.stop(); this.eng.rum.stop(); } catch (e) { } this.eng.g.disconnect(); this.eng = null; }
 
   // ---------- ambience ----------
@@ -214,7 +221,7 @@ export class Audio {
     }
   }
   silence() {
-    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff();
+    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff(); if (this.ctx) this.engines([]);
     if (this.ctx) { this.ears.frequency.cancelScheduledValues(this.t); this.ears.frequency.value = 20000; this.tinG.gain.cancelScheduledValues(this.t); this.tinG.gain.value = 0; }
   }
 }

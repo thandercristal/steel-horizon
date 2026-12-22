@@ -190,6 +190,12 @@ body.mapopen .hud, body.mapopen .feed, body.panel .mapscr { display: none; }
 
 .imp { position: absolute; left: 0; top: 0; width: 0; height: 0; color: var(--warn); } .imp i { position: absolute; left: -11px; top: -11px; width: 22px; height: 22px; border: 2.500px solid currentColor; border-radius: 50%; } .imp i::before { content: ""; position: absolute; left: 50%; top: 50%; width: 5px; height: 5px; margin: -2.500px; border-radius: 50%; background: currentColor; } .imp span { position: absolute; left: 16px; top: -8px; font-size: 16px; line-height: 1; white-space: nowrap; } .imp.foe, .imp.near { color: var(--them); }
 .cmk.old::before { border-top-color: transparent; border-width: 0; width: 9px; height: 9px; left: -4.500px; top: -12px; border: 2px solid var(--them); transform: rotate(45deg); }
+
+/* ---------- vehicles ---------- */
+.ground .o4 { display: none; left: calc(217px + var(--sl)); top: 12px; } .ground.hasveh .o4 { display: flex; }
+.ground .enter { display: none; left: calc(50% - 142px); bottom: 140px; } .ground.canenter .enter { display: flex; } .ground .seat { display: none; left: calc(50% + 34px); bottom: 140px; } .ground.invehicle .seat { display: flex; }
+.ground.invehicle .crouch, .ground.invehicle .nade, .ground.invehicle .swap { display: none; }
+.bar.car i { background: var(--warn); } .bar.car.low i { background: var(--them); } .cmk span { white-space: nowrap; left: -70px; width: 140px; }
 </style>
 </head>
 <body>

@@ -14,6 +14,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] (v0.8) fairer aim: AI is too accurate (feels like aimbot), and hitting far targets is too hard for the player
 - [x] v0.7.1 60 FPS limit with a setting
 - [x] v0.8 weapons and classes: MG, marksman, launcher, medic, pistol; AI roles
-- [ ] v0.9 vehicles: transport truck/jeep with gun, then an armored vehicle
+- [x] v0.8.1 squad enemy markers, rocket impact marker
+- [x] v0.8.2 open-air sound, wind after pause, more ammo
+- [x] v0.9 vehicles: transport truck/jeep with gun, then an armored vehicle
 - [ ] v1.0 combined arms: jets in the battle, airfield, ground attack, walk up and fly
 - [ ] later: night, rain, more maps, more jets, battle editor

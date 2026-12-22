@@ -3,6 +3,7 @@ const L = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 const F = d => `<svg viewBox="0 0 24 24" fill="currentColor">${d}</svg>`;
 export const ICON = {
   fire: F('<path d="M8.6 17.2V11c0-3.6 1.5-6.8 3.4-9.2 1.900 2.400 3.400 5.600 3.400 9.200v6.200z"/><path d="M8.600 18.800h6.800V21a1 1 0 0 1-1 1H9.600a1 1 0 0 1-1-1z"/>'),
+  veh: F('<path d="M2 11.500l2.500-.8L7 6.500h8.500l1.500 4H22v5.500h-1.600a2.900 2.900 0 0 0-5.700 0H9.300a2.900 2.900 0 0 0-5.700 0H2zM8.200 8l-1.500 2.700h3.800V8zm3.800 0v2.700h3.300L14.500 8z" fill-rule="evenodd"/><circle cx="6.450" cy="16.700" r="2"/><circle cx="17.550" cy="16.700" r="2"/><path d="M10 3.800h9v1.400h-9z"/>'),
   swap: L('<path d="M4 8.500h13M13.500 4.500l4 4-4 4M20 15.500H7M10.500 11.500l-4 4 4 4"/>'),
   mg: F('<path d="M4 21V12.500C4 9.500 5 7.500 6 6c1 1.500 2 3.500 2 6.500V21zM10 21V9.500C10 6.500 11 4 12 2.500c1 1.500 2 4 2 7V21zM16 21V12.500c0-3 1-5 2-6.500 1 1.500 2 3.500 2 6.500V21z"/>'),
   aim: L('<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r=".6" fill="currentColor"/>'),

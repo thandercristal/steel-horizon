@@ -36,7 +36,7 @@ export class Tactics {
     for (let j = -2; j < 2; j++) for (let i = -2; i < 2; i++) { const q = W.cellAt(x + i + 0.5, z + j + 0.5), d = i * i + j * j; if (!W.nav[q] && d < bd) { bd = d; best = q; } } return this.rep[c] = best;
   }
   at(q) { const W = this.M.world; return V(q % W.N + 0.5 - W.half, 0, ((q / W.N) | 0) + 0.5 - W.half); }
-  coversNear(p, R) { const o = [], a = Math.floor((p.x - R) / 8), b = Math.floor((p.x + R) / 8), c = Math.floor((p.z - R) / 8), d = Math.floor((p.z + R) / 8); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const q of this.grid.get(i + ',' + j) || []) if (flat(q.p, p) < R) o.push(q); return o; }
+  coversNear(p, R) { const o = []; for (const v of this.M.vehicles) if ((v.pos.x - p.x) ** 2 + (v.pos.z - p.z) ** 2 < (R + 5) ** 2 && Math.abs(v.speed) < 4) for (const q of v.covers) if (flat(q.p, p) < R) o.push(q); const a = Math.floor((p.x - R) / 8), b = Math.floor((p.x + R) / 8), c = Math.floor((p.z - R) / 8), d = Math.floor((p.z + R) / 8); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const q of this.grid.get(i + ',' + j) || []) if (flat(q.p, p) < R) o.push(q); return o; }
   // route between two places that hugs cover; eyes = known enemy eye positions whose view should be avoided
   route(a, b, eyes = []) {
     const n = this.n, W = this.M.world, run = ++this.run, { g, from, seen, cost } = this, s = this.idx(a), t = this.idx(b), ti = t % n, tj = (t / n) | 0, heap = [], p = V();
@@ -62,7 +62,7 @@ export class Tactics {
   }
   // best hiding place around `center` against the known threats [{eye}]. closerThan: must be nearer to the enemy than this
   pick(u, center, R, threats, closerThan = 1e9, minFoe = 9) {
-    const l = [], M = this.M, q = u.squad, noUp = q && !q.auto && q.order === 'follow' ? { h: M.world.houseAt(M.player.pos) } : null; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (c.p.up && noUp && c.p.up !== noUp.h) continue; if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; l.push([u.gap(c.p) + flat(c.p, center) * 0.5, c]); }
+    const l = [], M = this.M, q = u.squad, noUp = q && !q.auto && q.order === 'follow' ? { h: M.world.houseAt(M.player.pos) } : null; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (c.p.up && noUp && c.p.up !== noUp.h) continue; if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; if (c.veh && !c.veh.dead && c.veh.team !== u.team) continue; l.push([u.gap(c.p) + flat(c.p, center) * 0.5 - (c.veh && q && q.veh === c.veh ? 12 : 0), c]); }
     l.sort((a, b) => a[0] - b[0]); let best = null, bs = 1e9, good = 0;
     for (const [s, c] of l.slice(0, 14)) {
       let k = s, pk = null; _e.set(c.p.x, c.p.y + 0.8, c.p.z); let open = false; for (let i = 0; i < threats.length; i++) if (M.los(threats[i].eye, _e)) { if (!i) { open = true; break; } k += 9; } if (open) continue;
@@ -195,6 +195,7 @@ export class Squad {
       if (this.auto && !this.held) { this.held = true; if (!M.cq) this.objT = this.support ? rnd(40, 70) : rnd(8, 16); } return;
     }
     if (!this.path) { if (T.budget <= 0) return; T.budget--; const D = flat(cen, this.obj), leg = D > 110 ? M.world.place(V(cen.x + (this.obj.x - cen.x) * 85 / D, 0, cen.z + (this.obj.z - cen.z) * 85 / D)) : this.obj; this.path = T.route(cen, leg); this.prog = 3; this.held = false; }
+    if (this.veh && !this.veh.dead && this.veh.sq === this && flat(this.veh.pos, cen) < 34 && flat(this.veh.pos, this.obj) > 24) { this.convoy(men, this.veh, 0); return; } // walk behind our own armor
     const P = this.path, spread = Math.max(...men.map(u => u.order && u.order.point ? u.gap(u.order.point) : 0));
     if (!hot) { // staggered file, jogging, well spaced
       if (spread < 13) this.prog = Math.min(P.len, this.prog + (M.cq ? 5.5 : 3.7) * dt);
@@ -224,6 +225,7 @@ export class Squad {
   // your own squad when nothing is happening: stay near you, but beside things instead of behind your back in a clump
   escort(men, hot) {
     const M = this.mode, T = M.tac, P = M.player, moving = Math.hypot(P.vel.x, P.vel.z) > 1.5; this.calm = moving ? 0 : (this.calm || 0) + 0.5; this.anchor.copy(P.pos); this.path = this.obj = null;
+    if (this.veh && this.veh.boss && this.veh.goal && !this.veh.dead && flat(this.veh.pos, P.pos) < 28) { this.convoy(men, this.veh, 2); return; } // pushing with you behind the vehicle: you get the first place
     const S = [[-4, 4], [4, 5], [-7, 9], [7, 10], [0, 12], [-3, 15]], s = Math.sin(P.yaw), c = Math.cos(P.yaw);
     men.forEach((u, i) => {
       const q = S[i % 6], w = V(P.pos.x + q[0] * c + q[1] * s, 0, P.pos.z - q[0] * s + q[1] * c), far = flat(u.pos, P.pos);
@@ -231,6 +233,8 @@ export class Squad {
       if (u.order && (u.order.type === 'cover' || u.order.type === 'kneel') && flat(u.order.point, P.pos) < 20) return; const r = T.pick(u, w, 9, this.guess(40)); if (r && flat(r.c.p, P.pos) > 1.5) this.give(u, r); else u.order = { type: 'kneel', point: M.world.place(w) };
     });
   }
+  // two files behind a vehicle, close enough to be hidden by it
+  convoy(men, v, skip) { men.forEach((u, i) => { const k = i + skip, p = v.out(k % 2 ? 0.75 : -0.75, v.K.L / 2 + 1.6 + Math.floor(k / 2) * 1.7 - Math.max(0, v.speed) * 0.45); if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'march', point: this.mode.world.place(p), hurry: flat(p, u.pos) > 7, with: v }; }); }
   ring(p, i, r) { const a = i * 2.4; return this.mode.world.place(V(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r)); }
   along(P, d, side) { d = clamp(d, 0, P.len); let i = 1; while (i < P.length - 1 && P[i].d < d) i++; const a = P[i - 1], b = P[i], L = b.d - a.d || 1, k = clamp((d - a.d) / L, 0, 1), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, W = this.mode.world, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, o = V(x - dz * side, 0, z + dx * side); return W.nav[W.cellAt(o.x, o.z)] || !W.clear(x, z, o.x, o.z) ? V(x, 0, z) : o; }
   // where trouble will probably come from while nothing has been seen
@@ -260,10 +264,10 @@ export class Squad {
     const moving = men.filter(u => u.order.dash && u.gap(u.order.point) > 1.5); for (const u of men) u.coverFire = moving.length > 0 && !moving.includes(u);
     this.manT -= dt; if (this.auto && (this.helpT -= dt) <= 0 && dist < 130 && dist > 25) { this.helpT = rnd(35, 50); this.askHelp(main, cen, dist); }
     const fixing = this.fixT > M.time && this.helper && this.helper.alive().length > 1 && this.helper.strike; if (fixing) for (const u of men) u.coverFire = true;
-    const stale = M.time - (M.lastHit || 0) > 16, push = fixing ? false : this.auto ? !this.support || stale || dist > 80 || M.enemyLeft <= 3 : this.order === 'move' && flat(cen, this.anchor) > 9;
+    const stale = M.time - (M.lastHit || 0) > 16, byVeh = this.veh && !this.veh.dead && flat(this.veh.pos, cen) < 24 && Math.abs(this.veh.speed) > 0.5, push = fixing || byVeh ? false : this.auto ? !this.support || stale || dist > 80 || M.enemyLeft <= 3 : this.order === 'move' && flat(cen, this.anchor) > 9;
     const holdPt = M.cq && this.auto && this.pt && flat(cen, this.pt.pos) < this.pt.r, away = M.cq && this.auto && this.obj && this.pt && !holdPt;
     if (holdPt && !TH && flat(main.pos, this.pt.pos) > this.pt.r + 25) return; // on the point: stay on it
-    if (this.manT > 0 || !(push || (away && !fixing)) || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
+    if (this.manT > 0 || !(push || (away && !fixing && !byVeh)) || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
     const mob = men.filter(u => u.role !== 'gunner' && u.role !== 'marksman'), g = (mob.length > 1 && dist < 110 ? mob : men).filter(u => u.ft === this.turn), team = g.length ? g : mob.length && dist < 110 ? mob : men, tc = V(); for (const u of team) tc.add(u.pos); tc.divideScalar(team.length); T.budget--;
     let goal = main.pos; if (!this.auto) goal = this.anchor; else if (away && !TH && (this.turn === 'A' || flat(cen, this.obj) > 60) && flat(cen, this.obj) > 12) goal = this.obj; else if (this.turn === 'B' && dist > 30 && n >= 3 && !TH) { // the second team works its way round the side
       if (!this.side) { this.side = Math.random() < 0.5 ? 1 : -1; if (this.team === 0) M.callout(team[0], `Going ${this.side > 0 ? 'right' : 'left'}, cover me!`); } const dx = (main.pos.x - cen.x) / dist, dz = (main.pos.z - cen.z) / dist, w = clamp(dist * 0.6, 22, 45); goal = M.world.place(V(main.pos.x - dz * this.side * w - dx * 8, 0, main.pos.z + dx * this.side * w - dz * 8)); if (flat(tc, goal) < 12) goal = main.pos; }
@@ -292,7 +296,7 @@ export function aiUpdate(M, u, dt) {
     if (u.gap(pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= (u.role === 'medic' ? 2.2 : 4)) { M.revive(pt, u); u.order = null; u.reviving = null; } }
   } else {
     if (u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
-    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.6 : left > 4 ? (M.cq ? 5.2 : 3.8) : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else if (o.type === 'clear') { speed = left > 9 ? 5 : 3; tol = 0.6; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
+    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.6 : left > 4 ? (M.cq ? 5.2 : 3.8) : 2.4; tol = 1.1; if (o.with) { speed = clamp(Math.abs(o.with.speed) + left * 1.1, 1.5, 5.8); tol = 0.6; } } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else if (o.type === 'clear') { speed = left > 9 ? 5 : 3; tol = 0.6; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
     // caught in the open with rounds cracking past: hit the dirt for a moment instead of jogging on
     u.dirt = (u.dirt || 0) - dt; u.dirtCd = (u.dirtCd || 0) - dt; if (far && left > 6 && u.supp > 0.6 && u.dirtCd <= 0) { u.dirt = rnd(1.2, 2.6); u.dirtCd = 6; } if (u.dirt > 0) { prone = true; speed = 0; }
   }
@@ -358,7 +362,7 @@ function look(M, u, dt) {
     if (f > -0.1 || d < 4 || known) {
       const hid = (o.prone > 0.5 ? 0.4 : o.crouch > 0.5 ? 0.62 : 1) * (v > 3 ? 1.15 : 1); if (d < 195 * hid * (known ? 1.25 : 1)) {
         const chest = M.los(eye, o.chest(_a)); if (chest || M.los(eye, o.eye(_a))) {
-          sq.report(o, u); let s = d - (o === u.target ? 14 : 0) - (o.target === u ? 12 : 0) - (d < 25 ? 30 : 0); for (const q of sq.members) if (q !== u && q.target === o && q.seen > 0 && active(q)) s += 22; // spread the squad over all of them
+          sq.report(o, u); if (o.vehicle && u.role !== 'rocketeer' && !o.K.small) continue; let s = d + (o.vehicle ? (u.role === 'rocketeer' && u.rockets > 0 ? -90 : 70) : 0) - (o === u.target ? 14 : 0) - (o.target === u ? 12 : 0) - (d < 25 ? 30 : 0); for (const q of sq.members) if (q !== u && q.target === o && q.seen > 0 && active(q)) s += 22; // spread the squad over all of them
           if (s < bd) { bd = s; best = o; front = f; head = !chest; } continue; } } }
     // not seen, but running feet carry (crouching is quiet)
     if (!(o.crouch > 0.5) && ((v > 3 && d < 17) || (v > 1.8 && d < 8)) && Math.random() < 0.35) { sq.hear(o, d); if (moveless(u) && !(u.seen > 0)) { u.scan = Math.atan2(-dx, -dz) + rnd(-0.15, 0.15); u.scanP = 0; u.scanT = 2; } }
@@ -400,7 +404,7 @@ function shootUpdate(M, u, dt, may, moving, threat, fresh) {
   // a rocket for somebody in a window or a group
   if (u.rockets > 0 && has && d > 22 && d < 160 && !M.world.houseAt(u.pos) && (u.rkT = (u.rkT === undefined ? 3 : u.rkT) - dt) <= 0) {
     const T = u.target, grp = M.foesOf(u.team).filter(o => flat(o.pos, T.pos) < 6).length, mates = M.units.some(o => o.team === u.team && active(o) && flat(o.pos, T.pos) < 11); u.rkT = 1.5;
-    if (!mates && (grp > 1 || M.world.houseAt(T.pos) || Math.random() < 0.15)) { u.rkT = rnd(14, 22); u.rockets--; const k = 0.008 + (1 - u.skill) * 0.014, q = T.pos.clone().setY(T.pos.y + 0.5 + d * d * 0.00016).sub(eye).normalize(); q.x += gauss() * k; q.y += gauss() * k * 0.5; q.z += gauss() * k; M.fireRocket(u, eye.clone().addScaledVector(q, 0.8), q.normalize()); u.burst = 0; u.burstGap = 1.5; u.react = 1.2; if (u.team === 0) M.callout(u, 'Rocket out!'); return; }
+    if (!mates && (T.vehicle || grp > 1 || M.world.houseAt(T.pos) || Math.random() < 0.15)) { u.rkT = rnd(14, 22); u.rockets--; const k = 0.008 + (1 - u.skill) * 0.014, q = T.pos.clone().addScaledVector(T.vel, d / 82).setY(T.pos.y + (T.vehicle ? 1.1 : 0.5) + d * d * 0.00016).sub(eye).normalize(); q.x += gauss() * k; q.y += gauss() * k * 0.5; q.z += gauss() * k; M.fireRocket(u, eye.clone().addScaledVector(q, 0.8), q.normalize()); u.burst = 0; u.burstGap = 1.5; u.react = 1.2; if (u.team === 0) M.callout(u, 'Rocket out!'); return; }
   }
   if (!u.nadeUsed && blind && d > 10 && d < 30 && Math.random() < dt * 0.3 && !M.world.houseAt(u.pos)) { u.nadeUsed = true; M.throwNade(eye, _a.set(dx, 0, dz).normalize().setY(0.38).normalize(), u); if (u.team === 0) M.callout(u, 'Frag out!'); }
 }

@@ -5,6 +5,7 @@ import { buildValley, PLACES } from './valley.js';
 import { makeSoldier, poseSoldier, makeViewRifle } from './models.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES, makeViewGun } from './weapons.js';
+import { Vehicle, VehicleNav } from './vehicles.js';
 import { Conquest, FarSoldiers } from './conquest.js';
 import { Squad, Tactics, aiUpdate as squadBrain, active } from './squadai.js';
 const NAMES = ['Cole', 'Ramirez', 'Novak', 'Hayes', 'Brooks', 'Ortiz', 'Kowalski', 'Reyes', 'Mason', 'Silva'];
@@ -69,7 +70,7 @@ const TIMES = {
   fog: { top: 0x9fabb3, hor: 0xb9c1c5, near: 25, far: 230, sun: [0.3, 0.9, 0.2], col: 0xe9eef2, pow: 1.1, amb: 1.5 },
 };
 const SKILL = { easy: 0.12, normal: 0.38, hard: 0.7 };
-export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day', map: 'town', cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 };
+export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day', map: 'town', veh: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 };
 
 export class GroundMode {
   constructor(game, setup) {
@@ -99,8 +100,9 @@ export class GroundMode {
     this.supp = 0; this.sway = 0;
     this.audio.windOn(0.06);
     this.tracers = new Tracers(120, 0xffcf70, 0.03); scene.add(this.tracers.mesh);
-    this.shots = []; this.nades = []; this.smokes = []; this.rockets = [];
+    this.shots = []; this.nades = []; this.smokes = []; this.rockets = []; this.vehicles = []; this.vBudget = 1; this.assignT = 0; this.wreckMat = new THREE.MeshLambertMaterial({ color: 0x24211e });
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
+    this.vnav = big && this.setup.veh > 0 && this.setup.type !== 'waves' ? new VehicleNav(this) : null;
     this.cq = this.setup.type === 'conquest' ? new Conquest(this) : null; this.far = new FarSoldiers(scene); this.frame = 0;
     this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends);
     this.playerRevT = 0; this.climb = 0; this.enemyLeft = 0; this.over = false;
@@ -115,7 +117,7 @@ export class GroundMode {
     const S = this.setup; this.alphaSize = Math.min(S.friends, 5);
     if (this.cq) { // both armies move out while you choose where to come in
       this.player.dead = true; this.player.pos.copy(this.cq.base[0]); this.player.pos.y = this.terrain.height(this.player.pos.x, this.player.pos.z);
-      this.hud = game.ui.groundHud(); game.input.setLayout('ground'); this.cq.start(); this.started = true; this.openMap(true); return;
+      this.hud = game.ui.groundHud(); game.input.setLayout('ground'); this.cq.start(); this.spawnVehicles(); this.started = true; this.openMap(true); return;
     }
     this.spawnPlayer();
     for (let i = 0; i < this.alphaSize; i++) this.spawnUnit(0, _v.set(this.player.pos.x + (i - 1) * 3, 0, this.player.pos.z + 4), 0.7);
@@ -124,7 +126,7 @@ export class GroundMode {
     game.input.setLayout('ground');
     if (S.type === 'battle') {
       this.ticketsLeft = [S.friends * S.tickets, S.enemies * S.tickets]; this.reinT = 6; this.waveStart = 0;
-      this.spawnForce(1, S.enemies);
+      this.spawnForce(1, S.enemies); this.spawnVehicles();
       game.ui.message(`${S.friends + 1} against ${S.enemies}`, 3.5);
     } else this.nextWave();
     this.started = true;
@@ -134,13 +136,13 @@ export class GroundMode {
   // ----- map screen: where to come in after a death, or just a look at the battle
   openMap(spawn = false) {
     if (this.mapUi) return; this.input.setLayout('none');
-    this.mapUi = this.game.ui.mapScreen({ map: this.map, view: this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team })) }),
+    this.mapUi = this.game.ui.mapScreen({ map: this.map, view: this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }),
       cls: { list: CLASSES, get: () => this.setup.cls, set: k => { this.setup.cls = this.game.settings.groundSetup.cls = k; this.game.saveSettings(); } },
       done: id => { if (spawn && this.respawnT > 0) return; this.closeMap(); if (spawn) this.cq.deploy(this.cq.points.find(q => q.id === id) || null); } });
   }
   closeMap() { if (!this.mapUi) return; this.mapUi.remove(); this.mapUi = null; if (!this.game.paused) this.input.setLayout('ground'); }
   spawnPlayer(at = null) {
-    const p = this.player; p.hp = 100; p.dead = false; p.downed = false; p.crouch = 0; p.bleed = 0; p.reviveT = 0;
+    const p = this.player; p.vehicle = null; p.hp = 100; p.dead = false; p.downed = false; p.crouch = 0; p.bleed = 0; p.reviveT = 0;
     // safest spot on a ring around the village (farthest from living enemies)
     const C = this.c, ring = C.r; let best = new THREE.Vector3(C.x, 0, C.z + ring), bd = -1;
     const enemies = (this.units || []).filter(u => u.team === 1 && !u.dead);
@@ -157,6 +159,46 @@ export class GroundMode {
       this.friends.order = 'follow';
     }
     this.equip();
+  }
+  // ----- vehicles
+  spawnVehicles() {
+    if (!this.vnav) return; const l = this.setup.veh > 1 ? ['humvee', 'apc', 'humvee', 'apc'] : ['humvee', 'apc'];
+    for (const t of [0, 1]) l.forEach((k, i) => this.addVehicle(k, t, t === 0 && i === 0, i));
+  }
+  addVehicle(kind, team, mine, i = 0) {
+    let b; if (this.cq) b = this.cq.base[team]; else { const a = team ? Math.PI : 0, r = this.c.r + (team ? 45 : 5); b = new THREE.Vector3(this.c.x + Math.sin(a) * r, 0, this.c.z + Math.cos(a) * r); } if (mine && active(this.player)) b = this.player.pos;
+    const p = this.vnav.pos(this.vnav.free(new THREE.Vector3(b.x + (i % 2 ? 11 : -9) , 0, b.z + (i > 1 ? 13 : 3)))), c = this.cq ? this.cq.front(team, p) : this.c, v = new Vehicle(this, kind, team, p, Math.atan2(p.x - c.x, p.z - c.z)); v.mine = mine; this.vehicles.push(v); if (mine) this.friends.veh = v; return v;
+  }
+  vehicleLost(v) { if (this.friends.veh === v) this.friends.veh = null; if (this.cq) { this.cq.tickets[v.team] = Math.max(0, this.cq.tickets[v.team] - 3); (this.vQueue = this.vQueue || []).push({ kind: v.kind, team: v.team, mine: v.mine, at: this.time + 75 }); } }
+  vehiclesUpdate(dt) {
+    this.vBudget = 1; if (!this.vehicles.length && !this.vQueue) return; for (const v of this.vehicles) v.update(dt);
+    if ((this.assignT -= dt) <= 0) { // every crew works with one squad
+      this.assignT = 3; for (const v of this.vehicles) if (v.dead && v.deadT > 70 && v.pos.distanceTo(this.player.pos) > 25) { this.scene.remove(v.mesh); v.gone = true; } this.vehicles = this.vehicles.filter(v => !v.gone);
+      for (const v of this.vehicles) { if (v.dead || v.mine || v.boss) { if (v.sq) { v.sq.veh = null; v.sq = null; } continue; } if (v.sq && v.sq.alive().length && this.squads.includes(v.sq)) { v.sq.veh = v; continue; } let b = null, bd = 1e9; for (const q of this.squads) { if (q.team !== v.team || !q.auto || (q.veh && !q.veh.dead && q.veh !== v) || q.alive().length < 2) continue; const d = q.centroid(new THREE.Vector3()).distanceTo(v.pos) + (q.support ? 80 : 0); if (d < bd) { bd = d; b = q; } } v.sq = b; if (b) b.veh = v; }
+      if (this.vQueue) { for (const q of this.vQueue) if (q.at < this.time && this.cq.tickets[q.team] > 0) { q.done = true; const v = this.addVehicle(q.kind, q.team, false); v.mine = q.mine; if (q.mine) this.friends.veh = v; if (q.team === 0) this.game.ui.killfeed(`A new ${v.name.toLowerCase()} is on its way`); } this.vQueue = this.vQueue.filter(q => !q.done); }
+    }
+    this.audio.engines(this.vehicles.filter(v => !v.dead).map(v => ({ id: v, p: v.pos, d: v.pos.distanceTo(this.camera.position), k: Math.abs(v.speed) / v.K.max, big: v.kind === 'apc' })).filter(e => e.d < 130).sort((a, b) => a.d - b.d).slice(0, 2));
+  }
+  nearVehicle(r) { let b = null, bd = r; for (const v of this.vehicles) if (!v.dead && v.team === 0) { const d = v.dist(this.player.pos) - (v.mine ? 4 : 0); if (d < bd) { bd = d; b = v; } } return b; }
+  enterVehicle(v, seat = 'gun') { const p = this.player; p.vehicle = v; p.seat = seat; v.seats[seat] = p; if (seat === 'gun') p.yaw = v.yaw + v.tYaw; else p.yaw = v.yaw; p.pitch = -0.05; this.adsToggle = false; this.ads = 0; this.reloadT = 0; this.crouching = false; this.audio.click(); }
+  leaveVehicle(blown = false) {
+    const p = this.player, v = p.vehicle; if (!v) return; v.seats[p.seat] = null; p.vehicle = null; let at = null; for (const [x, z] of [[-1, 0], [1, 0], [0, 1], [-1, 1], [1, 1], [0, -1]]) { const q = v.out(x * (v.K.W / 2 + 0.7), z * (v.K.L / 2 + 0.8)); q.y = this.terrain.height(q.x, q.z); if (this.world.room(q.x, q.z, q.y, 0.35)) { at = q; break; } }
+    p.pos.copy(at || v.pos); p.pos.y = this.terrain.height(p.pos.x, p.pos.z); p.vel.set(0, 0, 0); p.vy = 0; p.pitch = clamp(p.pitch, -0.5, 0.5); this.input.layouts.ground.classList.remove('invehicle'); if (blown && !p.dead) p.damage(65, v.by && v.by.team === 1 ? v.by : null, null);
+  }
+  // you point, the nearest crew drives there at walking pace with you behind it
+  orderPush() {
+    const v = this.nearVehicle(45); if (!v) return; const F = this.friends; if (v.boss && v.goal) { v.halt(); v.say('Holding here.'); return; }
+    const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3()), h = this.raycast(o, d, 300, v), t = h.type ? Math.max(8, h.t - 2) : 70, pt = new THREE.Vector3(o.x + d.x * t, 0, o.z + d.z * t); pt.y = this.terrain.height(pt.x, pt.z);
+    if (v.sq) { v.sq.veh = null; v.sq = null; } v.push(this.vnav.pos(this.vnav.free(pt)), 'player'); F.veh = v; F.order = 'follow'; F.house = F.breach = null; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null;
+    v.say(`Moving up ${Math.round(v.pos.distanceTo(pt) / 10) * 10} meters, stay behind us!`); this.markers.push({ unit: null, pos: pt.clone(), t: 3, order: true });
+  }
+  vehicleSeat(dt) { // sitting in one
+    const p = this.player, v = p.vehicle, inp = this.input, B = inp.gb, S = this.game.settings, U = v.K.gun, look = inp.consumeLook(); p.pos.copy(v.pos); p.vel.copy(v.vel); p.crouch = 0; this.supp = Math.min(this.supp, 0.3);
+    const gun = p.seat === 'gun', want = gun && (S.holdAim ? B.ads.down : this.adsToggle); if (B.ads.pressed && !S.holdAim) this.adsToggle = !this.adsToggle; this.ads += ((want ? 1 : 0) - this.ads) * clamp(dt * 12, 0, 1);
+    const sens = 0.0042 * S.sensitivity * (this.ads > 0.5 ? 0.45 : 1); p.yaw -= look.dx * sens; p.pitch = clamp(p.pitch - look.dy * sens, gun ? -0.4 : -0.7, 0.6); if (inp.key('ArrowLeft')) p.yaw += dt * 2; if (inp.key('ArrowRight')) p.yaw -= dt * 2; if (!gun) p.yaw += v.yaw - (this._vy === undefined ? v.yaw : this._vy); this._vy = v.yaw;
+    if (gun && (B.fire.down || B.fire2.down || inp.key('Space')) && v.fireT <= 0 && v.reloadT <= 0) { const o = v.eye(new THREE.Vector3()), dir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(v.tPitch, v.yaw + v.tYaw, 0, 'YXZ')); dir.x += gauss() * 0.0022; dir.y += gauss() * 0.0018; dir.z += gauss() * 0.0022; v.fire(dir.normalize(), U.dmg, p); p.pitch += 0.003 * S.recoil; this.fx.shake = Math.min(0.6, this.fx.shake + 0.12); }
+    if (B.reload.pressed && v.mag < U.mag && v.reloadT <= 0) v.reloadT = U.reload; if (B.seat.pressed) { const s = gun ? 'drive' : 'gun'; v.seats[p.seat] = null; this.enterVehicle(v, s); this._vy = v.yaw; } if (B.enter.pressed || inp.key('KeyE') && !this._ke) this.leaveVehicle(); this._ke = inp.key('KeyE');
+    this.hurtT += dt; if (this.hurtT > 6 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * 6); if (B.pause.pressed) this.game.pause();
   }
   // ----- your class and guns
   equip() {
@@ -247,12 +289,13 @@ export class GroundMode {
     }
     const all = this.player.dead ? this.units : this.units.concat([this.player]);
     for (const u of all) {
-      if (u === ignore || u.dead) continue;
+      if (u === ignore || u.dead || u.vehicle) continue;
       const mx = o.x + d.x * best.t / 2, mz = o.z + d.z * best.t / 2;
       if (Math.abs(u.pos.x - mx) > Math.abs(d.x) * best.t / 2 + 2 || Math.abs(u.pos.z - mz) > Math.abs(d.z) * best.t / 2 + 2) continue;
       const grow = ignore === this.player && this.game.settings.aimHelp ? Math.min(0.32, u.pos.distanceTo(o) * 0.0021) : 0;
       for (const [c, r, mul] of u.hitParts()) { const t = raySphere(o, d, c, r + (mul < 2 ? grow : grow * 0.25), best.t); if (t >= 0 && t < best.t) best = { t, type: 'unit', unit: u, mul }; }
     }
+    for (const v of this.vehicles) { if (v === ignore) continue; const t = v.ray(o, d, best.t); if (t >= 0 && t < best.t) best = { t, type: 'vehicle', unit: v, mul: 1 }; }
     // terrain march
     for (let t = 0.5; t < best.t; t += 1.5) {
       const y = o.y + d.y * t; if (y < this.groundY(o.x + d.x * t, o.z + d.z * t)) { best = { t, type: 'ground' }; break; }
@@ -263,6 +306,7 @@ export class GroundMode {
   raycastStatic(o, d, maxT) {
     if (this.world.ray(o, d, maxT, true) >= 0) return true;
     if (!this.seeSmoke) for (const s of this.smokes) { const k = clamp((s.pos.x - o.x) * d.x + (s.pos.y + 1.4 - o.y) * d.y + (s.pos.z - o.z) * d.z, 0, maxT), x = o.x + d.x * k - s.pos.x, y = o.y + d.y * k - s.pos.y - 1.4, z = o.z + d.z * k - s.pos.z; if (x * x + y * y + z * z < s.r * s.r) return true; } // smoke screens hide people, bullets still go through
+    for (const v of this.vehicles) { const ex = o.x + d.x * (maxT + 0.6) - v.pos.x, ez = o.z + d.z * (maxT + 0.6) - v.pos.z, sx = o.x - v.pos.x, sz = o.z - v.pos.z; if (ex * ex + ez * ez < 1.2 || (sx * sx + sz * sz < 0.5 && o.y > v.pos.y + v.K.H)) continue; if (v.ray(o, d, maxT) >= 0) return true; } // a vehicle hides whoever is behind it
     const V = this.map.veg; let leaves = 0;
     for (let t = 2; t < maxT; t += 3) {
       const x = o.x + d.x * t, z = o.z + d.z * t, up = o.y + d.y * t - this.groundY(x, z); if (up < 0.2) return true;
@@ -274,13 +318,15 @@ export class GroundMode {
     this.world.collide(pos, r);
     const list = this.treeGrid.get(Math.floor(pos.x / 20) + ',' + Math.floor(pos.z / 20));
     if (list) for (const t of list) { const dx = pos.x - t.x, dz = pos.z - t.z, d = Math.hypot(dx, dz), m = t.r + r; if (d < m && d > 1e-4) { pos.x = t.x + dx / d * m; pos.z = t.z + dz / d * m; } }
+    for (const v of this.vehicles) if ((v.pos.x - pos.x) ** 2 + (v.pos.z - pos.z) ** 2 < 30) v.shove(pos, r);
     const e = this.half - (this.half > 400 ? 35 : 5); pos.x = clamp(pos.x, -e, e); pos.z = clamp(pos.z, -e, e);
     pos.y = this.world.surface(pos.x, pos.z, pos.y);
   }
 
   // ----- shooting (hitscan + visual tracer)
-  shoot(shooter, origin, dir, dmg, tracer) {
-    const hit = this.raycast(origin, dir, 400, shooter);
+  // src: the vehicle whose gun this is
+  shoot(shooter, origin, dir, dmg, tracer, src = null) {
+    const hit = this.raycast(origin, dir, 400, src || shooter);
     const end = _v.copy(origin).addScaledVector(dir, hit.t);
     if (tracer) this.shots.push({ pos: origin.clone().addScaledVector(dir, 2), vel: dir.clone().multiplyScalar(420), life: hit.t / 420, tracer: true, len: 3 });
     if (hit.type === 'unit') {
@@ -288,7 +334,9 @@ export class GroundMode {
       if (!(shooter.ai && u.team === shooter.team)) u.damage(dmg * hit.mul, shooter, dir, hit.mul > 2);
       this.fx.blood(end); this.audio.impact(end, 'unit');
       if (shooter === this.player) { this.audio.hit(); this.game.ui.hitmark(hit.mul > 2); }
+    } else if (hit.type === 'vehicle') { const v = hit.unit; if (v.team !== shooter.team) { v.damage(src ? src.K.gun.veh : dmg, shooter, dir, false, !!src); if (shooter === this.player && (src || v.K.small)) this.game.ui.hitmark(false); } this.fx.spark(end); this.fx.spark(end); this.audio.impact(end, 'wall');
     } else if (hit.type) { this.fx.dust(end, 1, hit.type); if (hit.type === 'wall') this.fx.spark(end); this.audio.impact(end, hit.type); }
+    if (src && src.K.gun.splash && hit.type) { this.fx.explosion(end, 0.13, null, { ground: true, cam: this.camera.position }); this.audio.explosion(end, 0.25); const R = src.K.gun.splash; for (const u of this.units.concat([this.player])) if (!u.dead && !u.vehicle && u.team !== shooter.team && u !== hit.unit) { const d = u.pos.distanceTo(end); if (d < R) u.damage(Math.round((u.ai ? 60 : 22) * (1 - d / R)), shooter, dir); } }
     // everyone nearby hears the shot: enemies of the shooter turn toward it
     for (const u of this.units) {
       if (!active(u) || u.team === shooter.team || !u.squad || u.squad.contacts.has(shooter)) continue;
@@ -331,7 +379,7 @@ export class GroundMode {
     for (let t = 0.1; t <= 5; t += 0.1) { const b = at(t), d = _L.copy(b).sub(a).clone(), L = d.length(); d.divideScalar(L); const h = this.raycast(a, d, L, this.player); if (h.type) return { pos: a.clone().addScaledVector(d, h.t), type: h.type, unit: h.unit }; a = b; } return null;
   }
   rocketMark() {
-    const p = this.player, on = this.gun.d.rocket && this.switchT <= 0 && !p.dead && !p.downed && !this.over, h = on ? this.rocketHit() : null;
+    const p = this.player, on = !p.vehicle && this.gun.d.rocket && this.switchT <= 0 && !p.dead && !p.downed && !this.over, h = on ? this.rocketHit() : null;
     if (!this.blastRing) { const g = new THREE.RingGeometry(3.85, 4.4, 40); g.rotateX(-Math.PI / 2); this.blastRing = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf6b91a, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false })); this.blastRing.renderOrder = 6; this.blastRing.frustumCulled = false; this.scene.add(this.blastRing); }
     const R = this.blastRing; R.visible = !!h && h.type !== 'wall'; if (h) { const e = 2, x = h.pos.x, z = h.pos.z; R.position.set(x, this.groundY(x, z) + 0.2, z); const n = _v.set(this.groundY(x - e, z) - this.groundY(x + e, z), 2 * e, this.groundY(x, z - e) - this.groundY(x, z + e)).normalize(); R.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), n); }
     if (!h) { this.hud.impact(null); return; } _v.copy(h.pos).project(this.camera); this.hud.impact({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, d: Math.round(h.pos.distanceTo(p.pos)), foe: h.unit && h.unit.team === 1, near: h.pos.distanceTo(p.pos) < 9 });
@@ -346,8 +394,9 @@ export class GroundMode {
     this.fx.explosion(p, 0.45 * Math.sqrt(power), null, { ground: true, cam: this.camera.position });
     this.audio.explosion(p, 0.7 * Math.sqrt(power));
     const dc = p.distanceTo(this.camera.position); if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
+    for (const v of this.vehicles) if (!v.dead && !(owner && owner.team === v.team && owner !== this.player)) { const d = v.dist(p); if (d < 3.5) v.damage(power > 1 ? 520 * (1 - d / 5) : 75 * (1 - d / 3.5), owner, null, false, true); }
     for (const u of this.units.concat([this.player])) {
-      if (u.dead) continue;
+      if (u.dead || u.vehicle) continue;
       const d = (u.downed ? _v.copy(u.pos).setY(u.pos.y + 0.3) : u.chest(_v)).distanceTo(p);
       if (d < 9 && this.los(_v2.copy(p).setY(p.y + 0.4), u.chest(_v3))) u.damage(Math.round(160 * power * (1 - d / 9) ** 1.3), owner, _v.copy(u.pos).sub(p).normalize());
       else if (d < 20) u.supp = 1;
@@ -379,7 +428,8 @@ export class GroundMode {
   foesOf(team) {
     const F = this.foes || (this.foes = [null, null]); if (F[team] && this.foesT === this.time) return F[team]; if (this.foesT !== this.time) { F[0] = F[1] = null; this.foesT = this.time; }
     const list = F[team] = this.units.filter(o => o.team !== team && active(o));
-    if (team === 1 && active(this.player)) list.push(this.player);
+    if (team === 1 && active(this.player) && !this.player.vehicle) list.push(this.player);
+    for (const v of this.vehicles) if (v.team !== team && !v.dead) list.push(v);
     return list;
   }
   bearing(p) {
@@ -445,6 +495,9 @@ export class GroundMode {
     }
     for (const [b, k] of [[B.oFollow, 'follow'], [B.oHold, 'hold'], [B.oMove, 'move']]) b.e.classList.toggle('cur', this.friends.order === k);
     L.classList.toggle('nosquad', this.alphaSize === 0);
+    const nv = this.vehicles.length && !p.downed ? this.nearVehicle(45) : null; L.classList.toggle('hasveh', !!nv); B.push.e.classList.toggle('cur', !!(nv && nv.boss && nv.goal)); if (nv && (B.push.pressed || (inp.key('KeyX') && !this._kx))) this.orderPush(); this._kx = inp.key('KeyX');
+    const door = p.vehicle || (nv && nv.dist(p.pos) < 2.4 && Math.abs(nv.speed) < 3.5 ? nv : null); L.classList.toggle('canenter', !!door); L.classList.toggle('invehicle', !!p.vehicle); if (door) { const t = p.vehicle ? 'Get out' : 'Get in'; if (B.enter._t !== t) { B.enter._t = t; B.enter.e.firstChild.textContent = t; } const s = p.seat === 'gun' ? 'Drive' : 'Use the gun'; if (B.seat._t !== s) { B.seat._t = s; B.seat.e.firstChild.textContent = s; } }
+    if (p.vehicle) { this.vehicleSeat(dt); return; } if (door && (B.enter.pressed || (inp.key('KeyE') && !this._ke))) { this._ke = true; this.enterVehicle(door); return; } this._ke = inp.key('KeyE');
     // wounded: can't fight, bleeding out until a squadmate patches you up
     if (p.downed) {
       L.classList.add('downed'); L.classList.remove('canrevive');
@@ -571,6 +624,9 @@ export class GroundMode {
     cam.position.set(p.pos.x + (Math.random() - 0.5) * sh, p.pos.y + eyeH + bobY + (Math.random() - 0.5) * sh, p.pos.z);
     cam.rotation.set(p.pitch + swayY + (Math.random() - 0.5) * sh * 0.5, p.yaw + swayX + (Math.random() - 0.5) * sh * 0.5, p.dead ? 0.6 : p.downed ? 0.35 + Math.sin(this.time * 0.8) * 0.05 : 0, 'YXZ');
     cam.fov = 72 - this.ads * (72 - this.gun.d.fov); cam.updateProjectionMatrix();
+    if (p.vehicle && !p.dead) { // from the turret, or from behind when driving
+      const v = p.vehicle; if (p.seat === 'gun') { v.eye(cam.position); cam.position.y += 0.28; cam.rotation.set(v.tPitch + (Math.random() - 0.5) * sh * 0.4, v.yaw + v.tYaw, 0, 'YXZ'); cam.fov = 72 - this.ads * (72 - v.K.gun.fov); } else { const o = new THREE.Vector3(v.pos.x, v.pos.y + v.K.H + 1.1, v.pos.z), d = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(p.pitch - 0.12, p.yaw, 0, 'YXZ')), w = this.world.ray(o, d, 9); cam.position.copy(o).addScaledVector(d, w >= 0 ? Math.max(1.5, w - 0.4) : 9); cam.position.y = Math.max(cam.position.y, this.terrain.height(cam.position.x, cam.position.z) + 0.6); cam.rotation.set(p.pitch - 0.12, p.yaw, 0, 'YXZ'); cam.fov = 72; } cam.updateProjectionMatrix();
+    }
     // weapon: hip ↔ sights, recoil, reload choreography
     const R = this.viewRifle, ads = this.ads, sy = R.userData.sightY * 0.85;
     const A = R.userData.magAt; let rx = this.recoil * 2, rz = 0, dy = 0, my = 0; if (this.switchT > 0) dy = -0.34 * (1 - Math.abs(this.switchT - 0.25) / 0.25);
@@ -583,7 +639,7 @@ export class GroundMode {
     R.position.set(0.19 * (1 - ads) + bobX + swayX * 2, -0.19 * (1 - ads) - sy * ads + dy, -0.38 + ads * 0.02 + this.recoil * 0.35);
     R.rotation.set(rx, 0.05 * (1 - ads), rz);
     R.userData.mag.position.set(A[0], A[1] + my, A[2]); if (this.gun.d.rocket) R.userData.mag.visible = this.gun.ammo > 0 || (this.reloadT > 0 && this.reloadT < this.gun.d.reload * 0.5);
-    R.visible = !p.dead && !p.downed && !(this.gun.d.scope && ads > 0.8);
+    R.visible = !p.dead && !p.vehicle && !p.downed && !(this.gun.d.scope && ads > 0.8);
     // shadow camera follows the player
     const L = this.lights.sun; L.position.copy(p.pos).addScaledVector(this.sunDir, 150); L.target.position.copy(p.pos);
     this.fx.setScale(innerHeight, cam.fov);
@@ -594,7 +650,7 @@ export class GroundMode {
   update(dt) {
     this.time += dt;
     this.input.update(); this.world.budget = 2; this.tac.budget = 1;
-    this.playerUpdate(dt); this.map.update(this.player.pos);
+    this.playerUpdate(dt); this.vehiclesUpdate(dt); this.map.update(this.player.pos);
     // soldiers far from you think and move in bigger steps
     this.frame++; const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (!this.cq || d2 < 14400 || (this.frame + i) % (d2 > 48400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
     this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? 190 : 120);
@@ -634,12 +690,14 @@ export class GroundMode {
   // everybody of ours, and the enemies we can see right now
   blips() {
     const p = this.player, spotted = new Set(); for (const u of this.units) if (u.team === 0 && !u.dead && u.target && u.seen > 0) spotted.add(u.target);
-    return this.units.filter(u => !u.dead && (u.team === 0 || spotted.has(u) || this.friends.contacts.has(u) || (!p.dead && (u.pos.x - p.pos.x) ** 2 + (u.pos.z - p.pos.z) ** 2 < 22500 && this.los(this.camera.position, u.chest(_v)))));
+    return this.units.concat(this.vehicles).filter(u => !u.dead && (u.team === 0 || spotted.has(u) || this.friends.contacts.has(u) || (!p.dead && (u.pos.x - p.pos.x) ** 2 + (u.pos.z - p.pos.z) ** 2 < 22500 && this.los(this.camera.position, u.chest(_v)))));
   }
   drawHud(enemies) {
     const p = this.player, cq = this.cq; if (this.mapUi) { this.mapUi.tick(); return; }
     const moving = Math.hypot(p.vel.x, p.vel.z);
+    const car = p.vehicle && !p.dead ? p.vehicle : null;
     this.hud.set({
+      car: car && { hp: Math.max(0, car.hp / car.K.hp * 100), name: car.name, mag: car.mag, gun: p.seat === 'gun' ? car.K.gun.name : 'Driving', rel: car.reloadT > 0 ? 1 - car.reloadT / car.K.gun.reload : 0, seat: p.seat },
       hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / this.gun.d.reload : 0, gun: this.gun.d.name, scope: this.gun.d.scope && this.ads > 0.8 && !p.dead && !p.downed, smoke: !!this.cls.smoke,
       rocket: !!this.gun.d.rocket, spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
@@ -651,7 +709,7 @@ export class GroundMode {
       roster: this.friends.members.filter(u => !u.dead).map(u => ({ name: u.name, state: u.downed ? 'down' : u.order && u.order.type === 'revive' ? 'medic' : 'ok' })),
       order: this.friends.order,
     });
-    const blips = this.blips().map(u => ({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team }));
+    const blips = this.blips().map(u => ({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team, v: u.vehicle }));
     this.hud.radar(blips, p.yaw, this.map, p.pos, cq && cq.points);
     if (cq) this.hud.points(cq.points.map(q => { _v.set(q.pos.x, q.pos.y + 9, q.pos.z).project(this.camera); return { id: q.id, owner: q.owner, x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(Math.hypot(q.x - p.pos.x, q.z - p.pos.z)) }; }));
     // contact markers over spotted enemies
@@ -661,7 +719,7 @@ export class GroundMode {
       o.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(m.pos.distanceTo(p.pos)), a: Math.min(1, m.t), order: m.order });
     }
     // every enemy your squad can see carries a marker that moves with him. Once they lose him it stays where he was last seen and fades
-    if (!p.dead) { const l = []; for (const [u, c] of this.friends.contacts) { const age = this.time - (c.los || -99); if (!active(u) || age > 7) continue; const at = age < 0.7 ? u.pos : c.pos, h = age < 0.7 ? 2 - u.crouch * 0.5 - u.prone * 1.2 : 1.7; _v.copy(at).setY(at.y + h).project(this.camera); if (_v.z > 1) continue; l.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, d: Math.round(at.distanceTo(p.pos)), a: age < 0.7 ? 1 : Math.max(0.15, 0.8 - age / 9), old: age >= 0.7 }); }
+    if (!p.dead) { const l = []; for (const [u, c] of this.friends.contacts) { const age = this.time - (c.los || -99); if (!active(u) || age > 7) continue; const at = age < 0.7 ? u.pos : c.pos, h = age < 0.7 ? 2 - u.crouch * 0.5 - u.prone * 1.2 : 1.7; _v.copy(at).setY(at.y + h).project(this.camera); if (_v.z > 1) continue; l.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, n: u.vehicle ? u.name : '', d: Math.round(at.distanceTo(p.pos)), a: age < 0.7 ? 1 : Math.max(0.15, 0.8 - age / 9), old: age >= 0.7 }); }
       l.sort((a, b) => a.old - b.old || a.d - b.d); l.length = Math.min(l.length, 14); l.forEach((m, i) => { m.mute = l.slice(0, i).some(q => !q.mute && Math.abs(q.x - m.x) < 38 && Math.abs(q.y - m.y) < 18); }); o.push(...l); } // in a bunch only the nearest shows his distance
     this.hud.markers(o); this.rocketMark();
   }

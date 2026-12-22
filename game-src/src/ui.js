@@ -43,7 +43,7 @@ export class UI {
 
   // ---------- battle setup ----------
   setup(kind) {
-    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { veh: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
     const p = this.plate('wide'); this.menu.classList.add(kind);
     this.head(p, ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
     const box = el('div', 'opts', p), field = el('div', 'field', this.menu);
@@ -55,7 +55,7 @@ export class UI {
       const us = (ground ? S.friends : S.wingmen), k = ground && S.type === 'battle' ? S.tickets : 0;
       field.innerHTML = army('them', S.enemies, S.enemies * k, S.type === 'waves' ? 'in the first waves' : 'enemies') + army('us', us + 1, us * k, us ? 'with you' : 'just you');
     };
-    const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type'; S[k] = v; G.saveSettings(); if (t) fill(); draw(); });
+    const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type' || k === 'map'; S[k] = v; G.saveSettings(); if (t) fill(); draw(); });
     const fill = () => {
       box.innerHTML = '';
       const cq = ground && S.type === 'conquest'; if (ground) row('Battle type', 'type', [['conquest', 'Conquest'], ['battle', 'One battle'], ['waves', 'Waves']]);
@@ -71,6 +71,7 @@ export class UI {
         row('Enemy jets', 'enemies', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']]);
       }
       if (ground) row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]);
+      if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Vehicles', 'veh', [[0, 'None'], [1, 'Some'], [2, 'Many']]);
       row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
       if (ground) row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
     };
@@ -118,6 +119,7 @@ export class UI {
       <h3>Classes</h3><p>Rifleman: rifle and three grenades, good at everything. Gunner: a machine gun with 100 rounds, steady when you crouch, slow on his feet. Medic: patches people up fast, heals faster, throws smoke. Marksman: scoped rifle for far targets, one hit in the chest is almost enough. Rocketeer: seven rockets for windows and groups. You choose in the battle setup, and in Conquest every time you go back in.</p>
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
+      <h3>Vehicles</h3>${li('veh', 'Push. Aim at a place and tap: the nearest vehicle drives there at walking pace, its gun shoots, and you and your squad walk behind it as moving cover. It waits when you fall behind. Tap again to stop it.')}<p>A Humvee of your own stays near you. Stand next to a vehicle to get in: you start on the gun and can change to driving. Bullets hardly hurt a Humvee and do nothing to an armored vehicle, so use rockets.</p>
       <h3>In the air</h3>
       <p>The left stick (or tilting) steers. The slider on the right is the throttle, and past the yellow line is afterburner.</p>
       ${li('gun', 'Cannon. Put the circle a little ahead of the target.')}${li('msl', 'Missile. Keep a jet inside the dashed circle until the tone is steady, then fire.')}${li('flr', 'Flares. Drop them and turn hard when you get a missile warning.')}${li('tgt', 'Next target.')}${li('cam', 'Change the camera.')}${li('level', 'With tilt steering: makes the way you hold the phone now the new level.')}
@@ -202,7 +204,7 @@ export class UI {
       }
       for (const b of blips) {
         let x = (b.dx * co - b.dz * s) * k, z = (b.dx * s + b.dz * co) * k; const d = Math.hypot(x, z), m = R - 10; if (d > m) { x *= m / d; z *= m / d; }
-        g.fillStyle = col[b.team]; g.beginPath(); g.arc(C + x, C + z, b.team === 2 ? 6 : 8, 0, 7); g.fill();
+        g.fillStyle = col[b.team]; if (b.v) g.fillRect(C + x - 11, C + z - 8, 22, 16); else { g.beginPath(); g.arc(C + x, C + z, b.team === 2 ? 6 : 8, 0, 7); g.fill(); }
       }
       g.fillStyle = '#fff'; g.beginPath(); g.moveTo(C, C - 13); g.lineTo(C - 9, C + 10); g.lineTo(C, C + 5); g.lineTo(C + 9, C + 10); g.fill();
       g.restore(); g.strokeStyle = 'rgba(238,241,238,0.5)'; g.lineWidth = 3; g.beginPath(); g.arc(C, C, R, 0, 7); g.stroke();
@@ -223,7 +225,7 @@ export class UI {
     const draw = force => {
       const now = performance.now(); if (!force && now - last < 200) return; last = now; const s = o.state(); g.drawImage(bg, 0, 0);
       for (const q of s.points) { g.lineWidth = 4; g.strokeStyle = col[q.owner < 0 ? 2 : q.owner]; g.beginPath(); g.arc(X(q.x), X(q.z), q.r * k, 0, 7); g.stroke(); g.globalAlpha = 0.22; g.fillStyle = g.strokeStyle; g.fill(); g.globalAlpha = 1; }
-      for (const u of s.units) { g.fillStyle = col[u.team]; g.strokeStyle = '#182024'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(u.x), X(u.z), 5.5, 0, 7); g.fill(); g.stroke(); }
+      for (const u of s.units) { g.fillStyle = col[u.team]; g.strokeStyle = '#182024'; g.lineWidth = 1.5; g.beginPath(); if (u.v) g.rect(X(u.x) - 9, X(u.z) - 6, 18, 12); else g.arc(X(u.x), X(u.z), 5.5, 0, 7); g.fill(); g.stroke(); }
       if (s.me) { g.save(); g.translate(X(s.me.x), X(s.me.z)); g.rotate(-s.me.yaw); g.fillStyle = '#f6b91a'; g.strokeStyle = '#182024'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -15); g.lineTo(-10, 11); g.lineTo(0, 6); g.lineTo(10, 11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
       if (o.spawn && (!sel || (sel !== 'base' && !s.points.find(p => p.id === sel).ok))) { const ok = s.points.filter(p => p.ok); sel = ok.length ? ok.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0].id : 'base'; }
       for (const q of all) { const p = s.points.find(v => v.id === q.id), ow = p ? p.owner : 0, st = !p ? 'Always free' : p.fight ? 'Fighting' : p.owner === 0 ? (o.spawn && !p.ok ? 'Enemies near' : 'Ours') : p.owner === 1 ? 'Enemy' : 'Nobody'; const cls = ' o' + ow + (o.spawn && sel === q.id ? ' sel' : '') + (o.spawn && p && !p.ok ? ' no' : ''); rows[q.id].className = 'maprow' + cls; setText(rows[q.id].lastChild, st); pins[q.id].className = 'pin' + cls; }
@@ -287,17 +289,17 @@ export class UI {
     const radar = this.makeRadar(h, 110), pool = [], ptm = [], B = this.game.input.gb;
     return {
       set: s => {
-        K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = s.ads || s.rocket || s.dead || s.downed ? 'none' : '';
+        K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = (s.car ? s.car.seat !== 'gun' : s.ads || s.rocket) || s.dead || s.downed ? 'none' : '';
         K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
-        setText(K.ammo, s.ammo); setText(K.res, s.reserve); K.ammo.className = s.ammo <= 6 ? 'low' : '';
-        setText(K.gun, s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); } B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
-        K.hp.style.width = s.hp + '%'; K.hpb.className = 'bar' + (s.hp < 35 ? ' low' : '');
+        const V = s.car; setText(K.ammo, V ? V.mag : s.ammo); setText(K.res, V ? '' : s.reserve); K.ammo.className = !V && s.ammo <= 6 ? 'low' : '';
+        setText(K.gun, V ? V.gun : s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); } B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
+        { const q = V ? V.hp : s.hp; K.hp.style.width = q + '%'; K.hpb.className = 'bar' + (q < 35 ? ' low' : '') + (V ? ' car' : ''); }
         K.force.className = 'force' + (s.battle ? '' : ' wv');
         if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); K.ub.style.flex = s.battle.us; K.tb.style.flex = s.battle.them; } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
         setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); B.map.e.style.display = s.cq ? '' : 'none';
         if (s.cq) { const ph = s.cq.points.map(q => `<b class="o${q.owner}${q.n[0] && q.n[1] ? ' hot' : ''}">${q.id}</b>`).join(''); if (K.pts._h !== ph) { K.pts._h = ph; K.pts.innerHTML = ph; } }
         const q = s.cq && s.cq.here; K.cap.style.display = q && !(q.owner === 0 && q.p >= 1) ? '' : 'none'; if (q) { const n = q.n; setText(K.capt, n[0] && n[1] ? (n[0] > n[1] ? `Pushing them out of ${q.name}` : n[0] < n[1] ? `Outnumbered at ${q.name}` : `Fighting over ${q.name}`) : `Taking ${q.name}`); K.capf.style.width = Math.abs(q.p) * 100 + '%'; K.capf.style.background = q.p < 0 ? 'var(--them)' : 'var(--us)'; }
-        const pr = s.revProg > 0 ? s.revProg : s.reload; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
+        const pr = V ? V.rel : s.revProg > 0 ? s.revProg : s.reload; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
         K.vig.style.opacity = s.dead ? 0.85 : s.downed ? 0.75 : Math.max(0, (60 - s.hp) / 60) * 0.8; K.sup.style.opacity = Math.min(0.9, s.supp * 1.1);
         K.down.style.display = s.downed ? '' : 'none';
         if (s.downed) { setText(K.dt, 'Wounded, ' + s.bleed + ' s'); setText(K.ds, s.beingRevived ? 'You are being patched up' : 'Hold on, a squadmate is coming'); }
@@ -308,7 +310,7 @@ export class UI {
       points: list => { while (ptm.length < list.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = list[i], hide = !t || t.behind || t.d < 25; m.style.display = hide ? 'none' : ''; if (hide) return; m.className = 'ptm o' + t.owner; m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.id); setText(m.lastChild, t.d + ' m'); }); },
       markers: list => {
         while (pool.length < list.length) pool.push(el('div', 'cmk', h, '<span></span>'));
-        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : '') + (t.old ? ' old' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.mute ? '' : t.d + ' m'); });
+        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : '') + (t.old ? ' old' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.mute ? '' : (t.n ? t.n + ' ' : '') + t.d + ' m'); });
       },
       remove: () => h.remove(),
     };
