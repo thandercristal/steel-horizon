@@ -81,12 +81,12 @@ export class Audio {
 
   // ---------- weapons ----------
   // own rifle: sharp crack + chest punch + mechanism + outdoor tail
-  myRifle() {
+  myRifle(v = 1, k = 1) {
     if (!this.ctx) return; const at = this.t;
-    const o = this.out(1, 0, 0.55, at);
-    this.nburst(o, at, { dur: 0.006, freq: 3200, q: 0.5, gain: 1.0, decay: 0.05 });
-    this.nburst(o, at, { dur: 0.01, freq: 900, q: 0.7, gain: 0.8, decay: 0.12, type: 'lowpass', sweepTo: 200 });
-    this.osc(o, at, { f0: 160, f1: 45, dur: 0.11, gain: 0.9 });
+    const o = this.out(v, 0, 0.55 * v, at);
+    this.nburst(o, at, { dur: 0.006, freq: 3200 * k, q: 0.5, gain: 1.0, decay: 0.05 / k });
+    this.nburst(o, at, { dur: 0.01, freq: 900 * k, q: 0.7, gain: 0.8, decay: 0.12 / k, type: 'lowpass', sweepTo: 200 });
+    this.osc(o, at, { f0: 160 * k, f1: 45, dur: 0.11 / k, gain: 0.9 });
     this.nburst(o, at + 0.012, { dur: 0.004, freq: 6500, q: 3, gain: 0.18, decay: 0.02 }); // bolt
   }
   // someone else's gunshot at a world position (delayed, muffled, panned, echoing)
@@ -184,6 +184,7 @@ export class Audio {
   // ---------- UI-ish one-shots ----------
   burst(o) { if (!this.ctx) return; const at = this.t; this.nburst(this.out(o.gain || 0.4, o.pan || 0, 0, at), at, Object.assign({}, o, { gain: 1, decay: o.decay || 0.06 })); }
   thump(freq = 60, gain = 0.6, dur = 0.25) { if (!this.ctx) return; const at = this.t; this.osc(this.out(gain, 0, 0, at), at, { f0: freq * 2, f1: freq * 0.5, dur, gain: 1 }); }
+  launchAt(p, mine) { if (!this.ctx) return; const w = mine ? { delay: 0, pan: 0, dist: 0 } : this.where(p), at = this.t + w.delay, o = this.out(mine ? 0.9 : Math.min(0.9, 12 / (10 + w.dist)), w.pan, 0.6, at); this.nburst(o, at, { dur: 0.5, freq: 1800, q: 0.4, gain: 1, attack: 0.01, decay: 0.5, sweepTo: 400 }); this.osc(o, at, { f0: 120, f1: 40, dur: 0.2, gain: 0.8 }); }
   launch() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.5, 0, 0.5, at), at, { dur: 0.7, freq: 2400, q: 0.3, type: 'highpass', gain: 1, attack: 0.03, decay: 0.8, sweepTo: 700 }); }
   flare() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.3, 0, 0.1, at), at, { dur: 0.04, freq: 3200, q: 1, gain: 1, decay: 0.12 }); }
   hit() { this.beep(1900, 0.035, 0.11, 'triangle'); }

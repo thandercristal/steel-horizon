@@ -43,7 +43,7 @@ export class UI {
 
   // ---------- battle setup ----------
   setup(kind) {
-    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
     const p = this.plate('wide'); this.menu.classList.add(kind);
     this.head(p, ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
     const box = el('div', 'opts', p), field = el('div', 'field', this.menu);
@@ -70,6 +70,7 @@ export class UI {
         row('Wingmen', 'wingmen', [[0, 'None'], [1, '1'], [2, '2'], [4, '4']]);
         row('Enemy jets', 'enemies', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']]);
       }
+      if (ground) row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]);
       row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
       if (ground) row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
     };
@@ -95,6 +96,7 @@ export class UI {
     };
     el('div', 'group', box, 'Aiming');
     slide('Sensitivity', 'sensitivity', 0.5, 1.6); slide('Recoil', 'recoil', 0, 1.5);
+    pick('Aim help', 'aimHelp', [[true, 'On'], [false, 'Off']]);
     pick('Aim button', 'holdAim', [[false, 'Tap to switch'], [true, 'Hold']]);
     el('div', 'group', box, 'Flying');
     pick('Steer with', 'control', [['joystick', 'Joystick'], ['tilt', 'Tilting the phone']]);
@@ -112,6 +114,8 @@ export class UI {
     el('div', 'help', p, `<h3>On the ground</h3>
       <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around. Keep walking into a low wall or a window to climb over it. Houses are open: go in, use the stairs, shoot from the windows.</p>
       ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
+      ${li('swap', 'Change to your second gun and back.')}
+      <h3>Classes</h3><p>Rifleman: rifle and three grenades, good at everything. Gunner: a machine gun with 100 rounds, steady when you crouch, slow on his feet. Medic: patches people up fast, heals faster, throws smoke. Marksman: scoped rifle for far targets, one hit in the chest is almost enough. Rocketeer: three rockets for windows and groups. You choose in the battle setup, and in Conquest every time you go back in.</p>
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
       <h3>In the air</h3>
@@ -209,10 +213,11 @@ export class UI {
   // o: {map, view, spawn, state() → {points, base, me, units, tickets, wait}, done(id)}
   mapScreen(o) {
     const h = el('div', 'mapscr', this.root), box = el('div', 'mapbox', h), c = el('canvas', '', box), g = c.getContext('2d'), side = el('div', 'mapside', h), N = c.width = c.height = 760, k = N / (2 * o.view), X = v => (v + o.view) * k; document.body.classList.add('mapopen');
-    el('div', 'maph', side, o.spawn ? 'Where do you go in?' : 'Battle map'); const list = el('div', 'maplist', side), go = el('div', 'cta', side, o.spawn ? 'Go' : 'Back to the fight'), rows = {}, pins = {}, col = ['#8cc8f5', '#ff8068', '#eef1ee']; let sel = null, last = 0;
+    el('div', 'maph', side, o.spawn ? 'Where do you go in?' : 'Battle map'); const list = el('div', 'maplist', side), foot = el('div', 'mapfoot', side), go = el('div', 'cta', foot, o.spawn ? 'Go' : 'Back to the fight'), rows = {}, pins = {}, col = ['#8cc8f5', '#ff8068', '#eef1ee']; let sel = null, last = 0;
     const s0 = o.state(), pick = id => { if (!o.spawn) return; const q = s0.points.find(p => p.id === id); if (q && !o.state().points.find(p => p.id === id).ok) return; sel = id; draw(true); };
     const all = o.spawn ? [{ id: 'base', name: 'Base', x: s0.base.x, z: s0.base.z }, ...s0.points] : s0.points;
     for (const q of all) { const r = rows[q.id] = el('div', 'maprow', list, `<b>${q.id === 'base' ? '' : q.id}</b><span>${q.name}</span><em></em>`); r.onclick = () => pick(q.id); const p = pins[q.id] = el('div', 'pin', box, q.id === 'base' ? 'Base' : q.id); p.style.left = X(q.x) / N * 100 + '%'; p.style.top = X(q.z) / N * 100 + '%'; p.onclick = () => pick(q.id); }
+    if (o.spawn && o.cls) { const r = el('div', 'clsrow', foot), b = {}, mark = () => { for (const k in b) b[k].className = o.cls.get() === k ? 'on' : ''; }; for (const k in o.cls.list) { b[k] = el('div', '', r, `<i>${ICON[o.cls.list[k].icon]}</i>${o.cls.list[k].name}`); b[k].onclick = () => { o.cls.set(k); mark(); }; } mark(); }
     go.onclick = () => o.done(sel);
     const bg = document.createElement('canvas'); bg.width = bg.height = N; { const b = bg.getContext('2d'), im = o.map.img, q = im.width / o.map.size; b.drawImage(im, (o.map.size / 2 - o.view) * q, (o.map.size / 2 - o.view) * q, 2 * o.view * q, 2 * o.view * q, 0, 0, N, N); b.fillStyle = 'rgba(238,241,238,.9)'; for (const w of o.map.prints) b.fillRect(X(w.x0), X(w.z0), Math.max(1.5, (w.x1 - w.x0) * k), Math.max(1.5, (w.z1 - w.z0) * k)); }
     const draw = force => {
@@ -274,7 +279,8 @@ export class UI {
       <div class="force" data-k="force"><span class="u" data-k="us"></span><div><i data-k="ub"></i><i data-k="tb"></i></div><span class="t" data-k="them"></span></div>
       <div class="pts" data-k="pts"></div><div class="capb" data-k="cap"><span data-k="capt"></span><div class="bar"><i data-k="capf"></i></div></div>
       <div class="roster" data-k="ros"></div><div class="kills" data-k="kills"></div>
-      <div class="vitals"><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
+      <div class="scope" data-k="scope"></div>
+      <div class="vitals"><em data-k="gun"></em><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
       <div class="relbar bar" data-k="rel"><i data-k="relf"></i></div>
       <div class="downbox" data-k="down"><b data-k="dt"></b><span data-k="ds"></span></div>`;
     const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e);
@@ -284,7 +290,7 @@ export class UI {
         K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = s.ads || s.dead || s.downed ? 'none' : '';
         K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
         setText(K.ammo, s.ammo); setText(K.res, s.reserve); K.ammo.className = s.ammo <= 6 ? 'low' : '';
-        B.nade.count(s.nades); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
+        setText(K.gun, s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); } B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
         K.hp.style.width = s.hp + '%'; K.hpb.className = 'bar' + (s.hp < 35 ? ' low' : '');
         K.force.className = 'force' + (s.battle ? '' : ' wv');
         if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); K.ub.style.flex = s.battle.us; K.tb.style.flex = s.battle.them; } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }

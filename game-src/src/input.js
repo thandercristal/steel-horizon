@@ -107,7 +107,7 @@ export class Input {
     const gb = (key, cls, icon, name, look) => { const b = new Button(G, cls, ICON[icon] || icon, look); this.items.ground.push({ key, name, e: b.e }); return b; };
     this.gb = {
       fire: gb('fire', 'fire big', 'fire', 'Fire', this.look), fire2: gb('fire2', 'fire2', 'fire', 'Left fire', this.look), ads: gb('ads', 'ads', 'aim', 'Aim', this.look),
-      reload: gb('reload', 'reload', 'reload', 'Reload'), crouch: gb('crouch', 'crouch', 'crouch', 'Crouch'), nade: gb('nade', 'nade', 'nade', 'Grenade'),
+      reload: gb('reload', 'reload', 'reload', 'Reload'), swap: gb('swap', 'swap', 'swap', 'Change gun'), crouch: gb('crouch', 'crouch', 'crouch', 'Crouch'), nade: gb('nade', 'nade', 'nade', 'Grenade'),
       pause: gb('pause', 'pause sq', 'pause', 'Pause'), oFollow: gb('o1', 'order sq o1', 'follow', 'Follow me'), oHold: gb('o2', 'order sq o2', 'hold', 'Hold here'), oMove: gb('o3', 'order sq o3', 'move', 'Move there'),
       map: new Button(G, 'mapbtn', ''), revive: gb('revive', 'revive2', 'revive', 'Revive'), giveup: gb('giveup', 'giveup word', 'Give up and respawn', 'Give up'),
     };

@@ -7,7 +7,7 @@ import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, fps: 60, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, fps: 60, aimHelp: true, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {

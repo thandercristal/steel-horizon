@@ -138,7 +138,7 @@ export class Squad {
     const M = this.mode, patients = this.members.filter(u => u.downed && !u.dead); if (!this.auto && M.player.downed && !M.player.dead) patients.push(M.player);
     for (const pt of patients) {
       if (pt.medic && active(pt.medic) && busy(pt.medic)) continue; let med = null, md = 70;
-      for (const u of alive) { if (busy(u)) continue; const d = u.gap(pt.pos) + u.supp * 25; if (d < md) { md = d; med = u; } }
+      for (const u of alive) { if (busy(u)) continue; const d = u.gap(pt.pos) + u.supp * 25 - (u.role === 'medic' ? 40 : 0) + (u.role === 'gunner' ? 10 : 0); if (d < md) { md = d; med = u; } }
       if (med) { if (this.threat && !M.world.houseAt(pt.pos) && M.los(this.threat.eye, _e.set(pt.pos.x, pt.pos.y + 0.7, pt.pos.z))) this.screen(alive, pt.pos, this.threat.eye, Math.min(6, flat(pt.pos, this.threat.eye) * 0.4)); pt.medic = med; med.order = { type: 'revive', target: pt }; if (this.team === 0) M.callout(med, pt === M.player ? "Hang on, I'm coming to you!" : `Man down! I've got ${pt.name}.`); }
     }
   }
@@ -264,7 +264,7 @@ export class Squad {
     const holdPt = M.cq && this.auto && this.pt && flat(cen, this.pt.pos) < this.pt.r, away = M.cq && this.auto && this.obj && this.pt && !holdPt;
     if (holdPt && !TH && flat(main.pos, this.pt.pos) > this.pt.r + 25) return; // on the point: stay on it
     if (this.manT > 0 || !(push || (away && !fixing)) || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
-    const g = men.filter(u => u.ft === this.turn), team = g.length ? g : men, tc = V(); for (const u of team) tc.add(u.pos); tc.divideScalar(team.length); T.budget--;
+    const mob = men.filter(u => u.role !== 'gunner' && u.role !== 'marksman'), g = (mob.length > 1 && dist < 110 ? mob : men).filter(u => u.ft === this.turn), team = g.length ? g : mob.length && dist < 110 ? mob : men, tc = V(); for (const u of team) tc.add(u.pos); tc.divideScalar(team.length); T.budget--;
     let goal = main.pos; if (!this.auto) goal = this.anchor; else if (away && !TH && (this.turn === 'A' || flat(cen, this.obj) > 60) && flat(cen, this.obj) > 12) goal = this.obj; else if (this.turn === 'B' && dist > 30 && n >= 3 && !TH) { // the second team works its way round the side
       if (!this.side) { this.side = Math.random() < 0.5 ? 1 : -1; if (this.team === 0) M.callout(team[0], `Going ${this.side > 0 ? 'right' : 'left'}, cover me!`); } const dx = (main.pos.x - cen.x) / dist, dz = (main.pos.z - cen.z) / dist, w = clamp(dist * 0.6, 22, 45); goal = M.world.place(V(main.pos.x - dz * this.side * w - dx * 8, 0, main.pos.z + dx * this.side * w - dz * 8)); if (flat(tc, goal) < 12) goal = main.pos; }
     { const D = flat(tc, goal); if (D > 65) goal = M.world.place(V(tc.x + (goal.x - tc.x) * 60 / D, 0, tc.z + (goal.z - tc.z) * 60 / D)); }
@@ -289,7 +289,7 @@ export function aiUpdate(M, u, dt) {
   let goal = o.point || null, speed = 0, tol = 0.55, crouch = 0, prone = false; const left = goal ? u.gap(goal) : 0;
   if (o.type === 'revive') {
     const pt = o.target; if (!pt.downed || pt.dead) { u.order = null; if (u.reviving) { u.reviving = null; } return pose(M, u, dt, 0); }
-    if (u.gap(pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= 4) { M.revive(pt, u); u.order = null; u.reviving = null; } }
+    if (u.gap(pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= (u.role === 'medic' ? 2.2 : 4)) { M.revive(pt, u); u.order = null; u.reviving = null; } }
   } else {
     if (u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
     const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.6 : left > 4 ? (M.cq ? 5.2 : 3.8) : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else if (o.type === 'clear') { speed = left > 9 ? 5 : 3; tol = 0.6; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
@@ -301,7 +301,7 @@ export function aiUpdate(M, u, dt) {
   if (atCover) {
     if (fresh && o.pk && u.reloadT <= 0) {
       if (u.show > 0) { u.show -= dt; exposed = true; if (o.pk.up) crouch = 0; else { lean = o.pk; crouch = 0.35; } if (u.supp > 0.75 || u.show <= 0) { u.show = 0; u.hide = rnd(0.35, 1.1) * (u.coverFire ? 0.5 : 1) * (1 + (1 - sq.mor) * 1.4) + u.supp * 1.5; } }
-      else { u.hide -= dt * (u.seen > 0 && u.supp < 0.45 ? 3 : 1); crouch = 1; if (u.hide <= 0) { u.show = rnd(2, 3.8) * (u.coverFire ? 1.6 : 1); u.burst = 0; u.burstGap = rnd(0, 0.15); } if (u.mag < 11 && u.reloadT <= 0) u.reloadT = 2.5; }
+      else { u.hide -= dt * (u.seen > 0 && u.supp < 0.45 ? 3 : 1); crouch = 1; if (u.hide <= 0) { u.show = rnd(2, 3.8) * (u.coverFire ? 1.6 : 1); u.burst = 0; u.burstGap = rnd(0, 0.15); } if (u.mag < u.W.mag * 0.35 && u.reloadT <= 0) u.reloadT = u.W.reload; }
     } else crouch = o.cover.house && u.supp < 0.3 && u.reloadT <= 0 && !u.ducks ? 0 : 1; // at a window with nothing to shoot at: keep a lookout
     if (lean) { goal = lean; speed = 3; tol = 0.3; u.leaning = true; } else if (u.leaning) { goal = o.point; speed = 3.6; tol = 0.4; if (u.gap(o.point) < 0.5) u.leaning = false; }
   } else u.leaning = false;
@@ -372,7 +372,7 @@ function lineOpen(M, eye, p) { const d = eye.distanceTo(p); if (d < 6) return M.
 
 function shootUpdate(M, u, dt, may, moving, threat, fresh) {
   u.aiming = false; if (u.react > 0) u.react -= dt;
-  if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = 30; return; } if (u.reviving) return; const now = M.time, sq = u.squad;
+  if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = u.W.mag; return; } if (u.reviving) return; const now = M.time, sq = u.squad;
   const has = u.target && active(u.target) && u.seen > 0; let aim = null, blind = false; const eye = u.eye(V());
   if (has) aim = u.head ? u.target.eye(V()) : u.target.chest(V());
   else if (sq) { // nobody in view: keep heads down where one was last seen, but only through a clear line
@@ -384,18 +384,24 @@ function shootUpdate(M, u, dt, may, moving, threat, fresh) {
   if (moving < 3.2) { u.aiming = true; u.yaw = turnTo(u.yaw, wy, dt * 7); u.pitch += clamp(wp - u.pitch, -dt * 4, dt * 4); }
   if (!may || (u.react > 0 && !blind)) return; if (u.crouch > 0.6 && u.prone < 0.5 && u.order && u.order.type === 'cover') return; // still on the way up
   if (Math.cos(u.yaw - wy) < 0.985 || Math.abs(u.pitch - wp) > 0.09) return; // the rifle has to point at it first
-  u.fireT -= dt;
+  u.fireT -= dt; const R = u.W;
   if (u.burst > 0) { if (u.fireT <= 0) {
     const dir = aim.sub(eye).normalize(); if (M.world.ray(eye, dir, Math.min(d - 0.8, 7), true) >= 0) { u.burst = 0; u.burstGap = 0.4; u.bc = null; return; } // never into the wall in front of him
     u.burst--; u.fireT = blind ? 0.15 : 0.11; u.mag--; const t = has ? u.target : null;
-    u.aimT = has ? Math.min(1, (u.aimT || 0) + 0.12) : 0;
-    const err = (0.003 + (1 - u.skill) * 0.0095) * (1 - 0.45 * u.aimT) + u.supp * 0.01 + (moving > 1 ? 0.012 : 0) - (u.prone > 0.5 ? 0.0015 : 0) + (t && Math.hypot(t.vel.x, t.vel.z) > 2 ? 0.006 : 0) + (t && (t.crouch > 0.5 || t.prone > 0.5) ? 0.003 : 0) + d * 0.00005 + (blind ? 0.014 : 0);
+    // settling on a target takes time: the first shots go wide, and a target that moves sideways keeps them wide
+    u.aimT = has ? Math.min(1, (u.aimT || 0) + (R.burst ? 0.07 : 0.3)) : 0; const side = t ? Math.abs(t.vel.x * dz - t.vel.z * dx) / (d || 1) : 0; if (side > 1.5) u.aimT = Math.min(u.aimT, 0.45);
+    const err = (0.0045 + (1 - u.skill) * 0.0125) * R.err * (t && !t.ai ? 1 : 0.72) * (2 - 1.25 * u.aimT) + side * (t && !t.ai ? 0.0032 : 0.0012) + (t && !t.ai ? 0.03 * (1 - u.aimT) * clamp(1 - d / 35, 0, 1) : 0) + u.supp * 0.01 + (moving > 1 ? 0.012 : 0) - (u.prone > 0.5 ? 0.0015 : 0) + (t && Math.hypot(t.vel.x, t.vel.z) > 2 ? 0.006 : 0) + (t && (t.crouch > 0.5 || t.prone > 0.5) ? 0.003 : 0) + d * 0.00005 + (blind ? 0.014 : 0);
     dir.x += gauss() * err; dir.y += gauss() * err * 0.8; dir.z += gauss() * err; dir.normalize();
-    M.shoot(u, eye, dir, t === M.player ? 9 + u.skill * 9 : 40 + u.skill * 8, Math.random() < 0.5); M.audio.gunshot(eye); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
-    if (u.mag <= 0) { u.reloadT = 2.6; u.burst = 0; u.show = 0; u.hide = 2.8; if (u.team === 0 && Math.random() < 0.5) M.callout(u, 'Reloading!'); }
+    M.shoot(u, eye, dir, t === M.player ? (9 + u.skill * 9) * (R.burst ? R.dmg : 2.6) : (40 + u.skill * 8) * R.dmg, Math.random() < 0.5); M.audio.gunshot(eye, R.burst ? 1 : 1.35); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
+    if (u.mag <= 0) { u.reloadT = u.W.reload; u.burst = 0; u.show = 0; u.hide = 2.8; if (u.team === 0 && Math.random() < 0.5) M.callout(u, 'Reloading!'); }
   } } else if ((u.burstGap -= dt) <= 0) { // long bursts up close, single aimed shots far away
-    const r = Math.random(); u.burst = blind ? 2 + Math.floor(r * 3) : d < 14 ? 7 + Math.floor(r * 6) : d < 40 ? 4 + Math.floor(r * 4) : d < 90 ? 3 + Math.floor(r * 3) : 2 + Math.floor(r * 2);
-    u.burstGap = (blind ? (u.coverFire ? 0.9 : 2.2) : d < 14 ? 0.12 : d < 40 ? 0.3 : d < 90 ? 0.35 : 0.4) * (u.coverFire ? 0.6 : 1) + Math.random() * (d < 14 ? 0.2 : 0.5) + u.supp * 0.8; }
+    const r = Math.random(); u.burst = blind ? 2 + Math.floor(r * 3) : d < 14 ? 7 + Math.floor(r * 6) : d < 40 ? 4 + Math.floor(r * 4) : d < 90 ? 3 + Math.floor(r * 3) : 2 + Math.floor(r * 2); u.burst = Math.max(1, Math.round(u.burst * R.burst));
+    u.burstGap = (blind ? (u.coverFire ? 0.9 : 2.2) : d < 14 ? 0.12 : d < 40 ? 0.3 : d < 90 ? 0.35 : 0.4) * R.gap * (u.coverFire ? 0.6 : 1) + Math.random() * (d < 14 ? 0.2 : 0.5) + u.supp * 0.8; }
+  // a rocket for somebody in a window or a group
+  if (u.rockets > 0 && has && d > 22 && d < 160 && !M.world.houseAt(u.pos) && (u.rkT = (u.rkT === undefined ? 3 : u.rkT) - dt) <= 0) {
+    const T = u.target, grp = M.foesOf(u.team).filter(o => flat(o.pos, T.pos) < 6).length, mates = M.units.some(o => o.team === u.team && active(o) && flat(o.pos, T.pos) < 11); u.rkT = 1.5;
+    if (!mates && (grp > 1 || M.world.houseAt(T.pos) || Math.random() < 0.15)) { u.rkT = rnd(14, 22); u.rockets--; const k = 0.008 + (1 - u.skill) * 0.014, q = T.pos.clone().setY(T.pos.y + 0.5 + d * d * 0.00016).sub(eye).normalize(); q.x += gauss() * k; q.y += gauss() * k * 0.5; q.z += gauss() * k; M.fireRocket(u, eye.clone().addScaledVector(q, 0.8), q.normalize()); u.burst = 0; u.burstGap = 1.5; u.react = 1.2; if (u.team === 0) M.callout(u, 'Rocket out!'); return; }
+  }
   if (!u.nadeUsed && blind && d > 10 && d < 30 && Math.random() < dt * 0.3 && !M.world.houseAt(u.pos)) { u.nadeUsed = true; M.throwNade(eye, _a.set(dx, 0, dz).normalize().setY(0.38).normalize(), u); if (u.team === 0) M.callout(u, 'Frag out!'); }
 }
 

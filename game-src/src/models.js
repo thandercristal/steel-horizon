@@ -116,14 +116,14 @@ const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // every soldier of one side shares the same geometry, so new men can arrive without a hitch
 const TPL = {};
-export function makeSoldier(team) {
-  const src = TPL[team] || (TPL[team] = buildSoldier(team)), M = new Map();
+export function makeSoldier(team, role = 'rifleman') {
+  const key = team + role, src = TPL[key] || (TPL[key] = buildSoldier(team, role)), M = new Map();
   const copy = o => { const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : o.type === 'Group' ? new THREE.Group() : new THREE.Object3D(); c.position.copy(o.position); c.rotation.copy(o.rotation); c.castShadow = o.castShadow; M.set(o, c); for (const k of o.children) c.add(copy(k)); return c; };
   const g = copy(src), P = src.userData.parts, f = o => M.get(o); g.userData.muzzle = f(src.userData.muzzle);
   g.userData.parts = { hips: f(P.hips), torso: f(P.torso), head: f(P.head), aim: f(P.aim), legs: P.legs.map(l => ({ leg: f(l.leg), shin: f(l.shin) })) };
   g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right'; return g;
 }
-function buildSoldier(team) {
+function buildSoldier(team, role) {
   const C = team === 'blue'
     ? { uni: 0x55603f, uni2: 0x48523a, vest: 0x3b4431, gear: 0x2f3628, helm: 0x4c5640, band: 0x2f6fd8 }
     : { uni: 0x9a8662, uni2: 0x86744f, vest: 0x6d5d42, gear: 0x564933, helm: 0x7a6849, band: 0xc0302a };
@@ -142,6 +142,7 @@ function buildSoldier(team) {
     { geo: bx(0.1, 0.12, 0.06, 0.12, 0.25, -0.15), color: C.gear },
     { geo: bx(0.3, 0.34, 0.14, 0, 0.32, 0.19), color: C.gear },                      // backpack
     { geo: bx(0.12, 0.05, 0.12, 0.2, 0.47, 0), color: C.band },                      // shoulder patch
+    ...(role === 'medic' ? [{ geo: bx(0.17, 0.05, 0.01, 0, 0.34, 0.265), color: 0xe8e6de }, { geo: bx(0.05, 0.17, 0.01, 0, 0.34, 0.266), color: 0xe8e6de }, { geo: bx(0.12, 0.05, 0.121, -0.2, 0.47, 0), color: 0xe8e6de }] : role === 'rocketeer' ? [{ geo: new THREE.CylinderGeometry(0.055, 0.055, 0.85, 8).rotateZ(0.5).translate(0, 0.42, 0.31), color: 0x4c5236 }] : role === 'gunner' ? [{ geo: bx(0.2, 0.16, 0.12, 0, 0.08, -0.2), color: C.gear }] : []),
   ], torso);
   const head = new THREE.Group(); head.position.y = 0.6; torso.add(head);
   const helm = new THREE.SphereGeometry(0.15, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.55); helm.scale(1, 0.9, 1.08); helm.translate(0, 0.07, 0.01);
@@ -165,7 +166,11 @@ function buildSoldier(team) {
   ], aim);
   // rifle: stock in the right shoulder, barrel forward
   const rifle = new THREE.Group(); rifle.position.set(0.09, -0.05, 0); aim.add(rifle);
-  mesh([
+  mesh(role === 'gunner' ? [
+    { geo: bx(0.075, 0.1, 0.42, 0, 0, -0.32), color: gun }, { geo: bx(0.05, 0.06, 0.26, 0, 0, -0.62), color: 0x3a3d36 }, { geo: bx(0.03, 0.03, 0.36, 0, 0.01, -0.9), color: gun }, { geo: bx(0.13, 0.15, 0.15, 0, -0.12, -0.36), color: 0x4d5338 }, { geo: bx(0.012, 0.18, 0.02, 0.05, -0.1, -0.85, 0.3), color: gun }, { geo: bx(0.012, 0.18, 0.02, -0.05, -0.1, -0.85, 0.3), color: gun }, { geo: bx(0.045, 0.1, 0.22, 0, -0.02, -0.06), color: 0x3a3d36 },
+  ] : role === 'marksman' ? [
+    { geo: bx(0.05, 0.075, 0.4, 0, 0, -0.32), color: 0x7a6b4c }, { geo: bx(0.045, 0.05, 0.3, 0, 0, -0.66), color: 0x7a6b4c }, { geo: bx(0.02, 0.02, 0.36, 0, 0.01, -0.96), color: gun }, { geo: bx(0.05, 0.055, 0.28, 0, 0.09, -0.34), color: 0x151515 }, { geo: bx(0.03, 0.08, 0.08, 0, -0.07, -0.36), color: gun }, { geo: bx(0.045, 0.1, 0.24, 0, -0.03, -0.06), color: 0x7a6b4c },
+  ] : [
     { geo: bx(0.05, 0.08, 0.36, 0, 0, -0.32), color: gun },          // receiver
     { geo: bx(0.045, 0.055, 0.26, 0, 0.005, -0.6), color: 0x3a3d36 }, // handguard
     { geo: bx(0.02, 0.02, 0.2, 0, 0.01, -0.82), color: gun },         // barrel

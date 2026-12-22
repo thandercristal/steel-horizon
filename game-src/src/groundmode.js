@@ -4,6 +4,7 @@ import { buildVillage } from './village.js';
 import { buildValley, PLACES } from './valley.js';
 import { makeSoldier, poseSoldier, makeViewRifle } from './models.js';
 import { FX, Tracers } from './fx.js';
+import { GUNS, CLASSES, ROLES, SQUAD_ROLES, makeViewGun } from './weapons.js';
 import { Conquest, FarSoldiers } from './conquest.js';
 import { Squad, Tactics, aiUpdate as squadBrain, active } from './squadai.js';
 const NAMES = ['Cole', 'Ramirez', 'Novak', 'Hayes', 'Brooks', 'Ortiz', 'Kowalski', 'Reyes', 'Mason', 'Silva'];
@@ -22,16 +23,16 @@ function raySphere(o, d, c, r, maxT) {
 
 // ======================= Soldier (AI or player body) =======================
 class Unit {
-  constructor(mode, team, ai = true) {
+  constructor(mode, team, ai = true, role = 'rifleman') {
     this.mode = mode; this.team = team; this.ai = ai;
     this.pos = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.hp = 100; this.dead = false; this.deadT = 0;
     this.crouch = 0; this.prone = 0; this.stride = 0; this.hide = this.show = 0; this.moveAmt = 0; this.vel = new THREE.Vector3();
-    if (ai) { this.mesh = makeSoldier(team === 0 ? 'blue' : 'red'); mode.scene.add(this.mesh); }
+    if (ai) { this.mesh = makeSoldier(team === 0 ? 'blue' : 'red', role); mode.scene.add(this.mesh); }
     // AI brain
     this.state = 'move'; this.goal = new THREE.Vector3(); this.target = null; this.seen = 0; this.react = 0;
     this.fireT = 0; this.burst = 0; this.burstGap = 0; this.supp = 0; this.thinkT = Math.random() * 0.3;
     this.cover = null; this.coverT = 0; this.skill = 0.5; this.lastSeenPos = new THREE.Vector3(); this.stuckT = 0;
-    this.mag = 30; this.reloadT = 0;
+    this.role = role; this.W = ROLES[role]; this.mag = this.W.mag; this.reloadT = 0; this.rockets = role === 'rocketeer' ? 3 : 0;
   }
   gap(goal) { return this.mode.world.gap(this.pos, goal); }
   eye(out) { return out.set(this.pos.x, this.pos.y + (1.55 - this.crouch * 0.5) * (1 - this.prone) + 0.42 * this.prone, this.pos.z); }
@@ -68,7 +69,7 @@ const TIMES = {
   fog: { top: 0x9fabb3, hor: 0xb9c1c5, near: 25, far: 230, sun: [0.3, 0.9, 0.2], col: 0xe9eef2, pow: 1.1, amb: 1.5 },
 };
 const SKILL = { easy: 0.12, normal: 0.38, hard: 0.7 };
-export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day', map: 'town', cmap: 'valley', cf: 19, ce: 20, ct: 200 };
+export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day', map: 'town', cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 };
 
 export class GroundMode {
   constructor(game, setup) {
@@ -98,7 +99,7 @@ export class GroundMode {
     this.supp = 0; this.sway = 0;
     this.audio.windOn(0.06);
     this.tracers = new Tracers(120, 0xffcf70, 0.03); scene.add(this.tracers.mesh);
-    this.shots = []; this.nades = []; this.smokes = [];
+    this.shots = []; this.nades = []; this.smokes = []; this.rockets = [];
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
     this.cq = this.setup.type === 'conquest' ? new Conquest(this) : null; this.far = new FarSoldiers(scene); this.frame = 0;
     this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends);
@@ -106,9 +107,8 @@ export class GroundMode {
 
     // player
     this.player = new Unit(this, 0, false);
-    this.player.ammo = 30; this.player.reserve = 210; this.player.nades = 3;
-    this.viewRifle = makeViewRifle(); this.camera.add(this.viewRifle); scene.add(this.camera);
-    this.viewRifle.scale.setScalar(0.85);
+    { const m = this; for (const k of ['ammo', 'reserve']) Object.defineProperty(this.player, k, { get() { return m.gun ? m.gun[k] : 0; }, set(v) { if (m.gun) m.gun[k] = v; } }); } // the player's ammo is that of the gun in his hands
+    scene.add(this.camera); this.views = {}; this.switchT = 0; this.ownRev = 3; this.equip();
     this.ads = 0; this.recoil = 0; this.recoilYaw = 0; this.fireT = 0; this.reloadT = 0; this.bob = 0;
     this.hurtT = 0; this.regenT = 0; this.respawnT = 0;
     this.wave = 0; this.kills = 0; this.waveT = 0;
@@ -135,6 +135,7 @@ export class GroundMode {
   openMap(spawn = false) {
     if (this.mapUi) return; this.input.setLayout('none');
     this.mapUi = this.game.ui.mapScreen({ map: this.map, view: this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team })) }),
+      cls: { list: CLASSES, get: () => this.setup.cls, set: k => { this.setup.cls = this.game.settings.groundSetup.cls = k; this.game.saveSettings(); } },
       done: id => { if (spawn && this.respawnT > 0) return; this.closeMap(); if (spawn) this.cq.deploy(this.cq.points.find(q => q.id === id) || null); } });
   }
   closeMap() { if (!this.mapUi) return; this.mapUi.remove(); this.mapUi = null; if (!this.game.paused) this.input.setLayout('ground'); }
@@ -155,10 +156,21 @@ export class GroundMode {
       for (let i = friends; i < (this.setup.type === 'waves' ? Math.min(2, this.alphaSize) : 0); i++) this.spawnUnit(0, _v.set(p.pos.x + (i - 0.5) * 4, 0, p.pos.z + 3), 0.7);
       this.friends.order = 'follow';
     }
-    p.ammo = 30; p.reserve = 210; p.nades = 3; this.reloadT = 0;
+    this.equip();
   }
+  // ----- your class and guns
+  equip() {
+    const C = this.cls = CLASSES[this.setup.cls] || CLASSES.rifleman; this.guns = C.guns.map(k => ({ k, d: GUNS[k], ammo: GUNS[k].mag, reserve: GUNS[k].res })); this.player.nades = C.nades; this.ownRev = this.setup.cls === 'medic' ? 1.2 : 3; this.reloadT = 0; this.switchT = 0; this.show(0);
+  }
+  show(i) { // take gun i in hand
+    this.cur = i; this.gun = this.guns[i]; const k = this.gun.k; if (this.viewRifle) this.camera.remove(this.viewRifle);
+    if (!this.views[k]) { this.views[k] = k === 'rifle' ? makeViewRifle() : makeViewGun(k); this.views[k].scale.setScalar(0.85); if (k === 'rifle') this.views[k].userData.magAt = [0, -0.06, -0.09]; } this.viewRifle = this.views[k]; this.camera.add(this.viewRifle); this.reloadT = 0; this.recoil = 0; this.climb = 0; this.adsToggle = false; this.ads = 0;
+  }
+  swap() { if (this.switchT > 0) return; this.switchT = 0.5; this.swapped = false; this.reloadT = 0; this.adsToggle = false; this.audio.click(); }
+  // the role a squad is missing
+  roleFor(sq, team) { if (!sq || sq === this.friends) { const l = ['rifleman', 'gunner', 'medic', 'marksman', 'rocketeer'], have = this.friends.members.filter(u => !u.dead).map(u => u.role); return l.find(r => !have.includes(r)) || 'rifleman'; } sq.kit = sq.kit || SQUAD_ROLES[Math.floor(Math.random() * SQUAD_ROLES.length)]; return sq.kit[sq.members.length % 4]; }
   spawnUnit(team, at, skill, squad) {
-    const u = new Unit(this, team, true);
+    const u = new Unit(this, team, true, this.roleFor(squad || null, team));
     (squad || (team === 0 ? this.friends : null))?.add(u);
     if (team === 0) u.name = NAMES[this.nameI++ % NAMES.length];
     this.world.place(u.pos.set(at.x, 0, at.z)); u.pos.y = this.terrain.height(u.pos.x, u.pos.z); u.skill = skill; u.yaw = Math.atan2(u.pos.x - this.c.x, u.pos.z - this.c.z);
@@ -217,7 +229,7 @@ export class GroundMode {
     for (let i = alpha; i < this.alphaSize; i++) this.spawnUnit(0, _v.set(this.player.pos.x + (Math.random() - 0.5) * 8, 0, this.player.pos.z + 4), 0.7);
     this.squads = this.squads.filter(q => q === this.friends || q.members.some(u => !u.dead));
     this.friends.members = this.friends.members.filter(u => !u.dead);
-    const p = this.player; if (!p.dead) { p.reserve = Math.max(p.reserve, 150); p.nades = Math.max(p.nades, 2); }
+    const p = this.player; if (!p.dead) { for (const g of this.guns) g.reserve = Math.max(g.reserve, Math.ceil(g.d.res * 0.7)); p.nades = Math.max(p.nades, 2); }
   }
 
   // ----- world queries
@@ -238,7 +250,8 @@ export class GroundMode {
       if (u === ignore || u.dead) continue;
       const mx = o.x + d.x * best.t / 2, mz = o.z + d.z * best.t / 2;
       if (Math.abs(u.pos.x - mx) > Math.abs(d.x) * best.t / 2 + 2 || Math.abs(u.pos.z - mz) > Math.abs(d.z) * best.t / 2 + 2) continue;
-      for (const [c, r, mul] of u.hitParts()) { const t = raySphere(o, d, c, r, best.t); if (t >= 0 && t < best.t) best = { t, type: 'unit', unit: u, mul }; }
+      const grow = ignore === this.player && this.game.settings.aimHelp ? Math.min(0.32, u.pos.distanceTo(o) * 0.0021) : 0;
+      for (const [c, r, mul] of u.hitParts()) { const t = raySphere(o, d, c, r + (mul < 2 ? grow : grow * 0.25), best.t); if (t >= 0 && t < best.t) best = { t, type: 'unit', unit: u, mul }; }
     }
     // terrain march
     for (let t = 0.5; t < best.t; t += 1.5) {
@@ -291,7 +304,7 @@ export class GroundMode {
       if (u === shooter || u.dead || u.team === shooter.team) continue;
       const e = u.eye(_v2), t = clamp(_v3.copy(e).sub(origin).dot(dir), 0, hit.t);
       if (_v3.copy(origin).addScaledVector(dir, t).distanceTo(e) < 2.2) {
-        u.supp = Math.min(1, u.supp + (u.ai ? 0.14 : 0.25));
+        u.supp = Math.min(1, u.supp + (u.ai ? (shooter.ai ? shooter.W.supp : this.gun.k === 'mg' ? 0.24 : 0.14) : 0.25));
         if (u === this.player) {
           const miss = _v3.copy(origin).addScaledVector(dir, t);
           this.audio.crack(this.audio.where(miss).pan, miss.distanceTo(e)); this.supp = Math.min(1, this.supp + 0.22);
@@ -308,15 +321,24 @@ export class GroundMode {
   }
   // a smoke grenade that lands at `to`
   throwSmoke(u, to) { const f = u.eye(new THREE.Vector3()), k = 1.5, v = new THREE.Vector3((to.x - f.x) / k, (this.groundY(to.x, to.z) - f.y) / k + 9.81 * k / 2, (to.z - f.z) / k); this.throwNade(f, v, u, v, 2.1).smoke = true; }
-  explode(p, owner) {
+  // a rocket: flies almost straight, bursts on the first thing it meets
+  fireRocket(owner, from, dir) {
+    const m = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 8).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b6248 })); m.position.copy(from); m.lookAt(from.clone().sub(dir)); this.scene.add(m); this.rockets.push({ pos: from.clone(), vel: dir.clone().multiplyScalar(82), t: 0, owner, m, e: 0 }); this.audio.launchAt(from, owner === this.player); this.fx.muzzle(from, 0.9, dir);
+  }
+  rocketUpdate(dt) {
+    for (const r of this.rockets) { r.t += dt; r.vel.y -= 2.2 * dt; const L = r.vel.length() * dt, d = _L.copy(r.vel).normalize().clone(), h = this.raycast(r.pos, d, L, r.owner); r.pos.addScaledVector(d, h.t); r.m.position.copy(r.pos); if ((r.e -= dt) <= 0) { r.e = 0.02; this.fx.trailSmoke(r.pos, 0.35, 0.5, 0.8); this.fx.trailFire(r.pos, 0.5); }
+      if (h.type || r.t > 5) { r.dead = true; this.scene.remove(r.m); if (h.type) this.explode(r.pos.addScaledVector(d, -0.25), r.owner, 1.5); } }
+    this.rockets = this.rockets.filter(r => !r.dead);
+  }
+  explode(p, owner, power = 1) {
     this.seeSmoke = true;
-    this.fx.explosion(p, 0.45, null, { ground: true, cam: this.camera.position });
-    this.audio.explosion(p, 0.7);
+    this.fx.explosion(p, 0.45 * Math.sqrt(power), null, { ground: true, cam: this.camera.position });
+    this.audio.explosion(p, 0.7 * Math.sqrt(power));
     const dc = p.distanceTo(this.camera.position); if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
     for (const u of this.units.concat([this.player])) {
       if (u.dead) continue;
       const d = (u.downed ? _v.copy(u.pos).setY(u.pos.y + 0.3) : u.chest(_v)).distanceTo(p);
-      if (d < 9 && this.los(_v2.copy(p).setY(p.y + 0.4), u.chest(_v3))) u.damage(Math.round(160 * (1 - d / 9) ** 1.3), owner, _v.copy(u.pos).sub(p).normalize());
+      if (d < 9 && this.los(_v2.copy(p).setY(p.y + 0.4), u.chest(_v3))) u.damage(Math.round(160 * power * (1 - d / 9) ** 1.3), owner, _v.copy(u.pos).sub(p).normalize());
       else if (d < 20) u.supp = 1;
     }
     this.seeSmoke = false;
@@ -428,11 +450,11 @@ export class GroundMode {
     L.classList.toggle('canrevive', !!pt);
     if (pt && B.revive.down) {
       pt.beingRevived = true; this.playerRevT += dt; this.revTarget = pt;
-      if (this.playerRevT >= 3) { this.revive(pt, p); this.playerRevT = 0; }
+      if (this.playerRevT >= this.ownRev) { this.revive(pt, p); this.playerRevT = 0; }
     } else this.playerRevT = 0;
     // look
     const look = inp.consumeLook();
-    const sens = 0.0042 * S.sensitivity * (this.ads > 0.5 ? 0.55 : 1);
+    const G = this.gun.d, sens = 0.0042 * S.sensitivity * (this.ads > 0.5 ? clamp(0.55 * G.fov / 42, 0.17, 0.62) * this.stick() : 1); // slower the further you are zoomed in
     p.yaw -= look.dx * sens; p.pitch -= look.dy * sens * (S.invertLook ? -1 : 1);
     if (inp.key('ArrowLeft')) p.yaw += dt * 2; if (inp.key('ArrowRight')) p.yaw -= dt * 2;
     if (inp.key('ArrowUp')) p.pitch += dt * 1.5; if (inp.key('ArrowDown')) p.pitch -= dt * 1.5;
@@ -444,7 +466,7 @@ export class GroundMode {
     const mag = Math.min(1, Math.hypot(mx, mz));
     if (B.crouch.pressed || (inp.key('KeyC') && !this._kc)) this.crouching = !this.crouching; this._kc = inp.key('KeyC');
     const sprint = mag > 0.92 && mz < -0.6 && this.ads < 0.2 && !this.crouching;
-    const speed = sprint ? 6.2 : this.crouching ? 2.0 : this.ads > 0.5 ? 2.4 : 3.8;
+    const speed = (sprint ? 6.2 : this.crouching ? 2.0 : this.ads > 0.5 ? 2.4 : 3.8) * G.move;
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
     const wx = (mx * c + mz * s) * speed, wz = (-mx * s + mz * c) * speed;
     p.vel.x += (wx - p.vel.x) * clamp(dt * 10, 0, 1); p.vel.z += (wz - p.vel.z) * clamp(dt * 10, 0, 1);
@@ -467,31 +489,34 @@ export class GroundMode {
     const wantAds = B.ads.down || inp.key('KeyQ') || (this.adsToggle && !S.holdAim);
     if (B.ads.pressed && !S.holdAim) this.adsToggle = !this.adsToggle;
     const adsOn = S.holdAim ? (B.ads.down || inp.key('KeyQ')) : (this.adsToggle || inp.key('KeyQ'));
-    this.ads += ((adsOn && this.reloadT <= 0 && !sprint ? 1 : 0) - this.ads) * clamp(dt * 12, 0, 1);
+    this.ads += ((adsOn && this.reloadT <= 0 && this.switchT <= 0 && !sprint ? 1 : 0) - this.ads) * clamp(dt * 12, 0, 1);
+    // change guns
+    if (B.swap.pressed || (inp.key('KeyF') && !this._kf)) this.swap(); this._kf = inp.key('KeyF');
+    if (this.switchT > 0) { this.switchT -= dt; if (this.switchT < 0.25 && !this.swapped) { this.swapped = true; const t = this.switchT; this.show(1 - this.cur); this.switchT = t; } }
     // reload
-    if ((B.reload.pressed || inp.key('KeyR')) && p.ammo < 30 && p.reserve > 0 && this.reloadT <= 0) this.startReload();
+    if ((B.reload.pressed || inp.key('KeyR')) && p.ammo < G.mag && p.reserve > 0 && this.reloadT <= 0 && this.switchT <= 0) this.startReload();
     if (this.reloadT > 0) {
-      const ph = 1 - this.reloadT / 2.2;
+      const ph = 1 - this.reloadT / G.reload;
       if (this.reloadStage === 0 && ph > 0.12) { this.reloadStage = 1; this.audio.mag(true); }
       if (this.reloadStage === 1 && ph > 0.62) { this.reloadStage = 2; this.audio.mag(false); }
       if (this.reloadStage === 2 && ph > 0.84) { this.reloadStage = 3; this.audio.click(); }
     }
-    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { const take = Math.min(30 - p.ammo, p.reserve); p.ammo += take; p.reserve -= take; } }
+    if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { const take = Math.min(G.mag - p.ammo, p.reserve); p.ammo += take; p.reserve -= take; } }
     // fire
     this.fireT -= dt;
     const firing = B.fire.down || B.fire2.down || inp.key('Space');
-    if (firing && this.fireT <= 0 && this.reloadT <= 0 && !sprint) {
+    if (firing && this.fireT <= 0 && this.reloadT <= 0 && this.switchT <= 0 && !sprint) {
       if (p.ammo > 0) {
-        this.fireT = 0.092; p.ammo--;
-        const aim = this.ads > 0.5, spread = (aim ? 0.002 : 0.018) + moving * (aim ? 0.002 : 0.004) + this.recoil * (aim ? 0.03 : 0.12) + this.supp * 0.008;
+        this.fireT = G.rof; p.ammo--;
+        const aim = this.ads > 0.5, brace = G.brace && this.crouching ? 0.45 : 1, spread = ((aim ? G.ads : G.hip) + moving * (aim ? 0.0015 : 0.004) + this.recoil * (aim ? 0.02 : 0.12)) * brace + this.supp * (aim ? 0.003 : 0.008);
         const dir = new THREE.Vector3(gauss() * spread, gauss() * spread, -1).normalize().applyQuaternion(this.camera.quaternion);
         const o = this.camera.getWorldPosition(new THREE.Vector3());
-        this.shoot(p, o, dir, 34, (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
+        if (G.rocket) this.fireRocket(p, o.addScaledVector(dir, 0.6), dir); else this.shoot(p, o, dir, G.dmg, G.mag === 10 || (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
         this.recoil += 0.035;
         // aim climb: about a third of a degree per shot. Most of it settles back once you let go of the trigger
-        const kick = 0.0062 * S.recoil * (this.crouching ? 0.75 : 1) * (0.85 + Math.random() * 0.3);
-        p.pitch += kick; this.climb += kick * 0.75; this.recoilYaw += (Math.random() - 0.5) * 0.0026 * S.recoil;
-        this.audio.myRifle(); this.flash = 0.05;
+        const kick = 0.0062 * G.kick * brace * S.recoil * (this.crouching ? 0.75 : 1) * (0.85 + Math.random() * 0.3);
+        p.pitch += kick; this.climb += kick * 0.75; this.recoilYaw += (Math.random() - 0.5) * 0.0026 * G.kick * S.recoil;
+        if (!G.rocket) this.audio.myRifle(G.vol, G.pitch); this.flash = 0.05;
         const mz2 = this.viewRifle.userData.muzzle.getWorldPosition(new THREE.Vector3()); this.fx.muzzle(mz2, 0.3, dir, false);
         if (p.ammo === 0 && p.reserve > 0) this.startReload();
       } else if (this.fireT <= 0) { this.audio.click(); this.fireT = 0.3; if (p.reserve > 0) this.startReload(); }
@@ -499,7 +524,7 @@ export class GroundMode {
     // grenade
     if ((B.nade.pressed || (inp.key('KeyG') && !this._kg)) && p.nades > 0) {
       p.nades--; const dir = new THREE.Vector3(0, 0.25, -1).normalize().applyQuaternion(this.camera.quaternion);
-      this.throwNade(this.camera.getWorldPosition(new THREE.Vector3()), dir, p); 
+      const n = this.throwNade(this.camera.getWorldPosition(new THREE.Vector3()), dir, p); if (this.cls.smoke) { n.smoke = true; n.t = 2.2; }
     }
     this._kg = inp.key('KeyG');
     // recoil recovery
@@ -507,7 +532,7 @@ export class GroundMode {
     if (this.fireT < -0.04 && this.climb > 0) { const back = this.climb * (1 - Math.exp(-dt * 7)); p.pitch -= back; this.climb -= back; }
     p.yaw += this.recoilYaw; this.recoilYaw *= 0.6;
     // health regen (slow, after 6 s without damage)
-    this.hurtT += dt; if (this.hurtT > 6 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * 6);
+    this.hurtT += dt; { const med = this.setup.cls === 'medic'; if (this.hurtT > (med ? 3 : 6) && p.hp < 100) p.hp = Math.min(100, p.hp + dt * (med ? 14 : 6)); }
     if (B.pause.pressed) this.game.pause();
   }
   canVault(p, dx, dz) {
@@ -518,7 +543,12 @@ export class GroundMode {
     for (let k = 1.2; k <= 2.4; k += 0.3) { const x = p.x + dx * k, z = p.z + dz * k, y = W.surface(x, z, p.y + 0.3); if (W.room(x, z, y, 0.34) && Math.abs(y - p.y) < 1.2) return { a: p.clone(), b: new THREE.Vector3(x, y, z), t: 0, h: top * 0.72 }; }
     return null;
   }
-  startReload() { if (this.reloadT > 0) return; this.reloadT = 2.2; this.reloadStage = 0; }
+  startReload() { if (this.reloadT > 0) return; this.reloadT = this.gun.d.reload; this.reloadStage = 0; }
+  // aim help: the view turns a little slower while the sight is close to an enemy you can really see
+  stick() {
+    if (!this.game.settings.aimHelp) return 1; if ((this.stT = (this.stT || 0) - 1) > 0) return this.stV; this.stT = 4; this.stV = 1; const o = this.camera.position, d = this.camera.getWorldDirection(_v3).clone(), lim = Math.tan(this.gun.d.fov * Math.PI / 360) * 0.12;
+    for (const u of this.units) if (u.team === 1 && active(u)) { const q = u.chest(new THREE.Vector3()).sub(o), L = q.length(); if (L > 350) continue; q.divideScalar(L); const c = q.dot(d); if (c > 0.9 && Math.sqrt(1 - c * c) < lim + 0.5 / L && this.los(o, u.chest(_v2))) { this.stV = 0.55; break; } } return this.stV;
+  }
 
   updateCamera(dt) {
     const p = this.player, cam = this.camera;
@@ -530,20 +560,20 @@ export class GroundMode {
     const swayX = Math.sin(tt * 1.1) * 0.0025 * (1 + this.supp * 3) * (this.ads > 0.5 ? 0.6 : 1), swayY = Math.sin(tt * 1.7) * 0.002 * (1 + this.supp * 3);
     cam.position.set(p.pos.x + (Math.random() - 0.5) * sh, p.pos.y + eyeH + bobY + (Math.random() - 0.5) * sh, p.pos.z);
     cam.rotation.set(p.pitch + swayY + (Math.random() - 0.5) * sh * 0.5, p.yaw + swayX + (Math.random() - 0.5) * sh * 0.5, p.dead ? 0.6 : p.downed ? 0.35 + Math.sin(this.time * 0.8) * 0.05 : 0, 'YXZ');
-    cam.fov = 72 - this.ads * 30; cam.updateProjectionMatrix();
+    cam.fov = 72 - this.ads * (72 - this.gun.d.fov); cam.updateProjectionMatrix();
     // weapon: hip ↔ sights, recoil, reload choreography
     const R = this.viewRifle, ads = this.ads, sy = R.userData.sightY * 0.85;
-    let rx = this.recoil * 2, rz = 0, dy = 0, mz = -0.09, my = -0.06;
+    const A = R.userData.magAt; let rx = this.recoil * 2, rz = 0, dy = 0, my = 0; if (this.switchT > 0) dy = -0.34 * (1 - Math.abs(this.switchT - 0.25) / 0.25);
     if (this.reloadT > 0) {
-      const ph = 1 - this.reloadT / 2.2, inn = Math.min(1, ph / 0.15), out = Math.min(1, Math.max(0, (1 - ph) / 0.12)), k = Math.min(inn, out);
+      const ph = 1 - this.reloadT / this.gun.d.reload, inn = Math.min(1, ph / 0.15), out = Math.min(1, Math.max(0, (1 - ph) / 0.12)), k = Math.min(inn, out);
       rz = 0.55 * k; rx += -0.25 * k; dy = -0.06 * k;
-      if (ph > 0.1 && ph < 0.62) my = -0.06 - Math.min(1, (ph - 0.1) / 0.12) * 0.35; // old mag out / new mag coming
-      if (ph >= 0.45 && ph < 0.62) my = -0.41 + ((ph - 0.45) / 0.17) * 0.35;
+      if (ph > 0.1 && ph < 0.62) my = -Math.min(1, (ph - 0.1) / 0.12) * 0.35; // old mag out / new mag coming
+      if (ph >= 0.45 && ph < 0.62) my = -0.35 + ((ph - 0.45) / 0.17) * 0.35;
     }
     R.position.set(0.19 * (1 - ads) + bobX + swayX * 2, -0.19 * (1 - ads) - sy * ads + dy, -0.38 + ads * 0.02 + this.recoil * 0.35);
     R.rotation.set(rx, 0.05 * (1 - ads), rz);
-    R.userData.mag.position.set(0, my, mz);
-    R.visible = !p.dead && !p.downed;
+    R.userData.mag.position.set(A[0], A[1] + my, A[2]); if (this.gun.d.rocket) R.userData.mag.visible = this.gun.ammo > 0 || (this.reloadT > 0 && this.reloadT < this.gun.d.reload * 0.5);
+    R.visible = !p.dead && !p.downed && !(this.gun.d.scope && ads > 0.8);
     // shadow camera follows the player
     const L = this.lights.sun; L.position.copy(p.pos).addScaledVector(this.sunDir, 150); L.target.position.copy(p.pos);
     this.fx.setScale(innerHeight, cam.fov);
@@ -573,6 +603,7 @@ export class GroundMode {
     }
     this.nades = this.nades.filter(n => n.t > 0);
     for (const s of this.smokes) { s.t += dt; s.r = 4.6 * clamp(s.t / 2, 0.1, 1) * clamp((19 - s.t) / 3, 0, 1); if (s.t < 15 && (s.e -= dt) <= 0) { s.e = 0.22; this.fx.smokeScreen(s.pos, 4.6 * clamp(s.t / 2, 0.3, 1)); } } this.smokes = this.smokes.filter(s => s.t < 19);
+    this.rocketUpdate(dt);
     // tracers
     for (const s of this.shots) { s.pos.addScaledVector(s.vel, dt); s.life -= dt; }
     this.shots = this.shots.filter(s => s.life > 0);
@@ -599,14 +630,14 @@ export class GroundMode {
     const p = this.player, cq = this.cq; if (this.mapUi) { this.mapUi.tick(); return; }
     const moving = Math.hypot(p.vel.x, p.vel.z);
     this.hud.set({
-      hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / 2.2 : 0,
+      hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / this.gun.d.reload : 0, gun: this.gun.d.name, scope: this.gun.d.scope && this.ads > 0.8 && !p.dead && !p.downed, smoke: !!this.cls.smoke,
       spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
       cq: cq ? { points: cq.points, here: active(p) ? cq.points.find(q => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < q.r) : null } : null,
       battle: cq ? { us: cq.tickets[0], them: cq.tickets[1] } : this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,
       crouch: this.crouching, dead: p.dead, supp: this.supp,
       downed: p.downed, bleed: Math.max(0, Math.ceil(p.bleed || 0)), beingRevived: !!(p.downed && p.medic && p.medic.reviving === p),
-      revProg: this.playerRevT / 3,
+      revProg: this.playerRevT / this.ownRev,
       roster: this.friends.members.filter(u => !u.dead).map(u => ({ name: u.name, state: u.downed ? 'down' : u.order && u.order.type === 'revive' ? 'medic' : 'ok' })),
       order: this.friends.order,
     });
