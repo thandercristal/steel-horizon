@@ -5,6 +5,7 @@ import { buildValley, PLACES } from './valley.js';
 import { makeSoldier } from './models.js';
 import { chooseFall } from './falls.js';
 import { Supplies } from './supplies.js';
+import { Feel } from './feel.js';
 import { makeViewGun, poseGun, flashTex } from './viewguns.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES } from './weapons.js';
@@ -111,7 +112,7 @@ export class GroundMode {
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
     this.vnav = big && this.setup.veh > 0 && this.setup.type !== 'waves' ? new VehicleNav(this) : null;
     this.cq = this.setup.type === 'conquest' ? new Conquest(this) : null; this.far = new FarSoldiers(scene); this.frame = 0;
-    this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends); this.supplies = new Supplies(this); this.picked = null; this.smokeAt = 0;
+    this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends); this.supplies = new Supplies(this); this.picked = null; this.smokeAt = 0; this.feel = new Feel();
     this.playerRevT = 0; this.climb = 0; this.enemyLeft = 0; this.over = false;
 
     // player
@@ -197,7 +198,7 @@ export class GroundMode {
   // you point, the nearest crew drives there at walking pace with you behind it
   orderPush() {
     const v = this.nearVehicle(45); if (!v) return; const F = this.friends; if (v.boss && v.goal) { v.halt(); v.say('Holding here.'); return; }
-    const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3()), h = this.raycast(o, d, 300, v), t = h.type ? Math.max(8, h.t - 2) : 70, pt = new THREE.Vector3(o.x + d.x * t, 0, o.z + d.z * t); pt.y = this.terrain.height(pt.x, pt.z);
+    const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.aimDir(), h = this.raycast(o, d, 300, v), t = h.type ? Math.max(8, h.t - 2) : 70, pt = new THREE.Vector3(o.x + d.x * t, 0, o.z + d.z * t); pt.y = this.terrain.height(pt.x, pt.z);
     if (v.sq) { v.sq.veh = null; v.sq = null; } v.push(this.vnav.pos(this.vnav.free(pt)), 'player'); F.veh = v; F.order = 'follow'; F.house = F.breach = null; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null;
     v.say(`Moving up ${Math.round(v.pos.distanceTo(pt) / 10) * 10} meters, stay behind us!`); this.markers.push({ unit: null, pos: pt.clone(), t: 3, order: true });
   }
@@ -390,9 +391,11 @@ export class GroundMode {
   fireRocket(owner, from, dir) {
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 8).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b6248 })); m.position.copy(from); m.lookAt(from.clone().sub(dir)); this.scene.add(m); this.rockets.push({ pos: from.clone(), vel: dir.clone().multiplyScalar(82), t: 0, owner, m, e: 0 }); this.audio.launchAt(from, owner === this.player); this.fx.muzzle(from, 0.9, dir);
   }
+  // where the crosshair belongs on the screen, from its middle: over what the gun points at
+  crossAt() { if (!this.feel.on) return null; const v = _v.set(0, 0, -1).applyQuaternion(this.feel.rel), t = innerHeight / 2 / Math.tan(this.camera.fov * Math.PI / 360); return [v.x / -v.z * t, -v.y / -v.z * t]; }
   // where your shot goes: straight from your eye through the red dot (or the front sight), wherever the gun has swayed to. From the hip and through the scope it is the middle of the screen
   aimDir(out = new THREE.Vector3()) {
-    const c = this.camera, R = this.viewRifle, D = R && R.userData; c.getWorldDirection(out); if (!D || !D.aim || this.ads < 0.6 || this.gun.d.scope || this.player.vehicle) return out; const k = clamp((this.ads - 0.6) / 0.35, 0, 1); D.aim.getWorldPosition(_n).sub(c.getWorldPosition(_L)).normalize(); return out.lerp(_n, k).normalize();
+    const c = this.camera, R = this.viewRifle, D = R && R.userData; c.getWorldDirection(out); if (this.feel.on && !(this.gun.d.scope && this.ads > 0.8)) out.set(0, 0, -1).applyQuaternion(this.feel.aim); if (!D || !D.aim || this.ads < 0.6 || this.gun.d.scope || this.player.vehicle) return out; const k = clamp((this.ads - 0.6) / 0.35, 0, 1); D.aim.getWorldPosition(_n).sub(c.getWorldPosition(_L)).normalize(); return out.lerp(_n, k).normalize();
   }
   // where a rocket fired right now would hit
   rocketHit() {
@@ -414,7 +417,7 @@ export class GroundMode {
     this.seeSmoke = true;
     this.fx.explosion(p, 0.45 * Math.sqrt(power), null, { ground: true, cam: this.camera.position });
     this.audio.explosion(p, 0.7 * Math.sqrt(power));
-    const dc = p.distanceTo(this.camera.position); if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
+    const dc = p.distanceTo(this.camera.position); { const R = 16 + 10 * power; if (dc < R) this.feel.blast(this.player, _v.copy(this.camera.position).sub(p).normalize(), (1 - dc / R) * (0.7 + power * 0.4)); } if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
     for (const v of this.vehicles) if (!v.dead && !(owner && owner.team === v.team && owner !== this.player)) { const d = v.dist(p); if (d < 3.5) v.damage(power > 1 ? 520 * (1 - d / 5) : 75 * (1 - d / 3.5), owner, null, false, true); }
     for (const u of this.units.concat([this.player])) {
       if (u.dead || u.vehicle) continue;
@@ -490,7 +493,7 @@ export class GroundMode {
       if (u.cover) { u.cover.taken = null; u.cover = null; }
     }
   }
-  onPlayerHurt(dir) { window.buzz && window.buzz(40); this.audio.hurt(); this.supp = Math.min(1, this.supp + 0.35); this.hurtT = 0; this.regenT = 0; if (dir) this.game.ui.damageDir(dir, this.player.yaw); }
+  onPlayerHurt(dir) { this.feel.hurt(this.player, dir); window.buzz && window.buzz(40); this.audio.hurt(); this.supp = Math.min(1, this.supp + 0.35); this.hurtT = 0; this.regenT = 0; if (dir) this.game.ui.damageDir(dir, this.player.yaw); }
 
   // ======================= player =======================
   playerUpdate(dt) {
@@ -516,7 +519,7 @@ export class GroundMode {
     if (B.oFollow.pressed) { F.order = 'follow'; F.house = F.breach = null; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Roger, on you.'); }
     if (B.oHold.pressed) { F.order = 'hold'; F.anchor.copy(p.pos); F.breach = null; F.house = this.world.houseAt(p.pos); for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, F.house ? 'Copy, taking the windows.' : 'Copy, holding here.'); }
     if (B.oMove.pressed) {
-      const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3());
+      const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.aimDir();
       const hit = this.raycast(o, d, 250, p);
       const H = this.world.houseAt({ x: o.x + d.x * (hit.t + 0.3), z: o.z + d.z * (hit.t + 0.3) }, 0.5), pt = o.addScaledVector(d, Math.min(hit.t, 250) - 1.5);
       F.order = 'move'; F.anchor.set(pt.x, 0, pt.z); F.breach = null; F.house = H; if (H) F.anchor.set(H.mid.x, 0, H.mid.z);
@@ -610,7 +613,7 @@ export class GroundMode {
         const dir = this.aimDir(); dir.addScaledVector(_v.set(1, 0, 0).applyQuaternion(this.camera.quaternion), gauss() * spread * rk).addScaledVector(_v.set(0, 1, 0).applyQuaternion(this.camera.quaternion), gauss() * spread * rk).normalize();
         const o = this.camera.getWorldPosition(new THREE.Vector3());
         if (G.rocket) this.fireRocket(p, o.addScaledVector(dir, 0.6), dir); else this.shoot(p, o, dir, G.dmg, G.mag === 10 || (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
-        this.recoil += 0.035;
+        this.recoil += 0.035; this.feel.shot(G.kick * S.recoil, this.ads);
         // aim climb: about a third of a degree per shot. Most of it settles back once you let go of the trigger
         const kick = 0.0062 * G.kick * brace * S.recoil * (this.crouching ? 0.75 : 1) * (0.85 + Math.random() * 0.3);
         p.pitch += kick; this.climb += kick * 0.75; this.recoilYaw += (Math.random() - 0.5) * 0.0026 * G.kick * S.recoil;
@@ -621,7 +624,7 @@ export class GroundMode {
     }
     // grenade
     if ((B.nade.pressed || (inp.key('KeyG') && !this._kg)) && p.nades > 0) {
-      p.nades--; const dir = new THREE.Vector3(0, 0.25, -1).normalize().applyQuaternion(this.camera.quaternion);
+      p.nades--; const dir = new THREE.Vector3(0, 0.25, -1).normalize().applyQuaternion(this.feel.on ? this.feel.aim : this.camera.quaternion);
       const n = this.throwNade(this.camera.getWorldPosition(new THREE.Vector3()), dir, p); if (this.cls.smoke) { n.smoke = true; n.t = 2.2; }
     }
     this._kg = inp.key('KeyG');
@@ -638,12 +641,12 @@ export class GroundMode {
     const F = this.friends, tap = this.input.takeName(); if (tap) { const u = F.alive().find(q => q.name === tap); this.picked = u && u !== this.picked ? u : null; this.audio.click(); if (this.picked) this.game.ui.killfeed(`${u.name} is listening. Aim, then tap an order`); }
     const u = this.picked; if (!u) return false; if (!active(u) || u.squad !== F) { this.picked = null; return false; } const go = B.oMove.pressed, stay = B.oHold.pressed; if (!go && !stay && !B.oFollow.pressed) return false;
     this.picked = null; if (u.order && u.order.type !== 'revive') u.order = null; if (u.cover) { u.cover.taken = null; u.cover = null; } if (!go && !stay) { u.post = null; this.callout(u, 'Coming back to you.'); return true; }
-    let pt = u.pos.clone(), H = this.world.houseAt(u.pos); if (go) { const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3()), h = this.raycast(o, d, 250, this.player); H = this.world.houseAt({ x: o.x + d.x * (h.t + 0.3), z: o.z + d.z * (h.t + 0.3) }, 0.5); pt = o.addScaledVector(d, Math.min(h.t, 250) - (h.type === 'wall' ? 1 : 0.2)); if (H) pt.set(H.mid.x, 0, H.mid.z); this.markers.push({ unit: null, pos: pt.clone().setY(this.groundY(pt.x, pt.z)), t: 3, order: true }); }
+    let pt = u.pos.clone(), H = this.world.houseAt(u.pos); if (go) { const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.aimDir(), h = this.raycast(o, d, 250, this.player); H = this.world.houseAt({ x: o.x + d.x * (h.t + 0.3), z: o.z + d.z * (h.t + 0.3) }, 0.5); pt = o.addScaledVector(d, Math.min(h.t, 250) - (h.type === 'wall' ? 1 : 0.2)); if (H) pt.set(H.mid.x, 0, H.mid.z); this.markers.push({ unit: null, pos: pt.clone().setY(this.groundY(pt.x, pt.z)), t: 3, order: true }); }
     u.post = { p: this.world.place(new THREE.Vector3(pt.x, 0, pt.z)), house: H, chk: 0 }; this.callout(u, stay ? 'Staying right here.' : H ? 'I\'ll take that house.' : `On my way, ${this.bearing(pt).d} meters.`); return true;
   }
   // two or three men throw smoke where you look, side by side
   orderSmoke() {
-    const F = this.friends, wait = Math.ceil(this.smokeAt - this.time), P = this.player.pos; if (wait > 0) { this.callout(F.alive()[0], `No smoke ready, ${wait} seconds.`); return; } const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3()), L = Math.hypot(d.x, d.z) || 1, h = this.raycast(o, d, 60, this.player), t = clamp((h.type ? h.t : 60) * L, 9, 42), at = { x: P.x + d.x / L * t, z: P.z + d.z / L * t };
+    const F = this.friends, wait = Math.ceil(this.smokeAt - this.time), P = this.player.pos; if (wait > 0) { this.callout(F.alive()[0], `No smoke ready, ${wait} seconds.`); return; } const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.aimDir(), L = Math.hypot(d.x, d.z) || 1, h = this.raycast(o, d, 60, this.player), t = clamp((h.type ? h.t : 60) * L, 9, 42), at = { x: P.x + d.x / L * t, z: P.z + d.z / L * t };
     const men = F.alive().filter(u => !this.world.houseAt(u.pos) && !(u.order && u.order.type === 'revive')).map(u => [Math.hypot(u.pos.x - at.x, u.pos.z - at.z), u]).filter(e => e[0] < 48).sort((a, b) => a[0] - b[0]).slice(0, 3).map(e => e[1]); if (!men.length) { this.callout(F.alive()[0], 'Nobody is close enough to throw.'); return; }
     this.smokeAt = this.time + 25; men.forEach((u, i) => { const s = (i - (men.length - 1) / 2) * 6.5; u.yaw = Math.atan2(u.pos.x - at.x, u.pos.z - at.z); this.throwSmoke(u, { x: at.x - d.z / L * s, z: at.z + d.x / L * s }); }); this.callout(men[0], 'Smoke out, get ready to move!'); this.markers.push({ unit: null, pos: new THREE.Vector3(at.x, this.groundY(at.x, at.z), at.z), t: 2.5, order: true });
   }
@@ -672,6 +675,7 @@ export class GroundMode {
     const swayX = Math.sin(tt * 1.1) * 0.0025 * (1 + this.supp * 3) * (this.ads > 0.5 ? 0.6 : 1), swayY = Math.sin(tt * 1.7) * 0.002 * (1 + this.supp * 3);
     cam.position.set(p.pos.x + (Math.random() - 0.5) * sh, p.pos.y + eyeH + bobY + (Math.random() - 0.5) * sh, p.pos.z);
     cam.rotation.set(p.pitch + swayY + (Math.random() - 0.5) * sh * 0.5, p.yaw + swayX + (Math.random() - 0.5) * sh * 0.5, p.dead ? 0.6 : p.downed ? 0.35 + Math.sin(this.time * 0.8) * 0.05 : 0, 'YXZ');
+    const F = this.feel, alive = F.update(dt, this, this.game.settings.feel); if (alive) { const s = Math.sin(p.yaw), c = Math.cos(p.yaw), [x, y, z] = F.pos, j = () => (Math.random() - 0.5) * sh * 0.55; cam.position.set(p.pos.x + x * c + z * s + j(), p.pos.y + eyeH + y + j(), p.pos.z - x * s + z * c); cam.rotation.set(F.view.x + j() * 0.5, F.view.y + j() * 0.5, F.view.z, 'YXZ'); F.settle(cam); }
     cam.fov = 72 - this.ads * (72 - this.gun.d.fov); cam.updateProjectionMatrix();
     if (p.vehicle && !p.dead) { // from the turret, or from behind when driving
       const v = p.vehicle; if (p.seat === 'gun') { v.eye(cam.position); cam.position.y += 0.28; cam.rotation.set(v.tPitch + (Math.random() - 0.5) * sh * 0.4, v.yaw + v.tYaw, 0, 'YXZ'); cam.fov = 72 - this.ads * (72 - v.K.gun.fov); } else { const o = new THREE.Vector3(v.pos.x, v.pos.y + v.K.H + 1.1, v.pos.z), d = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(p.pitch - 0.12, p.yaw, 0, 'YXZ')), w = this.world.ray(o, d, 9); cam.position.copy(o).addScaledVector(d, w >= 0 ? Math.max(1.5, w - 0.4) : 9); cam.position.y = Math.max(cam.position.y, this.terrain.height(cam.position.x, cam.position.z) + 0.6); cam.rotation.set(p.pitch - 0.12, p.yaw, 0, 'YXZ'); cam.fov = 72; } cam.updateProjectionMatrix();
@@ -681,10 +685,11 @@ export class GroundMode {
     let dy = 0; if (this.switchT > 0) dy = -0.34 * (1 - Math.abs(this.switchT - 0.25) / 0.25); const G = this.gun.d;
     this.cyc = Math.max(0, (this.cyc || 0) - dt / Math.min(0.09, G.rof * 0.8)); this.flash = (this.flash || 0) - dt; this.kickX = (this.kickX || 0) * Math.exp(-dt * 14);
     const o = poseGun(R, { ads, ph: this.reloadT > 0 ? 1 - this.reloadT / G.reload : -1, dry: this.dry, cyc: Math.sin(Math.min(1, this.cyc) * Math.PI), empty: this.gun.ammo <= 0, flash: this.flash > 0, seed: this.shotSeed || 0 }), hip = 1 - ads, run = this.sprinting && this.reloadT <= 0 ? 1 : 0; this.runK = (this.runK || 0) + (run - (this.runK || 0)) * clamp(dt * 9, 0, 1); const rk = this.runK * hip;
-    // the gun trails a little behind when you turn, and is carried across the chest while sprinting
-    const tw = clamp(((this._gy === undefined ? p.yaw : this._gy) - p.yaw) * 0.9, -0.09, 0.09), tp = clamp(((this._gp === undefined ? p.pitch : this._gp) - p.pitch) * 0.9, -0.07, 0.07), fo = 1 - Math.exp(-dt * 13); this._gy = (this._gy === undefined ? p.yaw : this._gy) + (p.yaw - (this._gy === undefined ? p.yaw : this._gy)) * fo; this._gp = (this._gp === undefined ? p.pitch : this._gp) + (p.pitch - (this._gp === undefined ? p.pitch : this._gp)) * fo;
-    R.position.set(0.17 * hip + bobX + swayX * 2 + o.x - rk * 0.07 - tw * 0.25 * hip, -0.165 * hip - sy * ads + dy + o.y - rk * 0.05 + tp * 0.2 * hip, (this.gun.k === 'pistol' ? -0.46 : -0.4) - ads * (this.gun.k === 'mg' ? 0.2 : 0.05) + this.recoil * 0.42 + o.z);
+    // without the bodycam feel the gun trails a little behind when you turn. It is carried across the chest while sprinting
+    const bX = alive ? bobX * hip : bobX + swayX * 2, lz = alive ? 0 : 1, tw = lz * clamp(((this._gy === undefined ? p.yaw : this._gy) - p.yaw) * 0.9, -0.09, 0.09), tp = lz * clamp(((this._gp === undefined ? p.pitch : this._gp) - p.pitch) * 0.9, -0.07, 0.07), fo = 1 - Math.exp(-dt * 13); this._gy = (this._gy === undefined ? p.yaw : this._gy) + (p.yaw - (this._gy === undefined ? p.yaw : this._gy)) * fo; this._gp = (this._gp === undefined ? p.pitch : this._gp) + (p.pitch - (this._gp === undefined ? p.pitch : this._gp)) * fo;
+    R.position.set(0.17 * hip + bX + o.x - rk * 0.07 - tw * 0.25 * hip, -0.165 * hip - sy * ads + dy + o.y - rk * 0.05 + tp * 0.2 * hip, (this.gun.k === 'pistol' ? -0.46 : -0.4) - ads * (this.gun.k === 'mg' ? 0.2 : 0.05) + this.recoil * 0.42 + o.z);
     R.rotation.set(this.recoil * (1.5 * hip + 0.12) + o.rx - rk * 0.22 - tp * 0.5 * hip, 0.045 * hip + o.ry + rk * 0.75 + tw * 0.6 * hip + this.kickX * 0.006 * hip, o.rz + rk * 0.2 + this.kickX * 0.012);
+    if (alive) { R.position.y -= F.pos[1] * 0.45 * hip; R.position.x -= F.pos[0] * 0.5 * hip; R.position.applyQuaternion(F.rel); R.quaternion.premultiply(F.rel); } // the gun stays on what you aim at, whatever your head is doing
     R.visible = !p.dead && !p.vehicle && !p.downed && !(this.gun.d.scope && ads > 0.8);
     // shadow camera follows the player
     const L = this.lights.sun; L.position.copy(p.pos).addScaledVector(this.sunDir, 150); L.target.position.copy(p.pos);
@@ -757,7 +762,7 @@ export class GroundMode {
     this.hud.set({
       car: car && { hp: Math.max(0, car.hp / car.K.hp * 100), name: car.name, mag: car.mag, gun: p.seat === 'gun' ? car.K.gun.name : 'Driving', rel: car.reloadT > 0 ? 1 - car.reloadT / car.K.gun.reload : 0, seat: p.seat },
       hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / this.gun.d.reload : 0, gun: this.gun.d.name, scope: this.gun.d.scope && this.ads > 0.8 && !p.dead && !p.downed, smoke: !!this.cls.smoke,
-      rocket: !!this.gun.d.rocket, spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
+      rocket: !!this.gun.d.rocket, xh: this.crossAt(), spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
       cq: cq ? { points: cq.points, here: active(p) ? cq.points.find(q => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < q.r) : null } : null,
       battle: cq ? { us: cq.tickets[0], them: cq.tickets[1] } : this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,

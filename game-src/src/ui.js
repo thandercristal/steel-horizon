@@ -98,6 +98,7 @@ export class UI {
     el('div', 'group', box, 'Aiming');
     slide('Sensitivity', 'sensitivity', 0.5, 1.6); slide('Recoil', 'recoil', 0, 1.5);
     pick('Aim help', 'aimHelp', [[true, 'On'], [false, 'Off']]);
+    pick('Bodycam feel', 'feel', [['off', 'Off'], ['light', 'Light'], ['full', 'Full']]);
     pick('Aim button', 'holdAim', [[false, 'Tap to switch'], [true, 'Hold']]);
     el('div', 'group', box, 'Flying');
     pick('Steer with', 'control', [['joystick', 'Joystick'], ['tilt', 'Tilting the phone']]);
@@ -116,6 +117,7 @@ export class UI {
       <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around. Keep walking into a low wall or a window to climb over it. Houses are open: go in, use the stairs, shoot from the windows.</p>
       ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
       ${li('swap', 'Change to your second gun and back.')}<p>Red arrows are enemies your squad can see right now. A red diamond is where they last saw one. With the rocket launcher, the yellow circle is where the rocket will hit, and the ring on the ground is how far it kills.</p>
+      <h3>Bodycam feel</h3><p>Your gun moves first and your head follows, with weight in every step, stop, turn and landing. Shots always go where the sight points. Sprinting for long makes you breathe hard and the gun sway more, so give yourself a few seconds before a far shot. Choose Off, Light or Full in Settings.</p>
       <h3>Classes</h3><p>Rifleman: rifle and three grenades, good at everything. Gunner: a machine gun with 100 rounds, steady when you crouch, slow on his feet. Medic: patches people up fast, heals faster, throws smoke. Marksman: scoped rifle for far targets, one hit in the chest is almost enough. Rocketeer: seven rockets for windows and groups. You choose in the battle setup, and in Conquest every time you go back in.</p>
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('smoke', 'Two or three of them throw smoke where you are aiming. Ready again after 25 seconds.')}<p>To send one man only, tap his name at the top, aim, and tap Move. He takes cover there and stays. Tap his name and Follow to get him back.</p>${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>Ammunition</h3><p>Stand next to the ammunition boxes or one of your vehicles to fill up bullets, rockets and grenades. There are boxes at your base and at every point you hold: the yellow dots on the small map. Stay away from burning wrecks, the fire hurts. Once it is out they make good cover.</p>
@@ -291,6 +293,7 @@ export class UI {
     return {
       set: s => {
         K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = (s.car ? s.car.seat !== 'gun' : s.ads || s.rocket) || s.dead || s.downed ? 'none' : '';
+        { const t = s.xh ? `translate(${s.xh[0].toFixed(1)}px,${s.xh[1].toFixed(1)}px)` : ''; if (h._xh !== t) { h._xh = t; K.x.style.transform = t; } }
         K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
         const V = s.car; setText(K.ammo, V ? V.mag : s.ammo); setText(K.res, V ? '' : s.reserve); K.ammo.className = !V && s.ammo <= 6 ? 'low' : '';
         setText(K.gun, V ? V.gun : s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); K.ros.style.display = s.scope ? 'none' : ''; } setText(K.hint, s.car || s.downed || s.dead ? '' : s.hint); B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
