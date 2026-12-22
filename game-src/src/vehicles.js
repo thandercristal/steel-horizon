@@ -2,7 +2,7 @@
 // Each has its own crew (driver and gunner). Its body is real cover: bullets stop at it, people walk around it, and squads advance behind it.
 // A vehicle looks like a Unit to the rest of the game (pos, vel, eye, chest, target ...), so squads can see it, fear it and shoot at it.
 import * as THREE from 'three';
-import { mergeColored } from './world.js';
+import { vehicleModel } from './vehmodels.js';
 import { active } from './squadai.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
@@ -10,37 +10,9 @@ const wrap = a => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4();
 // L W H: body. hp. small: share of rifle damage that gets through. gun: [seconds between shots, damage to people, burst, pause, turret speed, aim error]
 export const KINDS = {
-  humvee: { name: 'Humvee', L: 4.8, W: 2.2, H: 1.8, hp: 700, small: 0.1, max: 17, back: 5, acc: 6, turnR: 8, gun: { name: 'Heavy machine gun', rof: 0.12, dmg: 62, toMe: 24, veh: 9, burst: [5, 10], gap: [0.7, 1.6], slew: 2.2, err: 0.0085, mag: 100, reload: 4, fov: 40, vol: 1.6 } },
+  humvee: { name: 'Humvee', L: 5, W: 2.3, H: 1.78, hp: 700, small: 0.1, max: 17, back: 5, acc: 6, turnR: 8, gun: { name: 'Heavy machine gun', rof: 0.12, dmg: 62, toMe: 24, veh: 9, burst: [5, 10], gap: [0.7, 1.6], slew: 2.2, err: 0.0085, mag: 100, reload: 4, fov: 40, vol: 1.6 } },
   apc: { name: 'Armored vehicle', L: 6.8, W: 2.8, H: 2.1, hp: 1450, small: 0, max: 12, back: 4, acc: 4, turnR: 9, gun: { name: 'Cannon', rof: 0.42, dmg: 95, toMe: 34, veh: 70, burst: [2, 4], gap: [1.4, 2.6], slew: 1.3, err: 0.006, mag: 24, reload: 5, fov: 34, vol: 2, splash: 2.6 } },
 };
-const bx = (w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
-const cyl = (r, l, x, y, z, ax = 'x', n = 12) => { const g = new THREE.CylinderGeometry(r, r, l, n); if (ax === 'x') g.rotateZ(Math.PI / 2); else if (ax === 'z') g.rotateX(Math.PI / 2); g.translate(x, y, z); return g; };
-const prism = (pts, w) => { const s = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1]))), g = new THREE.ExtrudeGeometry(s, { depth: w, bevelEnabled: false }); g.translate(0, 0, -w / 2); g.rotateY(Math.PI / 2); g.deleteAttribute('uv'); return g; }; // side profile (forward = first number up) pulled across the width
-const PAINT = [{ a: 0x5f6b45, b: 0x4c5737, c: 0x3b4330, band: 0x2f6fd8 }, { a: 0xa08c64, b: 0x86744f, c: 0x5f5239, band: 0xc0302a }];
-const TPL = {};
-function model(kind, team) {
-  const key = kind + team, T = TPL[key] || (TPL[key] = build(kind, team)), g = new THREE.Group(), mk = (geo, p) => { const m = new THREE.Mesh(geo, T.mat); m.castShadow = true; p.add(m); return m; };
-  const body = new THREE.Group(); g.add(body); mk(T.hull, body); const tur = new THREE.Group(); tur.position.set(...T.tAt); body.add(tur); mk(T.turret, tur); const gun = new THREE.Group(); gun.position.set(...T.gAt); tur.add(gun); mk(T.gun, gun); const mz = new THREE.Object3D(); mz.position.z = -T.mz; gun.add(mz);
-  const wheels = T.wAt.map(([x, z]) => { const w = mk(T.wheel, body); w.position.set(x, T.wr, z); w.castShadow = false; return w; }); g.userData = { body, tur, gun, mz, wheels, wr: T.wr }; return g;
-}
-function build(kind, team) {
-  const C = PAINT[team], glass = 0x1d262b, tire = 0x1f1f1f, metal = 0x33363a, mat = new THREE.MeshLambertMaterial({ vertexColors: true }), w = (r, t) => mergeColored([{ geo: cyl(r, t, 0, 0, 0, 'x', 14), color: tire }, { geo: cyl(r * 0.5, t + 0.03, 0, 0, 0, 'x', 8), color: C.c }]);
-  if (kind === 'humvee') return { mat, wr: 0.47, wheel: w(0.47, 0.32), wAt: [[-0.92, -1.55], [0.92, -1.55], [-0.92, 1.6], [0.92, 1.6]], tAt: [0, 1.86, 0.35], gAt: [0, 0.34, -0.1], mz: 1.25,
-    hull: mergeColored([
-      { geo: prism([[-2.4, 0.5], [2.35, 0.5], [2.4, 0.95], [2.3, 1.12], [0.95, 1.2], [0.45, 1.82], [-1.35, 1.82], [-2.35, 1.25]], 1.76), color: C.a }, { geo: bx(2.16, 0.3, 4.7, 0, 0.9, 0), color: C.b }, { geo: bx(2.2, 0.1, 1.2, 0, 1.08, -1.55), color: C.a }, { geo: bx(2.2, 0.1, 1.2, 0, 1.08, 1.6), color: C.a }, { geo: bx(1.7, 0.26, 0.5, 0, 0.55, -2.2), color: C.c },
-      { geo: bx(0.7, 0.42, 0.04, -0.41, 1.47, -0.72, 0.68), color: glass }, { geo: bx(0.7, 0.42, 0.04, 0.41, 1.47, -0.72, 0.68), color: glass }, ...[-1, 1].flatMap(s => [{ geo: bx(0.03, 0.36, 0.7, s * 0.89, 1.52, -0.05), color: glass }, { geo: bx(0.03, 0.36, 0.62, s * 0.89, 1.52, 0.8), color: glass }, { geo: bx(0.02, 0.62, 0.04, s * 0.9, 1.28, 0.36), color: C.c }, { geo: bx(0.16, 0.13, 0.05, s * 0.72, 0.88, -2.37), color: 0xd9d4b8 }, { geo: bx(0.03, 0.2, 0.5, s * 1.09, 0.92, 0), color: C.band }]),
-      { geo: bx(1.1, 0.2, 0.05, 0, 0.88, -2.37), color: C.c }, { geo: bx(1.5, 0.35, 0.6, 0, 1.5, 1.75), color: C.c }, { geo: bx(0.03, 1.5, 0.03, 0.8, 2.3, 1.9), color: metal }]),
-    turret: mergeColored([{ geo: cyl(0.55, 0.08, 0, 0, 0, 'y', 14), color: C.c }, { geo: bx(0.05, 0.5, 0.75, -0.5, 0.3, -0.12), color: C.a }, { geo: bx(0.05, 0.5, 0.75, 0.5, 0.3, -0.12), color: C.a }, { geo: bx(0.36, 0.5, 0.05, -0.32, 0.3, -0.5), color: C.a }, { geo: bx(0.36, 0.5, 0.05, 0.32, 0.3, -0.5), color: C.a },
-      { geo: bx(0.34, 0.4, 0.24, 0, 0.36, 0.34), color: C.b }, { geo: new THREE.SphereGeometry(0.13, 8, 6).translate(0, 0.68, 0.32), color: 0xb88b6a }, { geo: new THREE.SphereGeometry(0.15, 10, 6, 0, 6.3, 0, 1.7).translate(0, 0.71, 0.33), color: C.c }]),
-    gun: mergeColored([{ geo: bx(0.12, 0.14, 0.6, 0, 0, 0), color: metal }, { geo: cyl(0.028, 0.95, 0, 0.01, -0.75, 'z', 8), color: metal }, { geo: bx(0.16, 0.16, 0.2, -0.15, -0.02, 0), color: 0x4d5338 }]) };
-  return { mat, wr: 0.56, wheel: w(0.56, 0.36), wAt: [-2.35, -0.95, 0.75, 2.15].flatMap(z => [[-1.18, z], [1.18, z]]), tAt: [0, 2.12, 0.1], gAt: [0, 0.3, -0.7], mz: 2.1,
-    hull: mergeColored([
-      { geo: prism([[-3.3, 0.6], [2.7, 0.6], [3.4, 1.15], [1.7, 1.95], [-3.35, 2.1]], 2.3), color: C.a }, { geo: bx(2.74, 0.42, 6.1, 0, 1.28, 0.1), color: C.b }, { geo: bx(2.1, 0.1, 0.9, 0, 1.62, -2.5, 0.44), color: C.c }, { geo: bx(0.4, 0.1, 0.3, -0.6, 2.02, -1.45), color: glass }, { geo: bx(1.5, 1.05, 0.06, 0, 1.35, 3.36), color: C.b }, { geo: bx(0.06, 0.9, 0.03, 0, 1.35, 3.4), color: C.c },
-      ...[-1, 1].flatMap(s => [{ geo: bx(0.05, 0.28, 0.8, s * 1.39, 1.3, 0.1), color: C.band }, { geo: bx(0.22, 0.16, 0.06, s * 0.95, 1.12, -3.36), color: 0xd9d4b8 }, { geo: bx(0.3, 0.3, 1.5, s * 1.25, 1.72, 1.8), color: C.c }]), { geo: bx(0.03, 1.7, 0.03, 0.9, 2.9, 2.6), color: metal }]),
-    turret: mergeColored([{ geo: cyl(0.85, 0.1, 0, 0, 0, 'y', 16), color: C.c }, { geo: prism([[-0.95, 0.05], [0.9, 0.05], [0.65, 0.55], [-0.85, 0.62]], 1.4), color: C.a }, { geo: bx(0.4, 0.14, 0.4, -0.35, 0.65, 0.2), color: C.c }, { geo: bx(0.22, 0.24, 0.22, 0.42, 0.7, -0.2), color: metal }]),
-    gun: mergeColored([{ geo: bx(0.26, 0.26, 0.4, 0, 0, 0), color: C.b }, { geo: cyl(0.05, 1.9, 0, 0, -1.1, 'z', 10), color: metal }, { geo: cyl(0.075, 0.22, 0, 0, -2, 'z', 10), color: metal }]) };
-}
-
 // ---------- ways wide enough for a vehicle: a 3 m grid, roads are cheap ----------
 const G = 3;
 export class VehicleNav {
@@ -69,7 +41,7 @@ export class Vehicle {
     this.pos = V(at.x, M.terrain.height(at.x, at.z), at.z); this.vel = V(); this.yaw = yaw; this.speed = 0; this.steer = 0; this.hp = K.hp; this.dead = false; this.deadT = 0; this.downed = false; this.crouch = this.prone = this.supp = 0; this.skill = 0.5; this.role = 'vehicle';
     this.tYaw = 0; this.tPitch = 0; this.target = null; this.seen = 0; this.lookT = Math.random() * 0.3; this.react = 1; this.burst = 0; this.gap = 1; this.fireT = 0; this.mag = K.gun.mag; this.reloadT = 0;
     this.goal = null; this.path = null; this.pathT = 0; this.stuck = 0; this.rev = 0; this.boss = null; this.pace = 5; this.seats = { drive: null, gun: null }; this.want = 0; this.wantTurn = 0; this.smokes = 1; this.fall = 0;
-    this.mesh = model(kind, team); M.scene.add(this.mesh); this.hits = 0;
+    this.mesh = vehicleModel(kind, team); M.scene.add(this.mesh); this.hits = 0;
     const l = K.L / 2, w = K.W / 2; this.covers = [[-0.65, l + 0.95], [0.65, l + 0.95], [-w - 0.75, l * 0.45], [w + 0.75, l * 0.45], [-w - 0.75, -l * 0.35], [w + 0.75, -l * 0.35]].map(([x, z]) => ({ p: V(), h: 1.6, taken: null, veh: this, lx: x, lz: z })); this.place(0);
   }
   // local (x right, z back) → world

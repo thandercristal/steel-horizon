@@ -163,11 +163,11 @@ export class GroundMode {
   // ----- vehicles
   spawnVehicles() {
     if (!this.vnav) return; const l = this.setup.veh > 1 ? ['humvee', 'apc', 'humvee', 'apc'] : ['humvee', 'apc'];
-    for (const t of [0, 1]) l.forEach((k, i) => this.addVehicle(k, t, t === 0 && i === 0, i));
+    for (const t of [0, 1]) l.forEach((k, i) => this.addVehicle(k, t, t === 0 && i < 2, i));
   }
   addVehicle(kind, team, mine, i = 0) {
     let b; if (this.cq) b = this.cq.base[team]; else { const a = team ? Math.PI : 0, r = this.c.r + (team ? 45 : 5); b = new THREE.Vector3(this.c.x + Math.sin(a) * r, 0, this.c.z + Math.cos(a) * r); } if (mine && active(this.player)) b = this.player.pos;
-    const p = this.vnav.pos(this.vnav.free(new THREE.Vector3(b.x + (i % 2 ? 11 : -9) , 0, b.z + (i > 1 ? 13 : 3)))), c = this.cq ? this.cq.front(team, p) : this.c, v = new Vehicle(this, kind, team, p, Math.atan2(p.x - c.x, p.z - c.z)); v.mine = mine; this.vehicles.push(v); if (mine) this.friends.veh = v; return v;
+    const p = this.vnav.pos(this.vnav.free(new THREE.Vector3(b.x + (i % 2 ? 11 : -9) , 0, b.z + (i > 1 ? 13 : 3)))), c = this.cq ? this.cq.front(team, p) : this.c, v = new Vehicle(this, kind, team, p, Math.atan2(p.x - c.x, p.z - c.z)); v.mine = mine; this.vehicles.push(v); if (mine && !this.friends.veh) this.friends.veh = v; return v;
   }
   vehicleLost(v) { if (this.friends.veh === v) this.friends.veh = null; if (this.cq) { this.cq.tickets[v.team] = Math.max(0, this.cq.tickets[v.team] - 3); (this.vQueue = this.vQueue || []).push({ kind: v.kind, team: v.team, mine: v.mine, at: this.time + 75 }); } }
   vehiclesUpdate(dt) {
@@ -175,7 +175,7 @@ export class GroundMode {
     if ((this.assignT -= dt) <= 0) { // every crew works with one squad
       this.assignT = 3; for (const v of this.vehicles) if (v.dead && v.deadT > 70 && v.pos.distanceTo(this.player.pos) > 25) { this.scene.remove(v.mesh); v.gone = true; } this.vehicles = this.vehicles.filter(v => !v.gone);
       for (const v of this.vehicles) { if (v.dead || v.mine || v.boss) { if (v.sq) { v.sq.veh = null; v.sq = null; } continue; } if (v.sq && v.sq.alive().length && this.squads.includes(v.sq)) { v.sq.veh = v; continue; } let b = null, bd = 1e9; for (const q of this.squads) { if (q.team !== v.team || !q.auto || (q.veh && !q.veh.dead && q.veh !== v) || q.alive().length < 2) continue; const d = q.centroid(new THREE.Vector3()).distanceTo(v.pos) + (q.support ? 80 : 0); if (d < bd) { bd = d; b = q; } } v.sq = b; if (b) b.veh = v; }
-      if (this.vQueue) { for (const q of this.vQueue) if (q.at < this.time && this.cq.tickets[q.team] > 0) { q.done = true; const v = this.addVehicle(q.kind, q.team, false); v.mine = q.mine; if (q.mine) this.friends.veh = v; if (q.team === 0) this.game.ui.killfeed(`A new ${v.name.toLowerCase()} is on its way`); } this.vQueue = this.vQueue.filter(q => !q.done); }
+      if (this.vQueue) { for (const q of this.vQueue) if (q.at < this.time && this.cq.tickets[q.team] > 0) { q.done = true; const v = this.addVehicle(q.kind, q.team, false, q.kind === 'apc' ? 1 : 0); v.mine = q.mine; if (q.mine && !this.friends.veh) this.friends.veh = v; if (q.team === 0) this.game.ui.killfeed(`A new ${v.name.toLowerCase()} is on its way`); } this.vQueue = this.vQueue.filter(q => !q.done); }
     }
     this.audio.engines(this.vehicles.filter(v => !v.dead).map(v => ({ id: v, p: v.pos, d: v.pos.distanceTo(this.camera.position), k: Math.abs(v.speed) / v.K.max, big: v.kind === 'apc' })).filter(e => e.d < 130).sort((a, b) => a.d - b.d).slice(0, 2));
   }
