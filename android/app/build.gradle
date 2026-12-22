@@ -1,0 +1,35 @@
+plugins { id 'com.android.application' }
+
+android {
+    namespace 'com.steelhorizon.game'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.steelhorizon.game'
+        minSdk 26
+        targetSdk 36
+        versionCode 1
+        versionName '1.0'
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('steelhorizon.keystore')
+            storePassword 'steelhorizon'
+            keyAlias 'sh'
+            keyPassword 'steelhorizon'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
