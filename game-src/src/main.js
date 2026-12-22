@@ -7,7 +7,7 @@ import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, fps: 60, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
@@ -97,6 +97,9 @@ class Game {
     const m = this.mode || this.backdrop; if (m) m.resize(w, h);
   }
   frame(t) {
+    // frame limit: half the frames is half the heat on a 120 Hz screen. A paused picture hardly needs any.
+    const gap = this.mode && this.paused ? 120 : this.settings.fps === 120 ? 0 : 1000 / 60;
+    if (gap) { if (t < this.next - 1.5) return; this.next = Math.max(t, (this.next || 0) + gap); if (this.next - t < gap * 0.5) this.next += gap; }
     let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     const m = this.mode;
     if (m && !this.paused) {
