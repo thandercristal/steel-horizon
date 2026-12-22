@@ -109,6 +109,7 @@ export class UI {
     pick('Graphics', 'quality', [['low', 'Smoother'], ['high', 'Better looking']]);
     pick('Frame limit', 'fps', [[40, '40, coolest'], [60, '60'], [120, '120, hot']]);
     slide('Volume', 'volume', 0, 1);
+    pick('Speakers', 'mono', [[false, 'Stereo'], [true, 'Mono, one speaker']]);
   }
 
   help(back) {

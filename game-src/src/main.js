@@ -12,7 +12,7 @@ import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, feel: 'light', fps: 40, cooled: 1, aimHelp: true, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, invertLook: false, recoil: 1, feel: 'light', fps: 40, cooled: 1, aimHelp: true, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
@@ -24,7 +24,7 @@ class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     root.appendChild(this.renderer.domElement);
-    this.audio = new Audio(); this.audio.setVolume(this.settings.volume);
+    this.audio = new Audio(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
     this.ui = new UI(root, this);
     this.input = new Input(root); this.input.applyLayout(this.settings.layouts); document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.mode = null; this.paused = false;
@@ -39,7 +39,7 @@ class Game {
   }
   saveSettings() {
     localStorage.setItem('sh-settings', JSON.stringify(this.settings));
-    this.audio.setVolume(this.settings.volume);
+    this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
     document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.applyQuality();
     if (this.mode instanceof AirMode || (this.mode && this.mode.air && this.mode.air.flying)) this.input.setTilt(this.settings.control === 'tilt');
@@ -61,7 +61,7 @@ class Game {
     this.applyQuality();
   }
   start(kind) {
-    this.audio.start(); this.audio.setVolume(this.settings.volume);
+    this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
     try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => { }); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
     this.ui.clearMenus(); this.ui.loading(true);
     setTimeout(() => {

@@ -17,7 +17,7 @@ export class Audio {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
     this.dry = ctx.createGain(); this.dry.connect(this.ears);
     this.master.connect(this.dry);
-    this.ears.connect(comp); comp.connect(ctx.destination);
+    this.ears.connect(comp); this.end = ctx.createGain(); this.end.channelInterpretation = 'speakers'; comp.connect(this.end); this.end.connect(ctx.destination); this.setMono(this.mono);
     // shared noise
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -42,6 +42,8 @@ export class Audio {
     this.tin = ctx.createOscillator(); this.tin.frequency.value = 3900; this.tinG = ctx.createGain(); this.tinG.gain.value = 0;
     this.tin.connect(this.tinG); this.tinG.connect(comp); this.tin.start();
   }
+  // everything from both speakers alike, for a phone with one broken speaker or an ear that hears less
+  setMono(on) { this.mono = !!on; if (this.end) { this.end.channelCount = on ? 1 : 2; this.end.channelCountMode = on ? 'explicit' : 'max'; } }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   _noise(loop = false) { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = loop; return s; }
   get t() { return this.ctx.currentTime; }
