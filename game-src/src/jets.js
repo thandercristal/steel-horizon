@@ -16,7 +16,7 @@ export const JET = { missiles: 4, bombs: 6, ammo: 600, flares: 24 };
 
 // ---------- the pilot of a jet that supports the ground troops ----------
 class Strike extends Pilot {
-  constructor(ac, skill, war) { super(ac, skill); this.war = war; this.st = 'in'; this.t = rnd(2, 8); this.tgt = V(); this.drop = 0; this.side = Math.random() < 0.5 ? 1 : -1; this.mslCd = rnd(9, 16); }
+  constructor(ac, skill, war) { super(ac, skill); this.war = war; this.st = 'in'; this.t = 0; this.passes = Math.random() < 0.6 ? 1 : 2; this.stay = rnd(55, 75); this.tgt = V(); this.drop = 0; this.side = Math.random() < 0.5 ? 1 : -1; this.mslCd = rnd(9, 16); }
   // where the most enemies are with none of ours near
   choose() {
     const M = this.war.M, a = this.ac, foes = M.units.filter(u => u.team !== a.team && active(u)).concat(M.vehicles.filter(v => v.team !== a.team && !v.dead)); if (a.team === 1 && active(M.player) && !M.player.vehicle) foes.push(M.player); const own = M.units.filter(u => u.team === a.team && active(u)); if (a.team === 0 && active(M.player) && !M.player.vehicle) own.push(M.player);
@@ -25,11 +25,13 @@ class Strike extends Pilot {
   // called by Pilot.update: fills `want` with where to point, and says how. null = fight in the air as usual
   plan(dt, W, want) {
     const a = this.ac, M = this.war.M, c = M.c; this.t -= dt; this.low = false; const alt = a.pos.y - W.terrain.height(a.pos.x, a.pos.z);
+    if (this.war.ac && !this.war.ac.grounded) this.stay = Math.max(this.stay, 25); else this.stay -= dt; if (this.st !== 'home' && this.st !== 'run' && (this.stay <= 0 || (this.passes <= 0 && this.st === 'in' && !this.war.ac))) { this.st = 'home'; this.target = null; } // while you are up there yourself they stay to fight
+    if (this.st === 'home') { const l = Math.hypot(a.pos.x - c.x, a.pos.z - c.z) || 1; if (l > 2650) a.left = true; want.set((a.pos.x - c.x) / l, clamp((M.terrain.height(c.x, c.z) + 620 - a.pos.y) / 900, -0.2, 0.35), (a.pos.z - c.z) / l).normalize(); return { throttle: 0.8 }; }
     if (this.st === 'air') { if (this.t <= 0 || !W.planes.some(o => o.team !== a.team && !o.dead && !o.parked)) { this.st = 'in'; this.t = rnd(3, 8); } else return null; }
     const to = (x, y, z) => want.set(x - a.pos.x, y - a.pos.y, z - a.pos.z).normalize(), H = M.terrain.height(c.x, c.z) + 430;
     if (this.st === 'in') { // circling wide round the battle, looking for work
       const an = Math.atan2(a.pos.x - c.x, a.pos.z - c.z) + this.side * 0.5; to(c.x + Math.sin(an) * 1500, H, c.z + Math.cos(an) * 1500);
-      if (this.t <= 0) { const foe = W.planes.find(o => o.team !== a.team && !o.dead && !o.parked && !o.grounded); if (foe && Math.random() < (foe.isPlayer ? 0.6 : 0.4)) { this.st = 'air'; this.t = rnd(18, 32); this.target = foe; return null; } const f = a.bombs > 0 || a.ammo > 60 ? this.choose() : null; if (f) { this.f = f; this.st = 'run'; this.t = 34; this.warned = false; this.bombing = a.bombs > 0 && (Math.random() < 0.6 || a.ammo < 60); this.last = 1e9; this.n = 0; this.off = V(rnd(-1, 1), 0, rnd(-1, 1)).multiplyScalar(14 * (1.15 - this.skill)); } else this.t = 5; }
+      if (this.t <= 0) { const foe = W.planes.find(o => o.team !== a.team && !o.dead && !o.parked && !o.grounded); if (foe && Math.random() < (foe.isPlayer ? 0.6 : 0.4)) { this.st = 'air'; this.t = rnd(18, 32); this.target = foe; return null; } const f = a.bombs > 0 || a.ammo > 60 ? this.choose() : null; if (f) { this.f = f; this.st = 'run'; this.passes--; this.t = 34; this.warned = false; this.bombing = a.bombs > 0 && (Math.random() < 0.6 || a.ammo < 60); this.last = 1e9; this.n = 0; this.off = V(rnd(-1, 1), 0, rnd(-1, 1)).multiplyScalar(14 * (1.15 - this.skill)); } else { this.t = 5; this.stay -= 8; } }
       return { throttle: 0.72 };
     }
     if (this.st === 'run') {
@@ -57,7 +59,7 @@ export class AirWar {
     this.dragK = 2.15e-4; this.floor = 170; this.range = 2900; this.ceiling = 2400; this.bullets = []; this.missiles = []; this.flares = []; this.planes = []; this.pilots = []; this.bombs = []; this.queue = []; this.kills = 0;
     this.outer = this.land(M.map.hf); const inT = M.terrain, outT = this.outer; this.terrain = { height: (x, z) => Math.abs(x) <= H2 && Math.abs(z) <= H2 ? inT.height(x, z) : outT.height(x, z) };
     this.tracers = new Tracers(140, 0xffd27a, 0.16); this.scene.add(this.tracers.mesh); this.camPos = V(); this.camMode = 0; this.ac = null; this.lockT = 0; this.lockTarget = null; this.selTarget = null; this.alt = 0; this.fogK = 0; this.fog0 = [this.scene.fog.near, this.scene.fog.far]; this.fogFar = M.setup.time === 'fog' ? 1700 : M.setup.time === 'sunset' ? 5200 : 6400;
-    for (const z of [-7.8, 7.8]) this.park(-70, STRIP.rz + z); const n = M.setup.jets, S = { easy: 0.1, normal: 0.35, hard: 0.65 }[M.setup.skill]; for (const t of [0, 1]) for (let i = 0; i < n; i++) this.queue.push({ team: t, at: (t ? 28 : 40) + i * 26 + rnd(0, 14) }); this.skill = [0.45, S];
+    for (const z of [-7.8, 7.8]) this.park(-70, STRIP.rz + z); const S = { easy: 0.1, normal: 0.35, hard: 0.65 }[M.setup.skill]; this.many = M.setup.jets > 1; this.next = this.many ? rnd(35, 60) : rnd(70, 110); this.skill = [0.45, S];
   }
   get camera() { return this.M.camera; }
   get player() { return this.ac; }
@@ -150,7 +152,7 @@ export class AirWar {
   onLand(a) { if (a === this.ac) this.M.game.ui.message('Touchdown. Stop to rearm', 2.5, 'good'); }
   onKill(a, by) { const M = this.M; if (a === this.ac) { M.game.ui.message('You are hit! Eject!', 4, 'bad'); window.buzz && window.buzz(250); } else if (a.mineBy || (by && by === this.ac)) { M.kills++; M.game.ui.message('Splash one', 2, 'good'); this.audio.beep(1400, 0.15, 0.15); } else M.game.ui.killfeed(a.team ? 'Enemy jet shot down' : 'We lost a jet'); this.lost(a); }
   onCrash(a) { this.blast(a.pos.clone(), a); if (a === this.ac) { this.exit(null); this.M.kill(this.M.player, null); } }
-  lost(a) { if (a.gone) return; a.gone = true; const M = this.M; if (a.home) this.queue.push({ home: a.home, at: this.M.time + 40 }); else this.queue.push({ team: a.team, at: this.M.time + rnd(55, 85) }); if (M.cq) M.cq.tickets[a.team] = Math.max(0, M.cq.tickets[a.team] - 2); }
+  lost(a) { if (a.gone) return; a.gone = true; const M = this.M; if (a.home) this.queue.push({ home: a.home, at: this.M.time + 40 }); if (M.cq) M.cq.tickets[a.team] = Math.max(0, M.cq.tickets[a.team] - 2); }
 
   // ---------- fire from the ground: machine guns and cannons on vehicles, at anything low enough ----------
   flak(dt) {
@@ -159,11 +161,16 @@ export class AirWar {
       if (Math.random() < 0.085 * (1 - bd / 760) * (T.speed < 110 ? 1.5 : 1)) { T.damage(T.isPlayer ? 5 : 7, null); this.fx.spark(T.pos); if (T === this.ac) { this.audio.impact(this.camera.position, 'wall'); M.fx.shake = Math.min(0.5, M.fx.shake + 0.2); } } }
   }
 
+  // jets are an event: a visit of about a minute, then the sky is quiet again for minutes. When you are flying somebody comes for you sooner
+  visits() {
+    const M = this.M, T = M.time, fly = this.ac && !this.ac.grounded && !this.ac.dead, up = this.planes.some(a => !a.parked && a !== this.ac && !a.dead); if (up) { this.next = Math.max(this.next, T + 1); this.busy = true; return; } if (this.busy) { this.busy = false; this.next = T + (this.many ? rnd(60, 100) : rnd(150, 240)); this.fnext = T + (this.many ? rnd(12, 25) : rnd(30, 50)); }
+    if (fly && !this.wasFly) this.fnext = Math.max(this.fnext || 0, T + (this.many ? 12 : 25)); this.wasFly = fly; if (T < (fly ? Math.min(this.next, this.fnext) : this.next)) return; const k = Math.random(), n = this.many && Math.random() < 0.6 ? 2 : 1, foe = fly || k > 0.32, own = fly ? this.many && k < 0.5 : k < 0.32 || k > 0.78; for (let i = 0; i < n; i++) { if (foe) this.spawn(1); if (own) this.spawn(0); } this.next = T + 5;
+  }
   spawn(t) {
     const M = this.M, a = new Aircraft(this, t ? 'enemy' : 'player', false, t), x = rnd(-900, 900), z = t ? -2900 : 2900; a.place(V(x, this.terrain.height(x, z) + 520, z), t ? Math.PI : 0, 170); a.mesh.userData.gear.visible = false; this.planes.push(a); this.pilots.push(new Strike(a, clamp(this.skill[t] + rnd(0, 0.2), 0, 1), this)); if (this.ac) M.game.ui.killfeed(t ? 'Enemy jet coming in from the north' : 'A friendly jet joins you');
   }
   update(dt) {
-    const M = this.M; this.time = M.time; this.queue = this.queue.filter(q => { if (q.at > M.time) return true; if (q.home) { if (this.planes.some(a => a.grounded && flat(a.pos, { x: q.home[0], z: q.home[1] }) < 14)) { q.at = M.time + 10; return true; } this.park(...q.home); M.game.ui.killfeed('A new jet is ready on the runway'); return false; } this.spawn(q.team); return false; });
+    const M = this.M; this.time = M.time; this.queue = this.queue.filter(q => { if (q.at > M.time) return true; if (q.home) { if (this.planes.some(a => a.grounded && flat(a.pos, { x: q.home[0], z: q.home[1] }) < 14)) { q.at = M.time + 10; return true; } this.park(...q.home); M.game.ui.killfeed('A new jet is ready on the runway'); return false; } return false; }); this.visits();
     for (const p of this.pilots) p.update(dt, this); if (this.ac) this.ac.mine = true;
     for (const a of this.planes) { a.flareT -= dt; if (a.parked) continue; if (a.alive) { a.physics(dt); if (a.alive && !a.grounded && a.pos.y - this.terrain.height(a.pos.x, a.pos.z) < 36 && M.world.inside(a.pos) ) a.crash(); } const h = a.pos.y - this.terrain.height(a.pos.x, a.pos.z); if (a.mesh.userData.gear) a.mesh.userData.gear.visible = a.grounded || (h < 60 && a.speed < 115 && this.onStrip(clamp(a.pos.x, -580, 580), a.pos.z)); }
     for (let i = this.bullets.length - 1; i >= 0; i--) { const b = this.bullets[i]; b.prev.copy(b.pos); b.vel.y -= G * dt; b.pos.addScaledVector(b.vel, dt); b.life -= dt; let hit = b.life <= 0; if (!hit && !b.owner.flak) { for (const a of this.planes) { if (a === b.owner || !a.alive || a.team === b.owner.team || a.parked) continue; const ab = _a.copy(b.pos).sub(b.prev), t = clamp(_b.copy(a.pos).sub(b.prev).dot(ab) / Math.max(ab.lengthSq(), 1e-6), 0, 1); if (_c.copy(b.prev).addScaledVector(ab, t).distanceToSquared(a.pos) < 49) { a.damage(7, b.owner); hit = true; this.fx.spark(_c); if (b.owner === this.ac) { this.audio.hit(); M.game.ui.hitmark(); } break; } }
@@ -171,7 +178,7 @@ export class AirWar {
     this.tracers.sync(this.bullets); this.missiles = this.missiles.filter(m => m.update(dt));
     for (const b of this.bombs) { b.t += dt; b.pos.addScaledVector(b.vel, dt); b.pos.y -= G * dt * dt / 2; b.vel.y -= G * dt; b.m.quaternion.setFromUnitVectors(_a.set(0, 0, -1), _b.copy(b.vel).normalize()); if (b.pos.y < this.terrain.height(b.pos.x, b.pos.z) || (b.pos.y - this.terrain.height(b.pos.x, b.pos.z) < 22 && M.world.inside(b.pos)) || b.t > 20) { b.dead = true; this.scene.remove(b.m); this.blast(b.pos, b.owner); } } this.bombs = this.bombs.filter(b => !b.dead);
     for (const f of this.flares) { f.life -= dt; f.vel.y -= G * dt * 0.5; f.vel.multiplyScalar(1 - dt * 0.6); f.pos.addScaledVector(f.vel, dt); this.fx.flareGlow(f.pos); } this.flares = this.flares.filter(f => f.life > 0);
-    this.planes = this.planes.filter(a => { if (a.alive || a === this.ac) return true; this.scene.remove(a.mesh); this.pilots = this.pilots.filter(p => p.ac !== a); return false; });
+    this.planes = this.planes.filter(a => { if ((a.alive && !(a.left && !a.dead)) || a === this.ac) return true; this.scene.remove(a.mesh); this.pilots = this.pilots.filter(p => p.ac !== a); return false; });
     this.flak(dt); this.chute(dt); if (this.ac) { this.lock(dt); this.audio.engine(this.ac.dead ? 0 : this.ac.inp.throttle, this.ac.ab, this.ac.speed, this.camMode === 1 && !this.ac.dead); }
     // the roar of the others
     const c = this.camera.position; this.audio.jets(this.planes.filter(a => a !== this.ac && !a.parked && a.alive).map(a => ({ id: a, p: a.pos, d: a.pos.distanceTo(c), ab: a.ab && !a.dead, k: a.dead ? 0.15 : a.ab ? 1 : a.inp.throttle * 0.75 })).filter(e => e.d < 3300).sort((a, b) => a.d - b.d).slice(0, 3));
