@@ -12,6 +12,7 @@ export const active = u => u && !u.dead && !u.downed;
 function turnTo(a, b, k) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + clamp(d, -k, k); }
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const free = c => !c.taken || !active(c.taken);
+const spotOf = u => { const p = u.pos.clone(); p.up = u.mode.world.upper(u.pos); return p; }; // where he stands, floor included
 const busy = u => u.order && u.order.type === 'revive';
 
 // ======================= ground knowledge (built once per map) =======================
@@ -61,7 +62,7 @@ export class Tactics {
   }
   // best hiding place around `center` against the known threats [{eye}]. closerThan: must be nearer to the enemy than this
   pick(u, center, R, threats, closerThan = 1e9, minFoe = 9) {
-    const l = [], M = this.M; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; l.push([flat(c.p, u.pos) + flat(c.p, center) * 0.5, c]); }
+    const l = [], M = this.M, q = u.squad, noUp = q && !q.auto && q.order === 'follow' ? { h: M.world.houseAt(M.player.pos) } : null; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (c.p.up && noUp && c.p.up !== noUp.h) continue; if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; l.push([u.gap(c.p) + flat(c.p, center) * 0.5, c]); }
     l.sort((a, b) => a[0] - b[0]); let best = null, bs = 1e9, good = 0;
     for (const [s, c] of l.slice(0, 14)) {
       let k = s, pk = null; _e.set(c.p.x, c.p.y + 0.8, c.p.z); let open = false; for (let i = 0; i < threats.length; i++) if (M.los(threats[i].eye, _e)) { if (!i) { open = true; break; } k += 9; } if (open) continue;
@@ -79,6 +80,7 @@ export class Squad {
     this.order = auto ? 'assault' : 'follow'; this.anchor = V(); this.thinkT = Math.random() * 0.5; this.threat = null; this.replanT = 0;
     this.support = auto && Math.random() < 0.25; // some squads dig in at a good spot and cover the others
     this.obj = null; this.objT = 0; this.path = null; this.prog = 0; this.turn = 'A'; this.turnT = 0; this.manT = rnd(2, 4); this.backT = 0; this.alarm = 0; this.start = 0;
+    this.house = null; this.garT = 0; this.breach = null; // a house we hold, for how long, and one we are breaking into
   }
   add(u) { u.squad = this; u.ft = this.members.length % 2 === 0 ? 'A' : 'B'; this.members.push(u); this.start = Math.max(this.start, this.members.length); }
   alive() { return this.members.filter(active); }
@@ -98,7 +100,7 @@ export class Squad {
     if (!alive.length) return; const cen = this.centroid(V());
     const known = [...this.contacts.values()].map(c => [flat(c.pos, cen) + (now - c.t) * 5, c]).sort((a, b) => a[0] - b[0]).map(q => q[1]); this.threat = known[0] || null;
     this.medics(alive);
-    const men = alive.filter(u => !busy(u)); if (!men.length) return;
+    if (this.breach) this.clearHouse(dt, known); const men = alive.filter(u => !busy(u) && !(this.breach && this.breach.team.includes(u))); if (!men.length) return;
     const pinned = men.reduce((q, u) => q + u.supp, 0) / men.length > 0.3, fresh = known.filter(c => now - (c.los || -99) < 13 || (now - c.t < 13 && (pinned || flat(c.pos, cen) < 55))); if (fresh.length) this.fight(dt, men, fresh.slice(0, 3), cen); else this.travel(dt, men, cen);
   }
 
@@ -106,9 +108,41 @@ export class Squad {
     const M = this.mode, patients = this.members.filter(u => u.downed && !u.dead); if (!this.auto && M.player.downed && !M.player.dead) patients.push(M.player);
     for (const pt of patients) {
       if (pt.medic && active(pt.medic) && busy(pt.medic)) continue; let med = null, md = 70;
-      for (const u of alive) { if (busy(u)) continue; const d = flat(u.pos, pt.pos) + u.supp * 25; if (d < md) { md = d; med = u; } }
+      for (const u of alive) { if (busy(u)) continue; const d = u.gap(pt.pos) + u.supp * 25; if (d < md) { md = d; med = u; } }
       if (med) { pt.medic = med; med.order = { type: 'revive', target: pt }; if (this.team === 0) M.callout(med, pt === M.player ? "Hang on, I'm coming to you!" : `Man down! I've got ${pt.name}.`); }
     }
+  }
+
+  // ---------- houses ----------
+  // the best free window of a house: looks towards the enemy, squad spread out over both floors
+  window(u, H, foes) {
+    const M = this.mode, e = foes[0].eye, dx = e.x - H.mid.x, dz = e.z - H.mid.z, L = Math.hypot(dx, dz) || 1; let best = null, bs = 1e9; const up = this.alive().filter(q => q.cover && q.cover.p.up === H).length, dn = this.alive().filter(q => q.cover && q.cover.house === H && !q.cover.p.up).length;
+    for (const c of H.win) { if (!free(c) && c.taken !== u) continue; const f = (c.nx * dx + c.nz * dz) / L; let k = -9 * f + u.gap(c.p) * 0.25 + (c === u.cover ? -3 : 0) + (c.p.up ? up - dn - 1 : dn - up) * 2, pk = null; if (k >= bs) continue; if (f > 0) { if (M.los(_a.set(c.p.x, c.p.y + 1.5, c.p.z), e)) pk = { up: true }; else k += 5; } if (k < bs) { bs = k; best = { c, pk }; } }
+    return best;
+  }
+  garrison(men, foes) { // everybody to a window
+    const H = this.house; for (const u of men) { const o = u.order, c = o && o.type === 'cover' && o.cover; u.chk = (u.chk || 0) - 0.5; if (c && c.house === H && (o.pk || u.chk > 0)) { if (u.chk <= 0) { u.chk = rnd(2, 3.5); if (!this.mode.los(_a.set(c.p.x, c.p.y + 1.5, c.p.z), foes[0].eye)) o.pk = null; } continue; }
+      u.chk = rnd(3, 5); const r = this.window(u, H, foes); if (r) { if (r.c === u.cover && c) { o.pk = r.pk; continue; } this.give(u, r, this.mode.time - this.alarm < 20); } else if (!o || o.type !== 'kneel') u.order = { type: 'kneel', point: this.mode.world.place(V(H.mid.x, 0, H.mid.z)) }; }
+  }
+  startBreach(H, men, foes) {
+    const M = this.mode, by = men.slice().sort((a, b) => flat(a.pos, H.mid) - flat(b.pos, H.mid)), team = by.slice(0, men.length > 4 ? 3 : 2); let door = null, bs = 1e9;
+    for (const d of H.doors) { let k = flat(team[0].pos, d.at); _e.set(d.side[0].x, H.y + 1, d.side[0].z); for (const f of foes) if (M.los(f.eye, _e)) k += 12; if (k < bs) { bs = k; door = d; } }
+    this.breach = { H, door, team, ph: 0, t: 0, fl: 0 }; const l = team.map((u, i) => ({ type: 'stack', point: V(door.side[i].x, 0, door.side[i].z), dash: true })); team.forEach((u, i) => { if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = l[i]; });
+    if (this.team === 0) M.callout(team[0], "They're in that house. Stack up on the door!");
+  }
+  // stack up beside the door, grenade in, go in together, sweep each floor, then hold the place
+  clearHouse(dt, known) {
+    const b = this.breach, M = this.mode, H = b.H; b.t += dt; b.team = b.team.filter(u => active(u) && u.squad === this && !busy(u)); const T = b.team, stop = () => { for (const u of T) u.order = null; this.breach = null; this.manT = rnd(2, 4); }; if (!T.length) { stop(); return; }
+    const ours = M.units.concat([M.player]).some(u => active(u) && u.team === this.team && M.world.houseAt(u.pos) === H), next = ph => { b.ph = ph; b.t = 0; };
+    const nade = (from, to, up) => { const k = 0.75, f = V(from.x, H.y + 1.35, from.z), v = V((to.x - from.x) / k, (up ? 3.4 : -0.6) / k + 9.8 * k / 2, (to.z - from.z) / k); M.throwNade(f, v, T[0], v, up ? 1.7 : 2); if (this.team === 0) M.callout(T[0], 'Frag in!'); };
+    const sweep = f => T.forEach((u, i) => { const l = H.rooms[f]; u.sw = i; u.swN = 0; u.order = { type: 'clear', point: l[i % l.length] }; u.chk = 5; });
+    if (b.ph === 0) { const at = T.filter(u => u.gap(u.order.point) < 1).length; if (at === T.length || (at && b.t > 7)) { if (!ours) nade(b.door.at, H.mid); next(ours ? 2 : 1); if (ours) sweep(0); } else if (b.t > 13) stop(); }
+    else if (b.ph === 1) { if (b.t > 2.4) { next(2); sweep(0); if (this.team === 0) M.callout(T[T.length - 1], 'Go, go, go!'); } }
+    else if (b.ph === 2) { // sweeping floor b.fl: everyone visits two or three corners
+      let all = true; const l = H.rooms[b.fl], need = Math.min(3, Math.ceil(l.length / T.length) + 1); for (const u of T) { if (!u.order || u.order.type !== 'clear') u.order = { type: 'clear', point: l[(u.sw + u.swN) % l.length] }; u.chk -= dt; const foe = u.seen > 0 && u.target && active(u.target) && M.world.houseAt(u.target.pos) === H; if (!foe && (u.gap(u.order.point) < 1 || u.chk <= 0) && u.swN < need) { u.swN++; u.chk = 5; if (u.swN < need) u.order = { type: 'clear', point: l[(u.sw + u.swN) % l.length] }; } if (u.swN < need) all = false; }
+      if (all || b.t > 22) { if (b.fl === 0 && H.fl > 1) { b.fl = 1; next(3); T.forEach((u, i) => { u.order = { type: 'stack', point: V(H.foot[0].x, 0, H.foot[0].z) }; }); } else { for (const [e, c] of this.contacts) if (M.world.houseAt(c.pos) === H && M.time - c.t > 3) this.contacts.delete(e); this.house = H; this.garT = rnd(25, 50); if (this.team === 0) M.callout(T[0], [...this.contacts.values()].some(c => M.world.houseAt(c.pos) === H) ? 'Still hostiles in here!' : 'House clear!'); stop(); } } }
+    else if (b.ph === 3) { const up = known.some(c => M.world.upper(c.pos) === H), f = H.foot[1], first = T.some(u => u.gap(H.foot[0]) < 1.3); if (first || b.t > 6) { if (up && !M.units.concat([M.player]).some(u => active(u) && u.team === this.team && M.world.upper(u.pos) === H)) { nade(f, { x: H.exit.x + (H.exit.x - f.x) * 0.25, z: H.exit.z + (H.exit.z - f.z) * 0.25 }, true); next(4); } else { next(2); sweep(1); } } }
+    else if (b.t > 2.1) { next(2); sweep(1); }
   }
 
   // ---------- nobody in sight: get to the objective without walking down the middle of a field ----------
@@ -117,25 +151,26 @@ export class Squad {
     if (!this.auto && this.order === 'follow') return this.escort(men, hot);
     this.objT -= dt;
     if (!this.auto) { if (!this.obj || flat(this.obj, this.anchor) > 2) { this.obj = this.anchor.clone(); this.path = null; } }
-    else if (this.threat && !this.support && (!this.obj || flat(this.obj, this.threat.pos) > 30) && now - this.threat.t < 25) { this.obj = this.mode.world.place(this.threat.pos.clone()); this.path = null; this.held = false; this.objT = 30; }
+    else if (this.threat && !this.support && (!this.obj || flat(this.obj, this.threat.pos) > 30) && now - this.threat.t < 25) { this.obj = this.mode.world.place(this.threat.pos.clone()); this.path = null; this.held = false; this.objT = 30; this.house = null; }
     else if (!this.obj || this.objT <= 0) this.choose(cen);
     if (flat(cen, this.obj) < 14 || (this.path && this.prog >= this.path.len - 1 && flat(cen, this.obj) < 24)) { // there: take up positions and keep watch
+      if (this.house) { this.garrison(men, this.guess(40)); if (this.auto && !this.held) { this.held = true; this.objT = this.support ? rnd(60, 90) : rnd(30, 50); } return; }
       for (const u of men) if (!u.order || (u.order.type !== 'cover' && u.order.type !== 'kneel') || flat(u.order.point, this.obj) > 24) { const r = T.pick(u, this.obj, 18, this.guess(12)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: this.ring(this.obj, men.indexOf(u), 5) }; }
       if (this.auto && !this.held) { this.held = true; this.objT = this.support ? rnd(40, 70) : rnd(8, 16); } return;
     }
     if (!this.path) { if (T.budget <= 0) return; T.budget--; this.path = T.route(cen, this.obj); this.prog = 3; this.held = false; }
-    const P = this.path, spread = Math.max(...men.map(u => u.order && u.order.point ? flat(u.pos, u.order.point) : 0));
+    const P = this.path, spread = Math.max(...men.map(u => u.order && u.order.point ? u.gap(u.order.point) : 0));
     if (!hot) { // staggered file, jogging, well spaced
       if (spread < 13) this.prog = Math.min(P.len, this.prog + 3.7 * dt);
       men.forEach((u, i) => { u.order = { type: 'march', point: this.along(P, this.prog - i * 5.5, (i % 2 ? 1 : -1) * 2.2) }; }); return;
     }
     // shooting nearby: one half moves at a time, from cover to cover
-    this.turnT += dt; const movers = men.filter(u => u.ft === this.turn), done = movers.every(u => u.order && u.order.point && flat(u.pos, u.order.point) < 1.3);
+    this.turnT += dt; const movers = men.filter(u => u.ft === this.turn), done = movers.every(u => u.order && u.order.point && u.gap(u.order.point) < 1.3);
     if (!movers.length || (done && this.turnT > 1.2) || this.turnT > 8) {
       this.turn = this.turn === 'A' ? 'B' : 'A'; this.turnT = 0; const next = men.filter(u => u.ft === this.turn); this.prog = Math.min(P.len, this.prog + (next.length === men.length ? 10 : 12)); const c = this.along(P, this.prog, 0);
       next.forEach((u, i) => { const r = T.pick(u, c, 9, this.guess(30)); if (r) this.give(u, r, true); else u.order = { type: 'kneel', point: this.along(P, this.prog - i * 4, i % 2 ? 2.5 : -2.5), dash: true }; });
     }
-    for (const u of men) if (!u.order || u.order.type === 'march') { const r = T.pick(u, u.pos, 9, this.guess(30)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: u.pos.clone() }; }
+    for (const u of men) if (!u.order || u.order.type === 'march') { const r = T.pick(u, u.pos, 9, this.guess(30)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: spotOf(u) }; }
   }
   // one objective, kept for a good while
   choose(cen) {
@@ -144,7 +179,11 @@ export class Squad {
     if (last && active(M.player)) { o = M.player.pos; this.objT = 25; this.support = false; }
     else if (!this.visited) { o = V(C.x + rnd(-38, 38), 0, C.z + rnd(-38, 38) + (this.team === 1 ? -12 : 12)); this.visited = true; }
     else { const f = foes.length ? foes[Math.floor(Math.random() * foes.length)].pos : C, d = flat(f, cen) || 1, k = this.support ? clamp((d - 65) / d, 0, 1) : clamp((d - 25) / d, 0.2, 1); o = V(cen.x + (f.x - cen.x) * k + rnd(-22, 22), 0, cen.z + (f.z - cen.z) * k + rnd(-22, 22)); }
-    this.obj = M.world.place(V(o.x, 0, o.z));
+    this.obj = M.world.place(V(o.x, 0, o.z)); this.house = null; if (last && !this.support && M.enemyLeft <= 3) return;
+    if (Math.random() < (this.support ? 0.9 : 0.5)) { // a good house nearby: take it and hold it for a while
+      let best = null, bd = this.support ? 60 : 45; for (const H of M.world.houses) { const d = flat(H.mid, this.obj) - (H.fl > 1 ? 8 : 0); if (d < bd && H.win.length > 3 && !M.squads.some(q => q !== this && q.team === this.team && q.house === H)) { bd = d; best = H; } }
+      if (best) { this.house = best; this.garT = this.support ? rnd(60, 100) : rnd(30, 55); this.obj = M.world.place(V(best.mid.x, 0, best.mid.z)); }
+    }
   }
   // your own squad when nothing is happening: stay near you, but beside things instead of behind your back in a clump
   escort(men, hot) {
@@ -164,29 +203,35 @@ export class Squad {
   // ---------- contact ----------
   fight(dt, men, foes, cen) {
     const M = this.mode, T = M.tac, main = foes[0], dist = flat(cen, main.pos), P = M.player, mine = this.auto ? null : this.order === 'follow' ? P.pos : this.anchor; this.path = null; this.alarm = M.time; this.objT = Math.min(this.objT, 20); if (this.auto && !this.support) this.obj = main.pos.clone();
-    const covered = u => u.order && u.order.type === 'cover';
+    const covered = u => u.order && u.order.type === 'cover', W = M.world, TH = W.houseAt(main.pos);
+    // the enemy sits in a house and we are close: break in
+    if (TH && !this.breach && TH.doors.length && (this.brT = (this.brT || 0) - dt) <= 0 && men.length > 1 && flat(cen, TH.mid) < 45 && (this.auto ? !this.support && !(this.house && W.houseAt(cen) === this.house) : this.order === 'move' && this.house === TH) && men.reduce((q, u) => q + u.supp, 0) / men.length < 0.7) { this.brT = rnd(18, 28); this.startBreach(TH, men, foes); men = men.filter(u => !this.breach.team.includes(u)); if (!men.length) return; }
+    // caught near an empty house: get inside and shoot from the windows for a while
+    if (this.auto && !this.house && !this.breach && !TH && (this.hsT = (this.hsT || 0) - dt) <= 0) { this.hsT = 25; if (Math.random() < (this.support ? 0.9 : 0.45)) { let b = null, bd = 26; for (const H of W.houses) { const d = flat(H.mid, cen); if (d < bd && H.win.length > 3 && flat(H.mid, main.pos) > 22 && !M.squads.some(q => q.house === H)) { bd = d; b = H; } } if (b) { this.house = b; this.garT = this.support ? rnd(50, 80) : rnd(20, 40); } } }
+    // we hold a house: fight from the windows until it is time to move on
+    if (this.house && !this.breach && TH !== this.house && flat(cen, this.house.mid) < 30) { this.garT -= dt; if (!this.auto || this.garT > 0) { this.garrison(men, foes); for (const u of men) u.coverFire = false; return; } this.house = null; this.manT = 0; }
     // 1. everybody gets behind something that really hides him from the main threat
     for (const u of men) {
       u.chk = (u.chk || 0) - dt; const o = u.order, leash = mine ? (this.order === 'follow' ? 24 : 18) : 0; let need = !covered(u);
-      if (!need && u.chk <= 0) { u.chk = rnd(1.6, 2.6); _e.set(o.cover.p.x, o.cover.p.y + 0.8, o.cover.p.z); if (M.los(main.eye, _e)) need = true; else if (!o.pk && flat(u.pos, o.point) < 1.5) { o.pk = T.peek(o.cover, main.eye); if (!o.pk && !this.support) { need = true; u.nudge = true; } } else if (o.pk && !o.pk.up && !M.los(_e.set(o.pk.x, o.cover.p.y + 1.35, o.pk.z), main.eye)) o.pk = T.peek(o.cover, main.eye); if (leash && flat(o.point, mine) > leash + 5) need = true; }
+      if (!need && u.chk <= 0) { u.chk = rnd(1.6, 2.6); _e.set(o.cover.p.x, o.cover.p.y + 0.8, o.cover.p.z); if (M.los(main.eye, _e)) need = true; else if (!o.pk && u.gap(o.point) < 1.5) { o.pk = T.peek(o.cover, main.eye); if (!o.pk && !this.support) { need = true; u.nudge = true; } } else if (o.pk && !o.pk.up && !M.los(_e.set(o.pk.x, o.cover.p.y + 1.35, o.pk.z), main.eye)) o.pk = T.peek(o.cover, main.eye); if (leash && flat(o.point, mine) > leash + 5) need = true; }
       if (!need || (u.order && u.order.type === 'prone' && u.chk > 0)) continue;
       let here = leash && flat(u.pos, mine) > leash ? mine : u.pos; const dm = flat(u.pos, main.pos); if (u.nudge && !leash && dm > 25) here = V(u.pos.x + (main.pos.x - u.pos.x) / dm * 11, 0, u.pos.z + (main.pos.z - u.pos.z) / dm * 11); u.nudge = false;
-      const r = T.pick(u, here, leash && here === mine ? 14 : 17, foes); if (r) this.give(u, r, true); else { u.order = { type: 'prone', point: leash && here === mine ? this.ring(mine, men.indexOf(u), 6) : u.pos.clone() }; } u.chk = rnd(1.6, 2.6);
+      const r = T.pick(u, here, leash && here === mine ? 14 : 17, foes); if (r) this.give(u, r, true); else { u.order = { type: 'prone', point: leash && here === mine ? this.ring(mine, men.indexOf(u), 6) : spotOf(u) }; } u.chk = rnd(1.6, 2.6);
     }
     // 2. losing badly: pull back once
-    this.backT -= dt; const n = men.length; if (this.auto && n <= this.start / 2 && foes.length >= n + 1 && this.backT <= 0 && M.enemyLeft > 3) { this.backT = 60; const k = 22 / (dist || 1), c = M.world.place(V(cen.x - (main.pos.x - cen.x) * k, 0, cen.z - (main.pos.z - cen.z) * k)); let any = false; for (const u of men) { const r = T.pick(u, c, 13, foes); if (r) { this.give(u, r, true); any = true; } } if (any) { this.manT = rnd(12, 18); if (this.team === 0) M.callout(men[0], 'Falling back!'); return; } }
+    this.backT -= dt; const n = men.length; if (this.auto && n <= this.start / 2 && foes.length >= n + 1 && this.backT <= 0 && M.enemyLeft > 3) { this.backT = 60; this.house = null; const k = 22 / (dist || 1), c = M.world.place(V(cen.x - (main.pos.x - cen.x) * k, 0, cen.z - (main.pos.z - cen.z) * k)); let any = false; for (const u of men) { const r = T.pick(u, c, 13, foes); if (r) { this.give(u, r, true); any = true; } } if (any) { this.manT = rnd(12, 18); if (this.team === 0) M.callout(men[0], 'Falling back!'); return; } }
     // 3. fire and movement: half the squad shoots, the other half makes one short dash, then they swap
-    const moving = men.filter(u => u.order.dash && flat(u.pos, u.order.point) > 1.5); for (const u of men) u.coverFire = moving.length > 0 && !moving.includes(u);
-    this.manT -= dt; const stale = M.time - (M.lastHit || 0) > 25, push = this.auto ? !this.support || stale || dist > 80 || M.enemyLeft <= 3 : this.order === 'move' && flat(cen, this.anchor) > 9;
+    const moving = men.filter(u => u.order.dash && u.gap(u.order.point) > 1.5); for (const u of men) u.coverFire = moving.length > 0 && !moving.includes(u);
+    this.manT -= dt; const stale = M.time - (M.lastHit || 0) > 16, push = this.auto ? !this.support || stale || dist > 80 || M.enemyLeft <= 3 : this.order === 'move' && flat(cen, this.anchor) > 9;
     if (this.manT > 0 || !push || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
     const g = men.filter(u => u.ft === this.turn), team = g.length ? g : men, tc = V(); for (const u of team) tc.add(u.pos); tc.divideScalar(team.length); T.budget--;
-    let goal = main.pos; if (!this.auto) goal = this.anchor; else if (this.turn === 'B' && dist > 30 && n >= 3) { // the second team works its way round the side
+    let goal = main.pos; if (!this.auto) goal = this.anchor; else if (this.turn === 'B' && dist > 30 && n >= 3 && !TH) { // the second team works its way round the side
       if (!this.side) { this.side = Math.random() < 0.5 ? 1 : -1; if (this.team === 0) M.callout(team[0], `Going ${this.side > 0 ? 'right' : 'left'}, cover me!`); } const dx = (main.pos.x - cen.x) / dist, dz = (main.pos.z - cen.z) / dist, w = clamp(dist * 0.6, 22, 45); goal = M.world.place(V(main.pos.x - dz * this.side * w - dx * 8, 0, main.pos.z + dx * this.side * w - dz * 8)); if (flat(tc, goal) < 12) goal = main.pos; }
     const R = T.route(tc, goal, foes.map(f => f.eye)); let sent = 0;
-    for (const reach of stale ? [24, 16, 11] : [17, 11, 24]) { const c = this.along(R, Math.min(R.len, reach), 0); for (const u of team) { if (u.order.dash && flat(u.pos, u.order.point) > 1.5) continue; const r = T.pick(u, c, 9, foes, 1e9, 7); if (r && r.c !== u.cover && flat(r.c.p, goal) < flat(u.pos, goal) - 3) { this.give(u, r, true); sent++; } } if (sent) break; }
+    for (const reach of stale || TH ? [24, 16, 11] : [17, 11, 24]) { const c = this.along(R, Math.min(R.len, reach), 0); for (const u of team) { if (u.order.dash && u.gap(u.order.point) > 1.5) continue; const r = T.pick(u, c, 9, foes, 1e9, 7); if (r && r.c !== u.cover && flat(r.c.p, goal) < flat(u.pos, goal) - 3) { this.give(u, r, true); sent++; } } if (sent) break; }
     // nothing to hide behind up there: sprint a few metres and drop flat
     if (!sent && (dist > 24 || !this.auto)) team.forEach((u, i) => { if (u.supp > 0.7) return; if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'prone', point: this.along(R, Math.min(R.len, rnd(10, 14)), (i - (team.length - 1) / 2) * 3.5), dash: true }; u.chk = rnd(4, 6.5); sent++; });
-    this.turn = this.turn === 'A' ? 'B' : 'A'; this.manT = sent ? (stale ? rnd(1.5, 3) : rnd(3, 5.5)) : 1.5; if (sent && this.team === 0 && Math.random() < 0.6) M.callout(team[0], Math.random() < 0.5 ? 'Moving, cover me!' : 'Moving up!');
+    this.turn = this.turn === 'A' ? 'B' : 'A'; this.manT = sent ? (stale || TH ? rnd(1.2, 2.5) : rnd(2.2, 4.2)) : 1.5; if (sent && this.team === 0 && Math.random() < 0.6) M.callout(team[0], Math.random() < 0.5 ? 'Moving, cover me!' : 'Moving up!');
   }
 }
 
@@ -196,39 +241,41 @@ export function aiUpdate(M, u, dt) {
   if (u.downed) { downedUpdate(M, u, dt); return; }
   u.supp = Math.max(0, u.supp - dt * 0.3); const sq = u.squad, now = M.time, W = M.world;
   look(M, u, dt); if (sq && (sq.thinkT -= dt / Math.max(1, sq.alive().length)) <= 0) { sq.thinkT = 0.5; sq.think(0.5); }
-  const o = u.order || (u.order = { type: 'kneel', point: u.pos.clone() }), threat = sq && sq.threat, fresh = threat && now - threat.t < 12;
+  const o = u.order || (u.order = { type: 'kneel', point: spotOf(u) }), threat = sq && sq.threat, fresh = threat && now - threat.t < 12;
 
   // ---------- where to go ----------
-  let goal = o.point || null, speed = 0, tol = 0.55, crouch = 0, prone = false; const left = goal ? flat(u.pos, goal) : 0;
+  let goal = o.point || null, speed = 0, tol = 0.55, crouch = 0, prone = false; const left = goal ? u.gap(goal) : 0;
   if (o.type === 'revive') {
     const pt = o.target; if (!pt.downed || pt.dead) { u.order = null; if (u.reviving) { u.reviving = null; } return pose(M, u, dt, 0); }
-    if (flat(u.pos, pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= 4) { M.revive(pt, u); u.order = null; u.reviving = null; } }
+    if (u.gap(pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= 4) { M.revive(pt, u); u.order = null; u.reviving = null; } }
   } else {
     if (u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
-    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.2 : left > 4 ? 3.8 : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
+    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.2 : left > 4 ? 3.8 : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else if (o.type === 'clear') { speed = u.seen > 0 && u.target ? 1.3 : left > 9 ? 5 : 3; tol = 0.6; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
     // caught in the open with rounds cracking past: hit the dirt for a moment instead of jogging on
     u.dirt = (u.dirt || 0) - dt; u.dirtCd = (u.dirtCd || 0) - dt; if (far && left > 6 && u.supp > 0.6 && u.dirtCd <= 0) { u.dirt = rnd(1.2, 2.6); u.dirtCd = 6; } if (u.dirt > 0) { prone = true; speed = 0; }
   }
   // ---------- hiding and coming up to shoot ----------
-  let exposed = o.type !== 'cover', lean = null; const atCover = o.type === 'cover' && (flat(u.pos, o.point) < 0.7 || (u.leaning && flat(u.pos, o.point) < 3));
+  let exposed = o.type !== 'cover', lean = null; const atCover = o.type === 'cover' && (u.gap(o.point) < 0.7 || (u.leaning && u.gap(o.point) < 3));
   if (atCover) {
     if (fresh && o.pk && u.reloadT <= 0) {
       if (u.show > 0) { u.show -= dt; exposed = true; if (o.pk.up) crouch = 0; else { lean = o.pk; crouch = 0.35; } if (u.supp > 0.75 || u.show <= 0) { u.show = 0; u.hide = rnd(0.6, 1.6) * (u.coverFire ? 0.45 : 1) + u.supp * 1.5; } }
       else { u.hide -= dt; crouch = 1; if (u.hide <= 0) { u.show = rnd(1.5, 3) * (u.coverFire ? 1.6 : 1); u.burst = 0; u.burstGap = rnd(0, 0.15); } if (u.mag < 11 && u.reloadT <= 0) u.reloadT = 2.5; }
     } else crouch = 1;
-    if (lean) { goal = lean; speed = 3; tol = 0.3; u.leaning = true; } else if (u.leaning) { goal = o.point; speed = 3.6; tol = 0.4; if (flat(u.pos, o.point) < 0.5) u.leaning = false; }
+    if (lean) { goal = lean; speed = 3; tol = 0.3; u.leaning = true; } else if (u.leaning) { goal = o.point; speed = 3.6; tol = 0.4; if (u.gap(o.point) < 0.5) u.leaning = false; }
   } else u.leaning = false;
   // a grenade beats every other plan
-  for (const n of M.nades) if (n.t < 2.6 && flat(n.pos, u.pos) < 7.5 && Math.abs(n.pos.y - u.pos.y) < 3) { const d = flat(n.pos, u.pos) || 1; goal = _b.set(u.pos.x + (u.pos.x - n.pos.x) / d * 5, 0, u.pos.z + (u.pos.z - n.pos.z) / d * 5); speed = 6; tol = 0.3; crouch = 0; prone = false; exposed = false; if (u.team === 0 && !u.yell) { u.yell = true; M.callout(u, 'Grenade!'); } }
+  for (const n of M.nades) if (n.t < 2.6 && flat(n.pos, u.pos) < 7.5 && Math.abs(n.pos.y - u.pos.y) < 2.6 && (flat(n.pos, u.pos) < 1.5 || M.los(_a.copy(n.pos).setY(n.pos.y + 0.4), u.chest(_e)))) { const d = flat(n.pos, u.pos) || 1; goal = _b.set(u.pos.x + (u.pos.x - n.pos.x) / d * 5, 0, u.pos.z + (u.pos.z - n.pos.z) / d * 5); goal.up = W.upper(u.pos); if (W.onStairs(u.pos)) goal.up = null; speed = 6; tol = 0.3; crouch = 0; prone = false; exposed = false; if (u.team === 0 && !u.yell) { u.yell = true; M.callout(u, 'Grenade!'); } }
   if (prone && !(o.type === 'prone' || u.dirt > 0)) prone = false;
 
   // ---------- walking ----------
   let moving = 0; u.vel.set(0, 0, 0);
+  if (o.type === 'revive') { if (goal) goal.up = W.upper(goal); } if (prone && W.onStairs(u.pos)) prone = false;
   if (goal && speed > 0) {
     let dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz);
-    if (d > tol) {
-      u.navT = (u.navT || 0) - dt; const jump = !u.navGoal || Math.hypot(u.navGoal.x - goal.x, u.navGoal.z - goal.z) > 1.5;
-      if ((u.navT <= 0 || (jump && u.navT < 0.9)) && W.budget > 0) { u.navT = 1.2 + Math.random() * 0.6; u.navGoal = { x: goal.x, z: goal.z }; u.route = W.path(u.pos, goal); if (u.route) W.budget--; }
+    if (u.gap(goal) > tol) {
+      d = d || 1;
+      u.navT = (u.navT || 0) - dt; const jump = !u.navGoal || Math.hypot(u.navGoal.x - goal.x, u.navGoal.z - goal.z) > 1.5 || u.navGoal.up !== (goal.up || null);
+      if ((u.navT <= 0 || (jump && u.navT < 0.9)) && W.budget > 0) { u.navT = 1.2 + Math.random() * 0.6; u.navGoal = { x: goal.x, z: goal.z, up: goal.up || null }; u.route = W.walk(u.pos, goal); if (u.route) W.budget--; }
       while (u.route && u.route.length && flat(u.pos, u.route[0]) < 0.45) u.route.shift(); const w = u.route && u.route[0]; if (w) { dx = w.x - u.pos.x; dz = w.z - u.pos.z; d = Math.hypot(dx, dz) || 1; }
       const sp = prone ? Math.min(speed, 0.9) : speed * (u.prone > 0.4 ? 0.25 : 1), x0 = u.pos.x, z0 = u.pos.z; let vx = dx / d, vz = dz / d;
       for (const q of sq.members) if (q !== u && active(q)) { const ex = u.pos.x - q.pos.x, ez = u.pos.z - q.pos.z, e = Math.hypot(ex, ez); if (e < 1.5 && e > 0.01) { vx += ex / e * (1.5 - e) * 0.7; vz += ez / e * (1.5 - e) * 0.7; } }
@@ -267,10 +314,10 @@ function shootUpdate(M, u, dt, may, moving, threat, fresh) {
     u.aimT = has ? Math.min(1, (u.aimT || 0) + 0.12) : 0;
     const err = (0.003 + (1 - u.skill) * 0.0095) * (1 - 0.45 * u.aimT) + u.supp * 0.01 + (moving > 1 ? 0.012 : 0) - (u.prone > 0.5 ? 0.0015 : 0) + (t && Math.hypot(t.vel.x, t.vel.z) > 2 ? 0.006 : 0) + (t && (t.crouch > 0.5 || t.prone > 0.5) ? 0.003 : 0) + d * 0.00005 + (blind ? 0.02 : 0);
     const dir = aim.sub(eye).normalize(); dir.x += gauss() * err; dir.y += gauss() * err * 0.8; dir.z += gauss() * err; dir.normalize();
-    M.shoot(u, eye, dir, t === M.player ? 9 + u.skill * 9 : 34 + u.skill * 8, Math.random() < 0.5); M.audio.gunshot(eye); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
+    M.shoot(u, eye, dir, t === M.player ? 9 + u.skill * 9 : 40 + u.skill * 8, Math.random() < 0.5); M.audio.gunshot(eye); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
     if (u.mag <= 0) { u.reloadT = 2.6; u.burst = 0; u.show = 0; u.hide = 2.8; if (u.team === 0 && Math.random() < 0.5) M.callout(u, 'Reloading!'); }
   } } else if ((u.burstGap -= dt) <= 0) { u.burst = blind ? 2 + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 3); u.burstGap = (blind ? (u.coverFire ? 0.9 : 2.2) : 0.35) * (u.coverFire ? 0.6 : 1) + Math.random() * 0.7 + u.supp; }
-  if (!u.nadeUsed && threat && !has && d > 10 && d < 30 && Math.random() < dt * 0.12) { u.nadeUsed = true; M.throwNade(u.eye(V()), _a.set(dx, 0, dz).normalize().setY(0.38).normalize(), u); if (u.team === 0) M.callout(u, 'Frag out!'); }
+  if (!u.nadeUsed && threat && !has && d > 10 && d < 30 && Math.random() < dt * 0.12 && !M.world.houseAt(u.pos)) { u.nadeUsed = true; M.throwNade(u.eye(V()), _a.set(dx, 0, dz).normalize().setY(0.38).normalize(), u); if (u.team === 0) M.callout(u, 'Frag out!'); }
 }
 
 function pose(M, u, dt, moving) {

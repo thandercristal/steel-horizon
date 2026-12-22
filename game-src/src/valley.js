@@ -33,7 +33,7 @@ export function buildValley(scene, hq) {
     for (const s of SITES) h = s.y + (h - s.y) * smooth(s.r, s.r + s.b, Math.hypot(x - s.x, z - s.z)); return h;
   };
   const terrain = new Terrain({ size: S, segments: hq ? 260 : 200, heightFn: hf, colorFn: c => c.setRGB(1, 1, 1) }), gy = (x, z) => terrain.height(x, z);
-  const W = new BoxWorld(S, gy), cover = [], prints = [], trees = [], cov = (x, z, h) => cover.push({ p: new THREE.Vector3(x, gy(x, z), z), h, taken: null });
+  const W = new BoxWorld(S, gy), cover = [], prints = [], trees = [], cov = (x, z, h) => { const c = { p: new THREE.Vector3(x, gy(x, z), z), h, taken: null }; cover.push(c); return c; };
   const siteD = (x, z) => { let m = 1e9; for (const s of SITES) m = Math.min(m, Math.hypot(x - s.x, z - s.z) - s.r); return m; };
 
   // ---------- ground picture: base colors, fields, roads ----------
@@ -82,23 +82,31 @@ export function buildValley(scene, hq) {
   const win = (c, w = 1.1) => ({ c, w, y0: 0.95, y1: 2.2 }), door = c => ({ c, w: 1.6, y0: 0, y1: 2.25 });
   function corners(F, w, d) { for (const [x, z] of [[-w / 2 - 0.7, -d / 2 + 0.9], [w / 2 + 0.7, d / 2 - 0.9], [-w / 2 + 0.9, d / 2 + 0.7], [w / 2 - 0.9, -d / 2 - 0.7], [w / 2 + 0.7, -d / 2 + 0.9], [-w / 2 - 0.7, d / 2 - 0.9]]) { const p = F.T(x, z); cov(p[0], p[1], 3); } }
   function print(F, w, d) { const a = F.T(-w / 2, -d / 2), b = F.T(w / 2, d / 2); prints.push({ x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), z0: Math.min(a[1], b[1]), z1: Math.max(a[1], b[1]) }); }
+  // tell the soldiers about a building: its rooms, doors, windows and stairs
+  const enter = (F, w, d, y, fl, doors) => {
+    const a = w / 2, b = d / 2, P = (x, z) => { const p = F.T(x, z); return { x: p[0], z: p[1] }; }, R = (x0, x1, z0, z1) => { const p = P(x0, z0), q = P(x1, z1); return { x0: Math.min(p.x, q.x), x1: Math.max(p.x, q.x), z0: Math.min(p.z, q.z), z1: Math.max(p.z, q.z) }; };
+    const H = W.addHouse({ ...R(-a, a, -b, b), y, fl, mid: P(0.5, 0.5), win: [], rooms: [[P(a - 1.5, 0.5), P(-a + 1.5, b - 1.5), P(a - 1.5, -b + 1.5), P(0.5, b - 1.5)]], doors: doors.map(([c, s]) => ({ in: P(c, s * (b - 1.5)), at: P(c, s * b), side: [P(c - 1.5, s * (b + 0.75)), P(c + 1.5, s * (b + 0.75)), P(c - 2.6, s * (b + 0.8)), P(c + 2.6, s * (b + 0.8))] })) });
+    H.window = (x, z, nx, nz, lvl) => { const p = P(x, z), n = P(nx, nz), o = P(0, 0); let c; if (lvl) { c = { p: new THREE.Vector3(p.x, y + FH, p.z), h: 0.95, taken: null }; c.p.up = H; cover.push(c); } else c = cov(p.x, p.z, 0.95); c.house = H; c.nx = n.x - o.x; c.nz = n.z - o.z; H.win.push(c); };
+    if (fl > 1) { const sx = -a + 1.5, hx = sx + 2.95, sz = -b + 0.3, hz = sz + 1.35; H.zone = R(-a, hx, -b, hz + 0.25); H.strip = R(-a, sx + 0.1, -b, hz - 0.1); H.hole = R(sx - 0.33, hx + 0.1, -b - 1, hz + 0.4); H.foot = [P(sx, hz + 0.85), P(sx - 0.6, sz + 0.68)]; H.exit = P(hx + 0.5, sz + 0.68); H.corners = [P(hx + 0.5, hz + 0.55), P(sx - 0.55, hz + 0.55)]; H.inHole = (x, z) => x > sx - 0.4 && x < hx + 0.2 && z < hz + 0.4; H.rooms.push([P(a - 1.3, 0.5), P(-a + 1.4, b - 1.4), P(a - 1.3, -b + 1.3), P(0, b - 1.4)].map(q => Object.assign(q, { up: H }))); }
+    return H;
+  };
   const clash = (cx, cz, w, d, f, m = 1.2) => { if (f % 2) [w, d] = [d, w]; return prints.some(p => cx - w / 2 - m < p.x1 && cx + w / 2 + m > p.x0 && cz - d / 2 - m < p.z1 && cz + d / 2 + m > p.z0); };
 
   // w and d must be even, cx and cz whole numbers (keeps doors lined up with the path grid)
   function house(cx, cz, f, w, d, fl, st) {
     const F = frame(cx, cz, gy(cx, cz) + 0.02, f), a = w / 2, b = d / 2, two = fl > 1, top = 0.12 + fl * FH, trim = { c: st.trim, sh: st.sh }; print(F, w, d); corners(F, w, d);
     F.bx(-a, a, -1.2, 0.12, -b, b, st.floor || '#7d6248', { walk: true }); F.bx(-a - 0.06, a + 0.06, -1.2, 0.5, b, b + 0.06, st.base); F.bx(-a - 0.06, a + 0.06, -1.2, 0.5, -b - 0.06, -b, st.base); F.bx(-a - 0.06, -a, -1.2, 0.5, -b, b, st.base); F.bx(a, a + 0.06, -1.2, 0.5, -b, b, st.base);
-    const dc = -a + 2.5 + Math.floor(rng() * (w - 5)), xs = []; for (let x = -a + 1.6; x <= a - 1.5; x += 2.4) xs.push(x); const back = 0.5 * (rng() < 0.5 ? -1 : 1), sx = -a + T + 1.2, sz = -b + T;
+    let H; const dc = -a + 2.5 + Math.floor(rng() * (w - 5)), xs = []; for (let x = -a + 1.6; x <= a - 1.5; x += 2.4) xs.push(x); const back = 0.5 * (rng() < 0.5 ? -1 : 1), sx = -a + T + 1.2, sz = -b + T;
     for (let i = 0; i < fl; i++) {
       const y = 0.12 + i * FH, front = i ? xs.map(x => win(x)) : [door(dc), ...xs.filter(x => Math.abs(x - dc) > 2.05).map(x => win(x))];
-      const rear = i || !two ? xs.map(x => win(x)).filter(o => i || Math.abs(o.c - back) > 2) : xs.filter(x => x > sx + 4.4).map(x => win(x)); if (!i) { const c = two ? a - 2.5 + (a % 1) : back; const q = rear.filter(o => Math.abs(o.c - c) > 2.05); rear.length = 0; rear.push(door(c), ...q); }
+      const rear = i || !two ? xs.map(x => win(x)).filter(o => i || Math.abs(o.c - back) > 2) : xs.filter(x => x > sx + 4.4).map(x => win(x)); if (!i) { const c = two ? a - 2.5 + (a % 1) : back; const q = rear.filter(o => Math.abs(o.c - c) > 2.05); rear.length = 0; rear.push(door(c), ...q); H = enter(F, w, d, F.v(0, 0.12, 0)[1], fl, [[dc, 1], [c, -1]]); }
       wall(F, 'x', -a, a, b - T, b, y, FH, st.wall, front, trim, 1); wall(F, 'x', -a, a, -b, -b + T, y, FH, st.wall, rear, trim, -1);
       const side = d > 7 ? [win(b * 0.4), win(-b * 0.4 + (two ? 0.6 : 0))] : [win(0.2)]; wall(F, 'z', -b + T, b - T, -a, -a + T, y, FH, st.wall, side, trim, -1); wall(F, 'z', -b + T, b - T, a - T, a, y, FH, st.wall, side, trim, 1);
-      if (!i) { for (const o of front.concat(rear.map(o => ({ ...o, r: 1 })))) if (o.y0) { const p = F.T(o.c, o.r ? -b + T + 0.7 : b - T - 0.7); cov(p[0], p[1], 0.95); } for (const o of side) for (const s of [-1, 1]) { const p = F.T(s * (a - T - 0.7), o.c); cov(p[0], p[1], 0.95); } }
+      for (const [l, q] of [[front, 1], [rear, -1]]) for (const o of l) { const z = q * (b - T - 0.7); if (o.y0 && !(i && H.inHole(o.c, z))) H.window(o.c, z, 0, q, i); } for (const o of side) for (const q of [-1, 1]) { const x = q * (a - T - 0.7); if (!(i && H.inHole(x, o.c))) H.window(x, o.c, q, 0, i); }
       const c0 = y + FH - 0.2, c1 = y + FH, wood = '#8a6c4c'; // ceiling, with a stair hole on the lower floor
       if (two && i === 0) {
         const hx = sx + 2.95, hz = sz + 1.35; F.bx(-a + T, sx, c0, c1, -b + T, b - T, wood, { walk: true }); F.bx(hx, a - T, c0, c1, -b + T, b - T, wood, { walk: true }); F.bx(sx, hx, c0, c1, hz, b - T, wood, { walk: true });
-        for (let s = 0; s < 9; s++) F.bx(sx + s * 0.31, sx + (s + 1) * 0.31 + 0.02, 0.12, 0.12 + (s + 1) * 0.31, sz, hz, s % 2 ? '#7a5c40' : '#84664a', { walk: true });
+        for (let s = 0; s < 9; s++) F.bx(sx + s * 0.31, s === 8 ? hx + 0.02 : sx + (s + 1) * 0.31 + 0.02, 0.12, 0.12 + (s + 1) * 0.31, sz, hz, s % 2 ? '#7a5c40' : '#84664a', { walk: true });
         F.bx(sx, hx, c1 + 0.8, c1 + 0.88, hz, hz + 0.07, '#5d442e'); for (let s = 0; s < 4; s++) F.bx(sx + s * 0.95, sx + s * 0.95 + 0.06, c1, c1 + 0.8, hz, hz + 0.06, '#5d442e'); F.bx(sx, hx, c1, c1 + 0.9, hz, hz + 0.07, null, true);
       } else F.bx(-a + T, a - T, c0, c1, -b + T, b - T, wood, { walk: true });
     }
@@ -109,6 +117,7 @@ export function buildValley(scene, hq) {
   function barn(cx, cz, f, w = 12, d = 18) {
     const F = frame(cx, cz, gy(cx, cz) + 0.02, f), a = w / 2, b = d / 2, c = '#7c4a34', big = { c: 0.5, w: 4, y0: 0, y1: 3.4 }; print(F, w, d); corners(F, w, d); F.bx(-a, a, -1.2, 0.08, -b, b, '#8b7a58', { walk: true });
     for (const [p, q, o] of [[b - T, b, 1], [-b, -b + T, -1]]) wall(F, 'x', -a, a, p, q, 0.08, 4.2, c, [big], { c: '#d8d2c2' }, o); for (const [p, q, o] of [[-a, -a + T, -1], [a - T, a, 1]]) wall(F, 'z', -b + T, b - T, p, q, 0.08, 4.2, c, [win(-4), win(4)], { c: '#d8d2c2' }, o);
+    { const H = enter(F, w, d, F.v(0, 0.08, 0)[1], 1, [[big.c, 1], [big.c, -1]]); for (const D of H.doors) D.side = D.side.map((q, i) => { const k = [-2.7, 2.7, -3.8, 3.8][i], p = F.T(big.c + k, (D === H.doors[0] ? 1 : -1) * (b + 0.75)); return { x: p[0], z: p[1] }; }); for (const q of [-1, 1]) for (const z of [-4, 4]) if (![[-1, -4], [1, 4]].some(e => e[0] === q && e[1] === z)) H.window(q * (a - T - 0.7), z, q, 0, 0); }
     const R = frame(cx, cz, gy(cx, cz) + 0.02, (f + 1) % 4); gable(R, d, w, 4.28, 3.6, '#6d5a52', c);
     for (const [x, z] of [[-a + 1.6, -4], [-a + 1.6, -2.5], [a - 1.6, 3], [a - 1.6, 4.6]]) F.bx(x - 0.9, x + 0.9, 0.08, 1.2, z - 0.7, z + 0.7, '#c2a255', true); { const p = F.T(-a + 1.6, -1); cov(p[0], p[1], 1.2); const q = F.T(a - 1.6, 1.6); cov(q[0], q[1], 1.2); }
   }

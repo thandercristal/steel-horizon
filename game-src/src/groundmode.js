@@ -32,6 +32,7 @@ class Unit {
     this.cover = null; this.coverT = 0; this.skill = 0.5; this.lastSeenPos = new THREE.Vector3(); this.stuckT = 0;
     this.mag = 30; this.reloadT = 0;
   }
+  gap(goal) { return this.mode.world.gap(this.pos, goal); }
   eye(out) { return out.set(this.pos.x, this.pos.y + (1.55 - this.crouch * 0.5) * (1 - this.prone) + 0.42 * this.prone, this.pos.z); }
   chest(out) { return out.set(this.pos.x, this.pos.y + (1.2 - this.crouch * 0.45) * (1 - this.prone) + 0.28 * this.prone, this.pos.z); }
   hitParts() { // spheres: [center, radius, damage multiplier]
@@ -286,8 +287,8 @@ export class GroundMode {
     }
   }
 
-  throwNade(from, dir, owner) {
-    const n = { pos: from.clone(), vel: dir.clone().multiplyScalar(17).add(new THREE.Vector3(0, 4, 0)), t: 3.0, owner };
+  throwNade(from, dir, owner, vel = null, t = 3.0) {
+    const n = { pos: from.clone(), vel: vel || dir.clone().multiplyScalar(17).add(new THREE.Vector3(0, 4, 0)), t, owner };
     n.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshLambertMaterial({ color: 0x3b4a2c })); this.scene.add(n.mesh);
     this.nades.push(n);
   }
@@ -379,15 +380,15 @@ export class GroundMode {
     const L = inp.layouts.ground;
     // squad orders
     const F = this.friends, lead = F.alive()[0];
-    if (B.oFollow.pressed) { F.order = 'follow'; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Roger, on you.'); }
-    if (B.oHold.pressed) { F.order = 'hold'; F.anchor.copy(p.pos); for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Copy, holding here.'); }
+    if (B.oFollow.pressed) { F.order = 'follow'; F.house = F.breach = null; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, 'Roger, on you.'); }
+    if (B.oHold.pressed) { F.order = 'hold'; F.anchor.copy(p.pos); F.breach = null; F.house = this.world.houseAt(p.pos); for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null; this.callout(lead, F.house ? 'Copy, taking the windows.' : 'Copy, holding here.'); }
     if (B.oMove.pressed) {
       const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.camera.getWorldDirection(new THREE.Vector3());
       const hit = this.raycast(o, d, 250, p);
-      const pt = o.addScaledVector(d, Math.min(hit.t, 250) - 1.5);
-      F.order = 'move'; F.anchor.set(pt.x, 0, pt.z);
+      const H = this.world.houseAt({ x: o.x + d.x * (hit.t + 0.3), z: o.z + d.z * (hit.t + 0.3) }, 0.5), pt = o.addScaledVector(d, Math.min(hit.t, 250) - 1.5);
+      F.order = 'move'; F.anchor.set(pt.x, 0, pt.z); F.breach = null; F.house = H; if (H) F.anchor.set(H.mid.x, 0, H.mid.z);
       for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null;
-      const b = this.bearing(pt); this.callout(lead, `Moving to position, ${b.d} meters.`);
+      const b = this.bearing(pt); this.callout(lead, H ? `Copy, we're taking that house, ${b.d} meters.` : `Moving to position, ${b.d} meters.`);
       this.markers.push({ unit: null, pos: pt.clone(), t: 3, order: true });
     }
     for (const [b, k] of [[B.oFollow, 'follow'], [B.oHold, 'hold'], [B.oMove, 'move']]) b.e.classList.toggle('cur', this.friends.order === k);

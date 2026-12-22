@@ -4,7 +4,7 @@ const CELL = 8, STEP = 0.5, STAIR = 0.85; // STAIR: how far up a walkable top ca
 export class BoxWorld {
   constructor(size, height) {
     this.size = size; this.half = size / 2; this.height = height; this.n = Math.ceil(size / CELL); this.boxes = [];
-    this.cells = Array.from({ length: this.n * this.n }, () => []); this.stamp = 0; this.nav = null;
+    this.cells = Array.from({ length: this.n * this.n }, () => []); this.stamp = 0; this.nav = null; this.houses = []; this.hg = new Map();
   }
   ci(v) { const i = Math.floor((v + this.half) / CELL); return i < 0 ? 0 : i >= this.n ? this.n - 1 : i; }
   add(b) {
@@ -52,6 +52,26 @@ export class BoxWorld {
   }
   // is there room for a person standing at (x, z) with feet at y?
   room(x, z, y, r = 0.3) { for (const b of this.near(x, z)) if (b.y1 > y + STEP && b.y0 < y + 1.7 && x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return false; return true; }
+
+  // ---------- houses: which one a place is in, which floor, and how to walk between floors ----------
+  // house: {x0,x1,z0,z1, y floor height, fl floors, mid, doors, win, rooms[floor], and with two floors: zone, hole, foot[2], exit, corners[2]}
+  addHouse(h) { this.houses.push(h); for (let j = this.ci(h.z0 - 1); j <= this.ci(h.z1 + 1); j++) for (let i = this.ci(h.x0 - 1); i <= this.ci(h.x1 + 1); i++) { const k = j * this.n + i; (this.hg.get(k) || this.hg.set(k, []).get(k)).push(h); } return h; }
+  houseAt(p, m = 0) { const l = this.hg.get(this.ci(p.z) * this.n + this.ci(p.x)); if (l) for (const h of l) if (p.x > h.x0 - m && p.x < h.x1 + m && p.z > h.z0 - m && p.z < h.z1 + m) return h; return null; }
+  upper(p) { const h = this.houseAt(p); return h && h.fl > 1 && p.y > h.y + 2.9 ? h : null; } // the house whose upper floor p is on
+  onStairs(p) { const h = this.houseAt(p), z = h && h.zone; return z && p.y < h.y + 2.9 && (p.y > h.y + 0.25 || (p.x > h.strip.x0 && p.x < h.strip.x1 && p.z > h.strip.z0 && p.z < h.strip.z1)) && p.x > z.x0 && p.x < z.x1 && p.z > z.z0 && p.z < z.z1 ? h : null; }
+  // distance to walk, roughly: being on the wrong floor counts as far away. goal.up = the house when the goal is upstairs
+  gap(p, goal) { return Math.hypot(p.x - goal.x, p.z - goal.z) + (this.upper(p) !== (goal.up || null) ? 7 : 0); }
+  upstairs(h, a, b) { // around the hole in the floor
+    const H = h.hole, hit = (p, q) => { let t0 = 0, t1 = 1; for (const [o, d, l, r] of [[p.x, q.x - p.x, H.x0, H.x1], [p.z, q.z - p.z, H.z0, H.z1]]) { if (Math.abs(d) < 1e-6) { if (o <= l || o >= r) return false; continue; } let u = (l - o) / d, v = (r - o) / d; if (u > v) [u, v] = [v, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, v); } return t0 < t1; };
+    const [c, e] = h.corners; let best = [b], bl = 1e9; for (const w of [[], [c], [e], [c, e], [e, c]]) { const l = [a, ...w, b]; let L = 0, ok = true; for (let i = 1; i < l.length; i++) { if (hit(l[i - 1], l[i])) ok = false; L += Math.hypot(l[i].x - l[i - 1].x, l[i].z - l[i - 1].z); } if (!ok) L += 100; if (L < bl) { bl = L; best = [...w, b]; } } return best;
+  }
+  // like path(), for any mix of floors
+  walk(p, goal) {
+    const up = goal.up || null, on = this.onStairs(p), cur = this.upper(p); if (!up && !cur && !on) return this.path(p, goal);
+    const G = (a, b) => this.path(a, b) || [{ x: b.x, z: b.z }], B = { x: goal.x, z: goal.z }, climb = a => [...G(a, up.foot[0]), up.foot[1], up.exit, ...this.upstairs(up, up.exit, B)];
+    if (cur && cur === up) return this.upstairs(up, p, B); if (on && on === up) return [up.exit, ...this.upstairs(up, up.exit, B)];
+    const h = cur || on, down = h ? [...(cur ? this.upstairs(h, p, h.exit) : []), h.foot[1], h.foot[0]] : []; const a = h ? h.foot[0] : p; return [...down, ...(up ? climb(a) : G(a, B))];
+  }
 
   // ---------- path-finding on a 1 m grid (ground level only) ----------
   buildNav() {

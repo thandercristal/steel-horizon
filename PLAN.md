@@ -8,8 +8,9 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v0.5 UI redesign: new menus, HUD and touch buttons (icons), movable/resizable buttons
 - [x] v0.6 new map (valley.js): European countryside, 1.2 km; roads, fields, treelines, ridges, a town with enterable buildings. The current village stays as a small map
 - [x] v0.6.1 infantry AI rebuilt: covered routes, short dashes, peek/lean/prone, covering fire, one objective per squad
-- [ ] v0.7 conquest: capture points, two armies, spawn at points you hold, map screen, 40-60 AI
-- [ ] v0.8 weapons and classes: MG, marksman, launcher, medic, pistol
+- [x] v0.6.2 buildings: AI uses stairs and upper windows, holds houses, clears them with grenades; Move order onto a house
+- [ ] v0.7 conquest: capture points, two armies, spawn at points you hold, map screen, 40-60 AI; AI morale, memory/hearing, squads working together
+- [ ] v0.8 weapons and classes: MG, marksman, launcher, medic, pistol; AI roles and smoke
 - [ ] v0.9 vehicles: transport truck/jeep with gun, then an armored vehicle
 - [ ] v1.0 combined arms: jets in the battle, airfield, ground attack, walk up and fly
 - [ ] later: night, rain, more maps, more jets, battle editor

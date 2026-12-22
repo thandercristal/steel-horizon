@@ -1,3 +1,4 @@
+import { aiUpdate as squadBrain } from './squadai.js';
 import * as THREE from 'three';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -29,7 +30,7 @@ class Game {
     window.onAndroidBack = () => { if (this.mode) { this.paused ? this.quit() : this.pause(); return true; } return false; };
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t));
-    window.__game = this;
+    window.__game = this; window.__ai = squadBrain;
   }
   saveSettings() {
     localStorage.setItem('sh-settings', JSON.stringify(this.settings));
