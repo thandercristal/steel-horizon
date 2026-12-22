@@ -90,19 +90,19 @@ export class Conquest {
 const M_place = (M, x, z) => M.world.place(V(x, 0, z));
 
 // ======================= cheap stand-ins for soldiers far away: all of one side in one pose = one draw call =======================
-import { makeSoldier, poseSoldier } from './models.js';
+import { buildSoldier, poseSoldier, soldierDetail, warmSoldiers } from './models.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const POSES = { stand: [0, 0, 0, 0, 0, 1, 0], run: [1.2, 1, 0.1, 0, 0, 0.4, 0], crouch: [0, 0, 1, 0, 0, 1, 0], prone: [0, 0, 0, 0, 0, 1, 1], dead: [0, 0, 0, 0, 2.5, 0, 0] };
 export class FarSoldiers {
   constructor(scene, max = 64) {
-    this.set = {}; this.m = new THREE.Matrix4(); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const t of [0, 1]) for (const k in POSES) { const s = makeSoldier(t ? 'red' : 'blue'); s.userData.fall = 'back'; poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
+    warmSoldiers(); this.set = {}; this.m = new THREE.Matrix4(); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    for (const t of [0, 1]) for (const k in POSES) { const s = buildSoldier(t ? 'red' : 'blue', 'rifleman'); s.userData.fall = 'back'; poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
       const im = this.set[t + k] = new THREE.InstancedMesh(mergeGeometries(l), mat, max); im.count = 0; im.frustumCulled = false; scene.add(im); s.traverse(o => o.geometry && o.geometry.dispose()); }
     this.max = max;
   }
-  sync(units, eye, dist) {
+  sync(units, eye, dist, near = 38) {
     for (const k in this.set) this.set[k].count = 0;
-    for (const u of units) { const far = u.pos.distanceToSquared(eye) > dist * dist; u.mesh.visible = !far; if (!far) continue; const v = Math.hypot(u.vel.x, u.vel.z), im = this.set[u.team + (u.dead || u.downed ? 'dead' : u.prone > 0.5 ? 'prone' : v > 1.5 ? 'run' : u.crouch > 0.5 ? 'crouch' : 'stand')]; if (im.count >= this.max) continue; this.m.makeRotationY(u.yaw).setPosition(u.mesh.position); im.setMatrixAt(im.count++, this.m); }
+    for (const u of units) { const d2 = u.pos.distanceToSquared(eye), far = d2 > dist * dist; u.mesh.visible = !far; if (!far) { const L = u.mesh.userData.lod, n = near * (L && L.on ? 1.08 : 0.95); soldierDetail(u.mesh, d2 < n * n); continue; } const v = Math.hypot(u.vel.x, u.vel.z), im = this.set[u.team + (u.dead || u.downed ? 'dead' : u.prone > 0.5 ? 'prone' : v > 1.5 ? 'run' : u.crouch > 0.5 ? 'crouch' : 'stand')]; if (im.count >= this.max) continue; this.m.makeRotationY(u.yaw).setPosition(u.mesh.position); im.setMatrixAt(im.count++, this.m); }
     for (const k in this.set) this.set[k].instanceMatrix.needsUpdate = true;
   }
 }

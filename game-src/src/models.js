@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeColored } from './world.js';
+import { buildSoldier as buildDetailed } from './soldiermodel.js';
 
 const V = (x, y) => new THREE.Vector2(x, y);
 
@@ -117,15 +118,22 @@ const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
 // every soldier of one side shares the same geometry, so new men can arrive without a hitch
 const TPL = {};
 export function makeSoldier(team, role = 'rifleman') {
-  const key = team + role, src = TPL[key] || (TPL[key] = buildSoldier(team, role)), M = new Map();
-  const copy = o => { const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : o.type === 'Group' ? new THREE.Group() : new THREE.Object3D(); c.position.copy(o.position); c.rotation.copy(o.rotation); c.castShadow = o.castShadow; M.set(o, c); for (const k of o.children) c.add(copy(k)); return c; };
+  const look = Math.floor(Math.random() * 6), key = team + role + look, src = TPL[key] || (TPL[key] = buildDetailed(team, role, look)), M = new Map();
+  const copy = o => { const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : o.type === 'Group' ? new THREE.Group() : new THREE.Object3D(); c.position.copy(o.position); c.rotation.copy(o.rotation); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; M.set(o, c); for (const k of o.children) c.add(copy(k)); return c; };
   const g = copy(src), P = src.userData.parts, f = o => M.get(o); g.userData.muzzle = f(src.userData.muzzle);
   g.userData.parts = { hips: f(P.hips), torso: f(P.torso), head: f(P.head), aim: f(P.aim), legs: P.legs.map(l => ({ leg: f(l.leg), shin: f(l.shin) })) };
-  g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right'; return g;
+  g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right';
+  // the same bones carry the detailed or the simple body, whichever suits the distance
+  const lk = team + role, low = LOW[lk] || (LOW[lk] = buildSoldier(team, role)), H = [], L = []; g.traverse(o => o.isMesh && H.push(o)); low.traverse(o => o.isMesh && L.push(o)); g.userData.lod = { on: true, m: H.map((m, i) => ({ m, hi: [m.geometry, m.material], lo: [L[i].geometry, L[i].material] })) }; return g;
 }
-function buildSoldier(team, role) {
+const LOW = {};
+// build every variant once while loading, so nothing stutters later
+export function warmSoldiers() { for (const t of ['blue', 'red']) for (const r of ['rifleman', 'gunner', 'medic', 'marksman', 'rocketeer']) for (let l = 0; l < 6; l++) { const k = t + r + l; TPL[k] = TPL[k] || buildDetailed(t, r, l); } }
+export function soldierDetail(g, on) { const l = g.userData.lod; if (!l || l.on === on) return; l.on = on; for (const e of l.m) [e.m.geometry, e.m.material] = on ? e.hi : e.lo; }
+// the simple soldier, used far away
+export function buildSoldier(team, role) {
   const C = team === 'blue'
-    ? { uni: 0x55603f, uni2: 0x48523a, vest: 0x3b4431, gear: 0x2f3628, helm: 0x4c5640, band: 0x2f6fd8 }
+    ? { uni: 0x66704a, uni2: 0x5a6341, vest: 0x525a3e, gear: 0x434a33, helm: 0x626c47, band: 0x2f6fd8 }
     : { uni: 0x9a8662, uni2: 0x86744f, vest: 0x6d5d42, gear: 0x564933, helm: 0x7a6849, band: 0xc0302a };
   const skin = 0xb88b6a, boot = 0x2b2620, gun = 0x26282c, glove = 0x2d2a26;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

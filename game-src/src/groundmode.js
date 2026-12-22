@@ -653,7 +653,7 @@ export class GroundMode {
     this.playerUpdate(dt); this.vehiclesUpdate(dt); this.map.update(this.player.pos);
     // soldiers far from you think and move in bigger steps
     this.frame++; const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (!this.cq || d2 < 14400 || (this.frame + i) % (d2 > 48400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
-    this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? 190 : 120);
+    { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(190, 85 * z) : 120, (this.game.settings.quality === 'high' ? 38 : 24) * z); }
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }
     this.markers = this.markers.filter(m => m.t > 0 && active(m.unit));
     // remove old bodies

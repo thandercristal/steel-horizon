@@ -3,10 +3,10 @@
 import * as THREE from 'three';
 
 const PI = Math.PI;
-const bx = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; };
-const cyl = (r, l, x, y, z, ax = 'x', n = 14, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, n); if (ax === 'x') g.rotateZ(PI / 2); else if (ax === 'z') g.rotateX(-PI / 2); g.translate(x, y, z); return g; };
+export const bx = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; };
+export const cyl = (r, l, x, y, z, ax = 'x', n = 14, r2 = r) => { const g = new THREE.CylinderGeometry(r2, r, l, n); if (ax === 'x') g.rotateZ(PI / 2); else if (ax === 'z') g.rotateX(-PI / 2); g.translate(x, y, z); return g; };
 // box with chamfered edges along its length (z)
-const cb = (w, h, d, x, y, z, c = 0.04, rx = 0) => { const a = w / 2, b = h / 2, s = new THREE.Shape([[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]].map(p => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * c, bevelEnabled: true, bevelThickness: c, bevelSize: 0, bevelSegments: 1 }); g.translate(0, 0, -(d - 2 * c) / 2); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
+export const cb = (w, h, d, x, y, z, c = 0.04, rx = 0) => { const a = w / 2, b = h / 2, s = new THREE.Shape([[-a + c, -b], [a - c, -b], [a, -b + c], [a, b - c], [a - c, b], [-a + c, b], [-a, b - c], [-a, -b + c]].map(p => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: d - 2 * c, bevelEnabled: true, bevelThickness: c, bevelSize: 0, bevelSegments: 1 }); g.translate(0, 0, -(d - 2 * c) / 2); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
 // side profile: points as [forward, up], pulled across the width; arches = [forward, up, radius] cut into the lower edge (which must be the first line, going forward)
 const side = (pts, w, x = 0, arches = [], y0 = 0) => {
   const s = new THREE.Shape(); s.moveTo(pts[0][0], pts[0][1]); for (const [f, u, r] of arches) { const h = Math.sqrt(Math.max(0, r * r - (y0 - u) ** 2)); s.lineTo(f - h, y0); s.absarc(f, u, r, PI + Math.asin((u - y0) / r) * 1, -Math.asin((u - y0) / r) * 1, true); } for (let i = 1; i < pts.length; i++) s.lineTo(...pts[i]);
@@ -17,7 +17,7 @@ const taper = (b, t, y0, y1) => {
   const P = [[-b[0], y0, b[1]], [b[0], y0, b[1]], [b[0], y0, b[2]], [-b[0], y0, b[2]], [-t[0], y1, t[1]], [t[0], y1, t[1]], [t[0], y1, t[2]], [-t[0], y1, t[2]]], q = (a, b, c, d) => [P[a], P[b], P[c], P[a], P[c], P[d]], v = [...q(1, 0, 4, 5), ...q(2, 1, 5, 6), ...q(3, 2, 6, 7), ...q(0, 3, 7, 4), ...q(4, 7, 6, 5), ...q(0, 1, 2, 3)];
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(v.flat()), 3)); g.computeVertexNormals(); return g;
 };
-const rod = (a, b, r) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; };
+export const rod = (a, b, r) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), g = new THREE.CylinderGeometry(r, r, d.length(), 6); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); g.translate((A.x + B.x) / 2, (A.y + B.y) / 2, (A.z + B.z) / 2); return g; };
 // a flat pane on a surface: four corners, a hair in front of it
 const pane = (a, b, c, d, off = 0.012) => { const A = new THREE.Vector3(...a), n = new THREE.Vector3(...b).sub(A).cross(new THREE.Vector3(...d).sub(A)).normalize().multiplyScalar(off), P = [a, b, c, a, c, d].flatMap(p => [p[0] + n.x, p[1] + n.y, p[2] + n.z]), g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.computeVertexNormals(); return g; };
 const lerp = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
@@ -26,23 +26,23 @@ const patch = (q, u0, u1, v0, v1, off) => { const at = (u, v) => lerp(lerp(q[0],
 const mirror = f => [-1, 1].flatMap(f);
 
 // parts: {geo, color, cam} cam 1 = painted with camouflage
-function merge(list) {
+export function merge(list) {
   const L = list.map(p => ({ g: p.geo.index ? p.geo.toNonIndexed() : p.geo, c: new THREE.Color(p.color), k: p.cam ? 1 : 0 })); let n = 0; for (const p of L) n += p.g.attributes.position.count; const P = new Float32Array(n * 3), N = new Float32Array(n * 3), C = new Float32Array(n * 3), K = new Float32Array(n); let o = 0;
   for (const { g, c, k } of L) { if (!g.attributes.normal) g.computeVertexNormals(); const m = g.attributes.position.count; P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let i = 0; i < m; i++) { C[(o + i) * 3] = c.r; C[(o + i) * 3 + 1] = c.g; C[(o + i) * 3 + 2] = c.b; K[o + i] = k; } o += m; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('cam', new THREE.BufferAttribute(K, 1)); return g;
 }
-function paint(second, third, dust, y = 0) {
+export function paint(second, third, dust, y = 0, scale = 1, dusty = 1) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.08 }), hex = c => { const q = new THREE.Color(c); return `vec3(${q.r.toFixed(4)},${q.g.toFixed(4)},${q.b.toFixed(4)})`; };
   m.onBeforeCompile = s => {
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cam; varying float vCam; varying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCam = cam; vO = position + vec3(0.0, ' + y.toFixed(2) + ', 0.0);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vCam; varying vec3 vO; float h3(vec3 p){ return fract(sin(dot(p, vec3(12.989, 78.233, 37.719))) * 43758.5453); }
       float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`).replace('#include <color_fragment>', `#include <color_fragment>
-      { float a = n3(vO * vec3(1.5, 1.7, 1.05) + 3.1) + 0.28 * n3(vO * 4.3), b = n3(vO * vec3(1.3, 1.6, 0.95) + 11.7) + 0.28 * n3(vO * 4.1 + 5.0), g = n3(vO * 17.0);
+      { vec3 vS = vO * ${scale.toFixed(2)}; float a = n3(vS * vec3(1.5, 1.7, 1.05) + 3.1) + 0.28 * n3(vS * 4.3), b = n3(vS * vec3(1.3, 1.6, 0.95) + 11.7) + 0.28 * n3(vS * 4.1 + 5.0), g = n3(vS * 17.0);
         if (vCam > 0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(second)} * (0.55 + 0.45 * length(diffuseColor.rgb) / ${(new THREE.Color(second).r + new THREE.Color(second).g + new THREE.Color(second).b).toFixed(3)} * 1.7), smoothstep(0.70, 0.735, a)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(third)}, smoothstep(0.80, 0.83, b) * 0.9); }
-        diffuseColor.rgb *= 0.9 + 0.2 * g; float d = smoothstep(1.25, 0.25, vO.y + 0.35 * n3(vO * 3.0)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(dust)}, d * 0.5); }`);
+        diffuseColor.rgb *= 0.9 + 0.2 * g; float d = smoothstep(1.25, 0.25, vO.y + 0.35 * n3(vO * 3.0)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(dust)}, d * ${(0.5 * dusty).toFixed(2)}); }`);
   };
-  m.customProgramCacheKey = () => 'veh' + second + third + dust + y; return m;
+  m.customProgramCacheKey = () => 'veh' + [second, third, dust, y, scale, dusty]; return m;
 }
 
 const COL = [{ a: 0x59653f, a2: 0x4d5836, d: 0x3a4130, cam2: 0x343b28, cam3: 0x6d5f42, dust: 0x8a7c5c, cloth: 0x6b6847, band: 0x2f6fd8 }, { a: 0xa8946a, a2: 0x968259, d: 0x6c5e42, cam2: 0x7c6440, cam3: 0xbcab82, dust: 0xb09c74, cloth: 0x7d7350, band: 0xc0302a }];
