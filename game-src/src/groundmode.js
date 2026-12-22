@@ -5,7 +5,7 @@ import { buildValley, PLACES } from './valley.js';
 import { makeSoldier } from './models.js';
 import { chooseFall } from './falls.js';
 import { Supplies } from './supplies.js';
-import { makeViewGun, poseGun } from './viewguns.js';
+import { makeViewGun, poseGun, flashTex } from './viewguns.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES } from './weapons.js';
 import { Vehicle, VehicleNav } from './vehicles.js';
@@ -337,7 +337,7 @@ export class GroundMode {
   shoot(shooter, origin, dir, dmg, tracer, src = null) {
     const hit = this.raycast(origin, dir, 400, src || shooter);
     const end = _v.copy(origin).addScaledVector(dir, hit.t);
-    if (tracer) this.shots.push({ pos: origin.clone().addScaledVector(dir, 2), vel: dir.clone().multiplyScalar(420), life: hit.t / 420, tracer: true, len: 3 });
+    if (tracer) this.shots.push({ pos: origin.clone().addScaledVector(dir, 2), vel: dir.clone().multiplyScalar(420), life: hit.t / 420, tracer: true, len: src ? 8 : 3 });
     if (hit.type === 'unit') {
       const u = hit.unit;
       if (!(shooter.ai && u.team === shooter.team)) u.damage(dmg * hit.mul, shooter, dir, hit.mul > 2, hit.mul > 2 ? 'head' : hit.mul < 0.8 ? 'legs' : hit.mul < 1 ? 'belly' : 'chest');
@@ -692,6 +692,18 @@ export class GroundMode {
     this.audio.setListener(cam.position, cam.getWorldDirection(_v));
   }
 
+  // ragged fire at the muzzle for two or three frames
+  bigFlash(p, dir, size) {
+    const L = this.flashes || (this.flashes = [0, 1, 2, 3].map(() => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: flashTex(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true, fog: false })); s.visible = false; this.scene.add(s); return s; })), s = L[this.flashI = ((this.flashI || 0) + 1) % 4]; s.position.copy(p).addScaledVector(dir, size * 0.12); s.scale.setScalar(size * (0.8 + Math.random() * 0.45)); s.material.rotation = Math.random() * 6.283; s.visible = true; s.till = this.time + 0.055;
+  }
+  // a vehicle's big gun going off: you feel it in the ground, see the blast and the dust it kicks up. The nearer, the more
+  heavyFire(v, eye, mz, dir) {
+    const big = v.kind === 'apc', mine = v === this.player.vehicle, d = mine ? 0 : mz.distanceTo(this.camera.position), X = this.fx; this.audio.heavyGun(eye, big, mine); this.bigFlash(mz, dir, big ? 3.1 : 1.7); if (d > 160) return;
+    const k = clamp(1 - d / (big ? 48 : 26), 0, 1); if (k > 0) { X.shake = Math.max(X.shake, Math.min(big ? 0.75 : 0.36, X.shake + (big ? 0.5 : 0.13) * k * k * (mine ? 0.5 : 1))); if (k > 0.45 && !(this.buzzT > this.time)) { this.buzzT = this.time + 0.2; window.buzz && window.buzz(big ? 32 : 12); } if (big && !mine && d < 9) this.audio.deafen(0.3 * (1 - d / 9)); }
+    const s = big ? 1.5 : 0.8, c = X.c; for (let i = 0; i < (big ? 5 : 2); i++) { c.setRGB(1, 0.62 + Math.random() * 0.2, 0.26); X.fire.emit(_v3.copy(mz).addScaledVector(dir, 0.25 + i * 0.3 * s), _v2.copy(dir).multiplyScalar(8), 0.05, 0.5 * s, 0.25 * s, c, 0.45, 1); } // tongue of flame
+    for (let i = 0; i < (big ? 4 : 1); i++) { c.setRGB(0.68, 0.66, 0.62); _v2.copy(dir).multiplyScalar(3 + Math.random() * 6 * s); _v2.x += (Math.random() - 0.5) * 2 * s; _v2.y += 0.5 + Math.random(); _v2.z += (Math.random() - 0.5) * 2 * s; X.smoke.emit(mz, _v2, 0.9 + Math.random() * 0.8, 0.3 * s, 1.7 * s, c, 0.4, 2.6, 0.3); }
+    if (d < 90) { const g = this.groundY(mz.x, mz.z) + 0.1; if (mz.y - g < 5) for (let i = 0; i < (big ? 7 : 2); i++) { const a = Math.random() * 6.283, q = (1.5 + Math.random() * 3.5) * s; c.setRGB(0.58, 0.51, 0.39); X.smoke.emit(_v3.set(mz.x + dir.x * 1.5 + Math.cos(a) * 0.8, g, mz.z + dir.z * 1.5 + Math.sin(a) * 0.8), _v2.set(Math.cos(a) * q + dir.x * 2, 0.6 + Math.random() * 0.7, Math.sin(a) * q + dir.z * 2), 0.9 + Math.random() * 0.9, 0.5 * s, 2.5 * s, c, big ? 0.5 : 0.32, 2.2, 0.15); } } // dust jumping off the ground
+  }
   // ======================= AI =======================
   update(dt) {
     this.time += dt;
@@ -715,7 +727,7 @@ export class GroundMode {
     }
     this.nades = this.nades.filter(n => n.t > 0);
     for (const s of this.smokes) { s.t += dt; s.r = 4.6 * clamp(s.t / 2, 0.1, 1) * clamp((19 - s.t) / 3, 0, 1); if (s.t < 15 && (s.e -= dt) <= 0) { s.e = 0.22; this.fx.smokeScreen(s.pos, 4.6 * clamp(s.t / 2, 0.3, 1)); } } this.smokes = this.smokes.filter(s => s.t < 19);
-    this.rocketUpdate(dt); this.supplies.update(dt);
+    this.rocketUpdate(dt); this.supplies.update(dt); if (this.flashes) for (const s of this.flashes) if (s.visible && this.time > s.till) s.visible = false;
     // tracers
     for (const s of this.shots) { s.pos.addScaledVector(s.vel, dt); s.life -= dt; }
     this.shots = this.shots.filter(s => s.life > 0);

@@ -126,7 +126,7 @@ export function makeViewGun(kind) {
 const chain2 = o => { const l = pistolHand([0, 0, 0], -0.12, 0.0165, 0.0205, [0.2, -0.17, 0.26], [0.004, -0.006, -0.03]); for (const p of l) { p.geo = p.geo.index ? p.geo.toNonIndexed() : p.geo; p.geo.scale(-1, 1, 1); const f = p.geo.attributes; for (const k of ['position', 'normal']) { const a = f[k].array; for (let i = 0; i < a.length; i += 9) for (let c = 0; c < 3; c++) { const t = a[i + 3 + c]; a[i + 3 + c] = a[i + 6 + c]; a[i + 6 + c] = t; } } p.geo.translate(o[0], o[1] + 0.045, o[2]); } return l; };
 
 let FT = null, FG = null;
-function flashTex() {
+export function flashTex() {
   if (FT) return FT; const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); g.translate(64, 64); let s = 5; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (let i = 0; i < 15; i++) { const a = i / 15 * 6.283 + R() * 0.3, L = 24 + R() * 38, w = 4 + R() * 6; g.save(); g.rotate(a); const q = g.createLinearGradient(0, 0, L, 0); q.addColorStop(0, 'rgba(255,236,190,.95)'); q.addColorStop(0.4, 'rgba(255,170,70,.6)'); q.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = q; g.beginPath(); g.moveTo(0, -w); g.quadraticCurveTo(L * 0.5, -w * 0.7, L, 0); g.quadraticCurveTo(L * 0.5, w * 0.7, 0, w); g.fill(); g.restore(); }
   const q = g.createRadialGradient(0, 0, 0, 0, 0, 26); q.addColorStop(0, 'rgba(255,255,240,1)'); q.addColorStop(0.35, 'rgba(255,225,150,.8)'); q.addColorStop(1, 'rgba(255,150,50,0)'); g.fillStyle = q; g.fillRect(-64, -64, N, N); FT = new THREE.CanvasTexture(c); FT.colorSpace = THREE.SRGBColorSpace; return FT;
