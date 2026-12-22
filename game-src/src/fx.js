@@ -9,9 +9,16 @@ function dotTexture() {
   const t = new THREE.CanvasTexture(c); return t;
 }
 
+// billowing smoke: many overlapping soft lumps with ragged edges
+function puffTexture() {
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d'); let s = 7; const R = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 70; i++) { const a = R() * 6.283, d = Math.pow(R(), 0.7) * 36, r = 9 + R() * 17 * (1 - d / 60), x = N / 2 + Math.cos(a) * d, y = N / 2 + Math.sin(a) * d, q = g.createRadialGradient(x, y, 0, x, y, r), v = 150 + R() * 105 | 0; q.addColorStop(0, `rgba(${v},${v},${v},.34)`); q.addColorStop(0.55, `rgba(${v},${v},${v},.18)`); q.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = q; g.fillRect(0, 0, N, N); }
+  return new THREE.CanvasTexture(c);
+}
+
 class ParticleSystem {
-  constructor(max, additive, tex) {
-    this.max = max; this.n = 0;
+  constructor(max, additive, tex, puff = false) {
+    this.max = max; this.n = 0; this.seed = new Float32Array(max);
     this.pos = new Float32Array(max * 3); this.col = new Float32Array(max * 4); this.size = new Float32Array(max);
     this.vel = new Float32Array(max * 3); this.life = new Float32Array(max); this.maxLife = new Float32Array(max);
     this.s0 = new Float32Array(max); this.s1 = new Float32Array(max); this.a0 = new Float32Array(max);
@@ -19,12 +26,12 @@ class ParticleSystem {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
     geo.setAttribute('color', new THREE.BufferAttribute(this.col, 4).setUsage(THREE.DynamicDrawUsage));
-    geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
+    geo.setAttribute('seed', new THREE.BufferAttribute(this.seed, 1).setUsage(THREE.DynamicDrawUsage)); geo.setAttribute('size', new THREE.BufferAttribute(this.size, 1).setUsage(THREE.DynamicDrawUsage));
     const mat = new THREE.ShaderMaterial({
       uniforms: { map: { value: tex }, scale: { value: 600 } },
-      vertexShader: `attribute float size; attribute vec4 color; varying vec4 vC; uniform float scale;
-        void main(){ vC = color; vec4 mv = modelViewMatrix * vec4(position,1.0); gl_PointSize = size * scale / max(-mv.z, 0.1); gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: `uniform sampler2D map; varying vec4 vC; void main(){ vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC.rgb, vC.a * t.a); if (gl_FragColor.a < 0.01) discard; }`,
+      vertexShader: `attribute float seed; varying float vS; attribute float size; attribute vec4 color; varying vec4 vC; uniform float scale;
+        void main(){ vC = color; vS = seed; vec4 mv = modelViewMatrix * vec4(position,1.0); vC.a *= smoothstep(size * 0.3, size * 1.05 + 0.2, -mv.z); gl_PointSize = vC.a < 0.012 ? 0.0 : size * scale / max(-mv.z, 0.1); gl_Position = projectionMatrix * mv; }`,
+      fragmentShader: `uniform sampler2D map; varying vec4 vC; varying float vS; void main(){ ${puff ? 'vec2 q = gl_PointCoord - 0.5; float a = vS * 6.283, c = cos(a), s = sin(a); vec4 t = texture2D(map, mat2(c, s, -s, c) * q * 0.94 + 0.5); float l = (1.28 - 0.62 * gl_PointCoord.y) * (0.62 + 0.5 * t.r); gl_FragColor = vec4(vC.rgb * l, vC.a * smoothstep(0.02, 0.8, t.a));' : 'vec4 t = texture2D(map, gl_PointCoord); gl_FragColor = vec4(vC.rgb, vC.a * t.a);'} if (gl_FragColor.a < 0.01) discard; }`,
       transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     });
     this.points = new THREE.Points(geo, mat); this.points.frustumCulled = false;
@@ -34,7 +41,7 @@ class ParticleSystem {
     let i = this.n < this.max ? this.n++ : Math.floor(Math.random() * this.max);
     this.pos[i * 3] = p.x; this.pos[i * 3 + 1] = p.y; this.pos[i * 3 + 2] = p.z;
     this.vel[i * 3] = v.x; this.vel[i * 3 + 1] = v.y; this.vel[i * 3 + 2] = v.z;
-    this.life[i] = 0; this.maxLife[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = alpha;
+    this.life[i] = 0; this.seed[i] = Math.random(); this.maxLife[i] = life; this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = alpha;
     this.rgb[i * 3] = color.r; this.rgb[i * 3 + 1] = color.g; this.rgb[i * 3 + 2] = color.b; this.drag[i] = drag; this.rise[i] = rise;
   }
   update(dt) {
@@ -52,11 +59,11 @@ class ParticleSystem {
       i++;
     }
     const g = this.points.geometry; g.setDrawRange(0, this.n);
-    g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.size.needsUpdate = true;
+    g.attributes.seed.needsUpdate = g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.size.needsUpdate = true;
   }
   copy(a, b) {
     for (let k = 0; k < 3; k++) { this.pos[b * 3 + k] = this.pos[a * 3 + k]; this.vel[b * 3 + k] = this.vel[a * 3 + k]; this.rgb[b * 3 + k] = this.rgb[a * 3 + k]; }
-    this.life[b] = this.life[a]; this.maxLife[b] = this.maxLife[a]; this.s0[b] = this.s0[a]; this.s1[b] = this.s1[a]; this.a0[b] = this.a0[a]; this.drag[b] = this.drag[a]; this.rise[b] = this.rise[a];
+    this.seed[b] = this.seed[a]; this.life[b] = this.life[a]; this.maxLife[b] = this.maxLife[a]; this.s0[b] = this.s0[a]; this.s1[b] = this.s1[a]; this.a0[b] = this.a0[a]; this.drag[b] = this.drag[a]; this.rise[b] = this.rise[a];
   }
   clear() { this.n = 0; this.points.geometry.setDrawRange(0, 0); }
 }
@@ -89,7 +96,7 @@ export class FX {
   constructor(scene) {
     const tex = dotTexture();
     this.fire = new ParticleSystem(2500, true, tex);
-    this.smoke = new ParticleSystem(3000, false, tex);
+    this.smoke = new ParticleSystem(3000, false, puffTexture(), true);
     scene.add(this.smoke.points, this.fire.points);
     this.tmp = new THREE.Vector3(); this.c = new THREE.Color();
     this.shake = 0;
@@ -194,6 +201,16 @@ export class FX {
     for (let i = 0; i < 12; i++) { this.rand(v, 5 * size); v.y = Math.abs(v.y); c.setRGB(0.35, 0.32, 0.28); this.smoke.emit(p, v, 1.6, 1.5 * size, 6 * size, c, 0.7, 1.5, 0.8); }
   }
   smokeScreen(p, r) { for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r * 0.75, g = 0.72 + Math.random() * 0.14; this.c.setRGB(g, g, g); this.sv.set(p.x + Math.cos(a) * q, p.y + 0.5 + Math.random() * r * 0.45, p.z + Math.sin(a) * q); this.smoke.emit(this.sv, this.rand(this.tmp, 0.7), 5.5, r * 1.3, r * 2.3, this.c, 1.5, 0.6, 0.05); } }
+  // the smoke of something burning: thick and black at the bottom, carried off by the wind and thinning out high up. k: how hard it burns 1..0
+  column(p, k, big = 1) {
+    const v = this.tmp, d = 0.055 + (1 - k) * 0.22 + Math.random() * 0.06; this.c.setRGB(d, d * 0.97, d * 0.94); v.set(1.5 + Math.random() * 1.1, 4.6 + Math.random() * 1.6 + k, 0.7 + (Math.random() - 0.5) * 1.2);
+    this.sv.set(p.x + (Math.random() - 0.5) * 1.3, p.y + Math.random() * 0.6, p.z + (Math.random() - 0.5) * 1.3); this.smoke.emit(this.sv, v, 15 + Math.random() * 6, 2.6 * big, (17 + Math.random() * 8) * big, this.c, 0.5 + 0.55 * k, 0.012, -0.03);
+  }
+  // flames licking out of a wreck
+  flames(p, k, w = 1.2) {
+    const v = this.tmp; this.c.setHSL(0.045 + Math.random() * 0.055, 1, 0.42 + Math.random() * 0.16); v.set((Math.random() - 0.5) * 0.9 + 0.5, 1.8 + Math.random() * 2.2 * k, (Math.random() - 0.5) * 0.9); this.sv.set(p.x + (Math.random() - 0.5) * w * 2, p.y + Math.random() * 0.35, p.z + (Math.random() - 0.5) * w * 2);
+    this.fire.emit(this.sv, v, 0.45 + Math.random() * 0.45, (1.7 + Math.random() * 1.3) * (0.5 + k * 0.6), 0.4, this.c, 0.75, 0.6, 1.5); if (Math.random() < 0.3) { this.c.setRGB(1, 0.6, 0.2); v.set(Math.random() * 2 + 0.6, 3 + Math.random() * 3, (Math.random() - 0.5) * 2); this.fire.emit(this.sv, v, 1.2 + Math.random(), 0.09, 0.04, this.c, 1, 0.4, 0.4); }
+  }
   trailSmoke(p, size, alpha = 0.5, dark = 0.85) { this.c.setRGB(dark, dark, dark); this.smoke.emit(p, this.rand(this.tmp, 1.5), 2.2, size, size * 3.5, this.c, alpha, 0.5, 0.5); }
   trailFire(p, size) { this.c.setHSL(0.08, 1, 0.6); this.fire.emit(p, this.rand(this.tmp, 3), 0.18, size, size * 0.4, this.c, 1, 1); }
   flareGlow(p) { this.c.setRGB(1, 0.85, 0.6); this.fire.emit(p, this.rand(this.tmp, 2), 0.12, 6, 2, this.c, 1, 1); }

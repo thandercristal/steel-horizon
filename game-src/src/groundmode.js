@@ -6,6 +6,7 @@ import { makeSoldier, poseSoldier, makeViewRifle } from './models.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES, makeViewGun } from './weapons.js';
 import { Vehicle, VehicleNav } from './vehicles.js';
+import { burntMaterial } from './vehmodels.js';
 import { Conquest, FarSoldiers } from './conquest.js';
 import { Squad, Tactics, aiUpdate as squadBrain, active } from './squadai.js';
 const NAMES = ['Cole', 'Ramirez', 'Novak', 'Hayes', 'Brooks', 'Ortiz', 'Kowalski', 'Reyes', 'Mason', 'Silva'];
@@ -100,7 +101,7 @@ export class GroundMode {
     this.supp = 0; this.sway = 0;
     this.audio.windOn(0.06);
     this.tracers = new Tracers(120, 0xffcf70, 0.03); scene.add(this.tracers.mesh);
-    this.shots = []; this.nades = []; this.smokes = []; this.rockets = []; this.vehicles = []; this.vBudget = 1; this.assignT = 0; this.wreckMat = new THREE.MeshLambertMaterial({ color: 0x24211e });
+    this.shots = []; this.nades = []; this.smokes = []; this.rockets = []; this.vehicles = []; this.vBudget = 1; this.assignT = 0; this.wreckMat = burntMaterial;
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
     this.vnav = big && this.setup.veh > 0 && this.setup.type !== 'waves' ? new VehicleNav(this) : null;
     this.cq = this.setup.type === 'conquest' ? new Conquest(this) : null; this.far = new FarSoldiers(scene); this.frame = 0;
@@ -110,7 +111,8 @@ export class GroundMode {
     // player
     this.player = new Unit(this, 0, false);
     { const m = this; for (const k of ['ammo', 'reserve']) Object.defineProperty(this.player, k, { get() { return m.gun ? m.gun[k] : 0; }, set(v) { if (m.gun) m.gun[k] = v; } }); } // the player's ammo is that of the gun in his hands
-    scene.add(this.camera); this.views = {}; this.switchT = 0; this.ownRev = 3; this.equip();
+    scene.add(this.camera); if (this.vnav) { const w = this.warm = new THREE.Mesh(new THREE.BoxGeometry(0.001, 0.001, 0.001), burntMaterial()); w.position.z = -0.3; w.frustumCulled = false; this.camera.add(w); } // gets the burnt look ready while loading, so the first explosion doesn't stutter
+    this.views = {}; this.switchT = 0; this.ownRev = 3; this.equip();
     this.ads = 0; this.recoil = 0; this.recoilYaw = 0; this.fireT = 0; this.reloadT = 0; this.bob = 0;
     this.hurtT = 0; this.regenT = 0; this.respawnT = 0;
     this.wave = 0; this.kills = 0; this.waveT = 0;
@@ -173,10 +175,11 @@ export class GroundMode {
   vehiclesUpdate(dt) {
     this.vBudget = 1; if (!this.vehicles.length && !this.vQueue) return; for (const v of this.vehicles) v.update(dt);
     if ((this.assignT -= dt) <= 0) { // every crew works with one squad
-      this.assignT = 3; for (const v of this.vehicles) if (v.dead && v.deadT > 70 && v.pos.distanceTo(this.player.pos) > 25) { this.scene.remove(v.mesh); v.gone = true; } this.vehicles = this.vehicles.filter(v => !v.gone);
+      this.assignT = 3; for (const v of this.vehicles) if (v.dead && v.deadT > 95 && v.pos.distanceTo(this.player.pos) > 25) { v.clear(); v.gone = true; } this.vehicles = this.vehicles.filter(v => !v.gone);
       for (const v of this.vehicles) { if (v.dead || v.mine || v.boss) { if (v.sq) { v.sq.veh = null; v.sq = null; } continue; } if (v.sq && v.sq.alive().length && this.squads.includes(v.sq)) { v.sq.veh = v; continue; } let b = null, bd = 1e9; for (const q of this.squads) { if (q.team !== v.team || !q.auto || (q.veh && !q.veh.dead && q.veh !== v) || q.alive().length < 2) continue; const d = q.centroid(new THREE.Vector3()).distanceTo(v.pos) + (q.support ? 80 : 0); if (d < bd) { bd = d; b = q; } } v.sq = b; if (b) b.veh = v; }
       if (this.vQueue) { for (const q of this.vQueue) if (q.at < this.time && this.cq.tickets[q.team] > 0) { q.done = true; const v = this.addVehicle(q.kind, q.team, false, q.kind === 'apc' ? 1 : 0); v.mine = q.mine; if (q.mine && !this.friends.veh) this.friends.veh = v; if (q.team === 0) this.game.ui.killfeed(`A new ${v.name.toLowerCase()} is on its way`); } this.vQueue = this.vQueue.filter(q => !q.done); }
     }
+    this.audio.fires(this.vehicles.filter(v => v.dead && v.heat > 0.05).map(v => ({ id: v, p: v.pos, d: v.pos.distanceTo(this.camera.position), k: v.heat })).filter(e => e.d < 70).sort((a, b) => a.d - b.d).slice(0, 2));
     this.audio.engines(this.vehicles.filter(v => !v.dead).map(v => ({ id: v, p: v.pos, d: v.pos.distanceTo(this.camera.position), k: Math.abs(v.speed) / v.K.max, big: v.kind === 'apc' })).filter(e => e.d < 130).sort((a, b) => a.d - b.d).slice(0, 2));
   }
   nearVehicle(r) { let b = null, bd = r; for (const v of this.vehicles) if (!v.dead && v.team === 0) { const d = v.dist(this.player.pos) - (v.mine ? 4 : 0); if (d < bd) { bd = d; b = v; } } return b; }

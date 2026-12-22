@@ -68,10 +68,29 @@ export class Vehicle {
   }
   explode(by) {
     const M = this.M; this.dead = true; this.hp = 0; this.deadT = 0; this.speed = 0; this.vel.set(0, 0, 0); M.lastHit = M.time; for (const k in this.seats) if (this.seats[k]) M.leaveVehicle(true); if (this.sq) this.sq.veh = null;
-    M.fx.explosion(this.chest(V()), 0.8, null, { ground: true, cam: M.camera.position }); M.audio.explosion(this.pos, 1.3); for (const u of M.units.concat([M.player])) if (!u.dead && !u.vehicle && u !== by) { const d = this.dist(u.pos); if (d < 5) u.damage(Math.round(110 * (1 - d / 5)), by && by.team !== u.team ? by : null, _v.copy(u.pos).sub(this.pos).normalize()); }
-    this.mesh.traverse(o => { if (o.isMesh) o.material = M.wreckMat; }); this.mesh.userData.tur.rotation.z = 0.12; if (by === M.player && this.team === 1) { M.kills++; M.game.ui.killfeed(`${this.name} destroyed`); } else M.game.ui.killfeed(this.team === 1 ? `Enemy ${this.name.toLowerCase()} destroyed` : `We lost a ${this.name.toLowerCase()}`); M.vehicleLost(this);
+    const top = this.chest(V()), low = V(this.pos.x, this.pos.y + 0.6, this.pos.z), X = M.fx, cam = { ground: true, cam: M.camera.position }; X.explosion(low, 1.05, null, cam); X.explosion(top.setY(top.y + 1.2), 0.55, V(0, 9, 0), cam); M.audio.vehicleBlast(this.pos);
+    for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; X.c.setRGB(0.16, 0.14, 0.12); X.smoke.emit(low, _v.set(Math.cos(a) * 9, 2.5 + Math.random() * 3, Math.sin(a) * 9), 5 + Math.random() * 3, 2.2, 8.5, X.c, 0.8, 1.1, 0.5); } // dirty ring rolling outwards
+    this.wreck(); for (const u of M.units.concat([M.player])) if (!u.dead && !u.vehicle && u !== by) { const d = this.dist(u.pos); if (d < 5) u.damage(Math.round(110 * (1 - d / 5)), by && by.team !== u.team ? by : null, _v.copy(u.pos).sub(this.pos).normalize()); }
+    if (by === M.player && this.team === 1) { M.kills++; M.game.ui.killfeed(`${this.name} destroyed`); } else M.game.ui.killfeed(this.team === 1 ? `Enemy ${this.name.toLowerCase()} destroyed` : `We lost a ${this.name.toLowerCase()}`); M.vehicleLost(this);
   }
 
+  // what is left: a charred, glowing hull. The turret and a wheel or two are thrown clear, burning pieces rain down, ammunition keeps going off
+  wreck() {
+    const M = this.M, D = this.mesh.userData, S = M.scene; this.burnMat = M.wreckMat(); this.mesh.traverse(o => { if (o.isMesh) o.material = this.burnMat; }); this.flyers = []; const s = D.wr * 0.72;
+    const toss = (o, up, out, r) => { S.attach(o); const a = Math.random() * 6.283; this.flyers.push({ o, wheel: o !== D.tur, q: null, vel: V(Math.cos(a) * out, up, Math.sin(a) * out), spin: V(rnd(-4, 4), rnd(-2, 2), rnd(-4, 4)), r, e: 0 }); };
+    toss(D.tur, rnd(9, 12.5), rnd(2, 4.5), this.kind === 'apc' ? 0.45 : 0.4); D.wheels.forEach((w, i) => { if (i % 3 === (this.kind === 'apc' ? 1 : 0)) toss(w, rnd(5, 9), rnd(4, 8), D.wr * 0.4); else w.scale.setScalar(0.86); }); this.mesh.position.y -= s * 0.35; D.body.rotation.z += rnd(-0.05, 0.05);
+    this.bits = []; for (let i = 0; i < 9; i++) { const a = Math.random() * 6.283, q = rnd(5, 13); this.bits.push({ pos: this.chest(V()), vel: V(Math.cos(a) * q, rnd(7, 16), Math.sin(a) * q), t: rnd(3, 7), e: 0 }); } this.popT = rnd(1, 2);
+  }
+  clear() { this.M.scene.remove(this.mesh); for (const f of this.flyers || []) this.M.scene.remove(f.o); }
+  burning(dt) {
+    const M = this.M, X = M.fx, t = this.deadT, k = clamp(1.05 - t / 75, 0, 1), near = flat(this.pos, M.camera.position); this.heat = k; const g = clamp(1 - t / 32, 0, 1) * (0.75 + 0.25 * Math.sin(t * 9 + Math.sin(t * 23))); this.burnMat.heat.value = g;
+    for (const f of this.flyers) if (!f.rest) { f.vel.y -= 11 * dt; f.o.position.addScaledVector(f.vel, dt); f.o.rotation.x += f.spin.x * dt; f.o.rotation.y += f.spin.y * dt; f.o.rotation.z += f.spin.z * dt; const y = M.groundY(f.o.position.x, f.o.position.z) + f.r; if (f.o.position.y < y) { f.o.position.y = y; if (f.vel.y < -2.5) { if (near < 90) { X.dust(_v.copy(f.o.position), 1.6); M.audio.impact(f.o.position, 'wall'); } f.vel.y *= -0.28; f.vel.x *= 0.5; f.vel.z *= 0.5; f.spin.multiplyScalar(0.45); } else { f.rest = true; f.q = new THREE.Quaternion().setFromEuler(f.wheel ? new THREE.Euler(0, rnd(0, 6), Math.PI / 2 + rnd(-0.08, 0.08), 'YXZ') : new THREE.Euler(rnd(-0.12, 0.12), rnd(0, 6), rnd(0.35, 0.6) * (Math.random() < 0.5 ? 1 : -1), 'YXZ')); f.y = M.groundY(f.o.position.x, f.o.position.z) + (f.wheel ? 0.17 : 0.36); } } if ((f.e -= dt) <= 0) { f.e = 0.045; X.trailSmoke(f.o.position, 0.55, 0.55, 0.12); X.trailFire(f.o.position, 0.7); } }
+    for (const f of this.flyers) if (f.q) { const a = clamp(dt * 9, 0, 1); f.o.quaternion.slerp(f.q, a); f.o.position.y += (f.y - f.o.position.y) * a; if (Math.abs(f.o.position.y - f.y) < 0.004) f.q = null; }
+    for (const b of this.bits) { b.t -= dt; const y = M.groundY(b.pos.x, b.pos.z) + 0.1; if (b.pos.y > y || b.vel.y > 0) { b.vel.y -= 11 * dt; b.pos.addScaledVector(b.vel, dt); } else b.pos.y = y; if ((b.e -= dt) <= 0) { b.e = b.pos.y > y ? 0.04 : 0.11; X.trailFire(b.pos, b.pos.y > y ? 0.45 : 0.7); if (Math.random() < 0.5) X.trailSmoke(b.pos, 0.3, 0.4, 0.16); } } this.bits = this.bits.filter(b => b.t > 0);
+    if (k > 0 && (this.smT = (this.smT || 0) - dt) <= 0) { this.smT = near < 220 ? 0.075 : 0.11; X.column(_v.set(this.pos.x, this.pos.y + this.K.H * 0.8, this.pos.z), k, this.kind === 'apc' ? 1.15 : 1); }
+    if (k > 0.3 && near < 260 && (this.flT = (this.flT || 0) - dt) <= 0) { this.flT = 0.035 / Math.max(0.4, k); X.flames(this.out(0, rnd(-1, 1) * this.K.L * 0.28, _v).setY(this.pos.y + this.K.H * 0.72), k); }
+    if (t < 22 && (this.popT -= dt) <= 0) { this.popT = rnd(0.12, 2.4); const p = this.chest(V()); p.y -= 0.4; X.smallBlast(p, 0.25 + Math.random() * 0.3); for (let i = 0; i < 5; i++) { X.c.setRGB(1, 0.75, 0.35); X.fire.emit(p, _v.set(rnd(-9, 9), rnd(3, 13), rnd(-9, 9)), rnd(0.4, 0.9), 0.16, 0.05, X.c, 1, 0.5, -9); } M.audio.gunshot(p, 0.6 + Math.random() * 0.8); } // rounds cooking off
+  }
   say(t) { if (this.team === 0) { this.M.game.ui.callout(this.name + ': ' + t); this.M.audio.radio(); } }
   // drive to a place. slow = at walking pace, waiting for the people behind it
   push(goal, who) { this.goal = V(goal.x, 0, goal.z); this.path = null; this.pathT = 0; this.boss = who; this.mode_ = 'push'; this.idle = 0; }
@@ -79,7 +98,7 @@ export class Vehicle {
 
   update(dt) {
     const M = this.M, K = this.K, D = this.mesh.userData;
-    if (this.dead) { this.deadT += dt; if (this.deadT < 40 && (this.smT = (this.smT || 0) - dt) <= 0) { this.smT = 0.12; this.eye(_v); _v.y -= 0.8; M.fx.trailSmoke(_v, 1.3, 0.6, 0.1); if (this.deadT < 15) M.fx.trailFire(_v, 1.6); } return; }
+    if (this.dead) { this.deadT += dt; this.burning(dt); return; }
     if (this.hp < K.hp * 0.4 && (this.smT = (this.smT || 0) - dt) <= 0) { this.smT = 0.25; M.fx.trailSmoke(this.out(0, -K.L * 0.35, _v).setY(this.pos.y + K.H * 0.7), 0.5, 0.35, 0.3); }
     // driver
     if (this.driver) { const i = M.input, f = -i.gStick.y, key = c => i.key(c), y = key('KeyW') ? 1 : key('KeyS') ? -1 : f, x = key('KeyA') ? -1 : key('KeyD') ? 1 : i.gStick.x; this.want = Math.abs(y) < 0.12 ? 0 : y > 0 ? y * K.max : y * K.back; this.wantTurn = Math.abs(x) < 0.12 ? 0 : -x; } else this.drive(dt);

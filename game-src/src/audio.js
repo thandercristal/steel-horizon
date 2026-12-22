@@ -176,6 +176,17 @@ export class Audio {
     for (const q of list) { let e = E.get(q.id); if (!e) { const c = this.ctx, g = c.createGain(), o = c.createOscillator(), f = c.createBiquadFilter(), l = c.createOscillator(), lg = c.createGain(), n = this._noise(true), nf = c.createBiquadFilter(), ng = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null; o.type = 'sawtooth'; f.type = 'lowpass'; f.frequency.value = 220; l.type = 'square'; lg.gain.value = 9; l.connect(lg); lg.connect(o.frequency); nf.type = 'lowpass'; nf.frequency.value = 260; ng.gain.value = 0.5; g.gain.value = 0; o.connect(f); f.connect(g); n.connect(nf); nf.connect(ng); ng.connect(g); if (pan) { g.connect(pan); pan.connect(this.master); } else g.connect(this.master); o.start(); l.start(); n.start(); e = { g, o, f, l, n, nf, pan }; E.set(q.id, e); }
       const w = this.where(q.p), b = q.big ? 0.8 : 1; e.g.gain.setTargetAtTime((0.16 + q.k * 0.22) * Math.min(1, 7 / (5 + q.d)) * (q.big ? 1.3 : 1), t, 0.15); e.o.frequency.setTargetAtTime((38 + q.k * 58) * b, t, 0.2); e.l.frequency.setTargetAtTime((19 + q.k * 29) * b, t, 0.2); e.f.frequency.setTargetAtTime(170 + q.k * 420, t, 0.2); e.nf.frequency.setTargetAtTime(220 + q.k * 700, t, 0.2); if (e.pan) e.pan.pan.setTargetAtTime(q.d < 4 ? 0 : w.pan, t, 0.1); }
   }
+  // crackling of burning wrecks nearby. list: [{id, p, d, k}]
+  fires(list) {
+    if (!this.ctx) return; const t = this.t, F = this.fir || (this.fir = new Map()); for (const [id, e] of F) if (!list.some(q => q.id === id)) { e.g.gain.setTargetAtTime(0, t, 0.3); const x = e; setTimeout(() => { try { x.n.stop(); } catch (r) { } x.g.disconnect(); }, 1500); F.delete(id); }
+    for (const q of list) { let e = F.get(q.id); const w = this.where(q.p); if (!e) { const c = this.ctx, n = this._noise(true), f = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner ? c.createStereoPanner() : null; f.type = 'lowpass'; f.frequency.value = 520; g.gain.value = 0; n.connect(f); f.connect(g); if (pan) { g.connect(pan); pan.connect(this.master); } else g.connect(this.master); n.start(); e = { n, g, pan }; F.set(q.id, e); }
+      const near = Math.min(1, 5 / (4 + q.d)); e.g.gain.setTargetAtTime((0.13 + Math.random() * 0.09) * near * q.k, t, 0.12); if (e.pan) e.pan.pan.setTargetAtTime(w.pan * 0.8, t, 0.1); if (Math.random() < 0.16 * q.k && q.d < 35) this.nburst(this.out(near * (0.15 + Math.random() * 0.35), w.pan, 0, t), t, { dur: 0.002, freq: 1400 + Math.random() * 3200, q: 1.6, gain: 1, decay: 0.02 + Math.random() * 0.03 }); }
+  }
+  // a vehicle going up: a hard crack, a long heavy boom, metal coming down
+  vehicleBlast(p) {
+    this.explosion(p, 1.7); if (!this.ctx) return; const w = this.where(p), at = this.t + w.delay, g = Math.min(1, 34 / (26 + w.dist)), o = this.out(g, w.pan, 0.5, at); this.osc(o, at + 0.04, { f0: 48, f1: 19, dur: 2.2, gain: 1 }); this.nburst(o, at + 0.1, { dur: 0.5, freq: 320, q: 0.4, gain: 0.9, decay: 2.4, type: 'lowpass', sweepTo: 60 });
+    if (w.dist < 140) for (let i = 0; i < 6; i++) { const s = at + 0.9 + Math.random() * 1.9, m = this.out(g * (0.2 + Math.random() * 0.35), Math.max(-0.9, Math.min(0.9, w.pan + (Math.random() - 0.5) * 0.7)), 0.2, s), f = 260 + Math.random() * 700; for (const k of [1, 2.76, 5.4]) this.osc(m, s, { f0: f * k, f1: f * k * 0.97, dur: 0.12 + Math.random() * 0.25 / k, gain: 0.5 / k, type: 'triangle' }); this.nburst(m, s, { dur: 0.004, freq: 2400, q: 1, gain: 0.8, decay: 0.05 }); }
+  }
   engineOff() { if (!this.eng) return; try { this.eng.n.stop(); this.eng.o.stop(); this.eng.rum.stop(); } catch (e) { } this.eng.g.disconnect(); this.eng = null; }
 
   // ---------- ambience ----------
@@ -221,7 +232,7 @@ export class Audio {
     }
   }
   silence() {
-    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff(); if (this.ctx) this.engines([]);
+    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff(); if (this.ctx) { this.engines([]); this.fires([]); }
     if (this.ctx) { this.ears.frequency.cancelScheduledValues(this.t); this.ears.frequency.value = 20000; this.tinG.gain.cancelScheduledValues(this.t); this.tinG.gain.value = 0; }
   }
 }

@@ -45,6 +45,21 @@ export function paint(second, third, dust, y = 0, scale = 1, dusty = 1) {
   m.customProgramCacheKey = () => 'veh' + [second, third, dust, y, scale, dusty]; return m;
 }
 
+// charred metal: soot, patches of rust, and embers that glow in the cracks while it is hot. Returns a new one per wreck; .heat 1..0
+export function burntMaterial() {
+  const m = new THREE.MeshStandardMaterial({ roughness: 0.96, metalness: 0.1, color: 0xffffff }), u = m.heat = { value: 1 };
+  m.onBeforeCompile = s => {
+    s.uniforms.uHeat = u; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvO = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+      uniform float uHeat; varying vec3 vO; float h3(vec3 p){ return fract(sin(dot(p, vec3(12.989, 78.233, 37.719))) * 43758.5453); }
+      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      float na = n3(vO * 2.3) + 0.5 * n3(vO * 6.1), nb = n3(vO * 13.0); diffuseColor.rgb = mix(vec3(0.018, 0.017, 0.016), vec3(0.055, 0.05, 0.046), nb); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.13, 0.055, 0.025), smoothstep(0.82, 1.1, na) * 0.75);`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float c = abs(n3(vO * 3.7 + 4.0) - 0.5) * 2.0, e = smoothstep(0.075, 0.0, c) * smoothstep(0.62, 0.9, n3(vO * 1.3 + 9.0) + uHeat * 0.2) + smoothstep(1.12, 1.4, na + uHeat * 0.06) * 0.4; totalEmissiveRadiance += vec3(0.85, 0.16, 0.018) * e * uHeat; }`);
+  };
+  m.customProgramCacheKey = () => 'burnt'; return m;
+}
 const COL = [{ a: 0x59653f, a2: 0x4d5836, d: 0x3a4130, cam2: 0x343b28, cam3: 0x6d5f42, dust: 0x8a7c5c, cloth: 0x6b6847, band: 0x2f6fd8 }, { a: 0xa8946a, a2: 0x968259, d: 0x6c5e42, cam2: 0x7c6440, cam3: 0xbcab82, dust: 0xb09c74, cloth: 0x7d7350, band: 0xc0302a }];
 const RUB = 0x27241f, MET = 0x2e3134, GLS = 0x18242b, LAMP = 0xe6e0c4, RED = 0x7c1f18;
 function wheel(r, w, C) { // tyre with shoulder, tread blocks, rim with bolts
