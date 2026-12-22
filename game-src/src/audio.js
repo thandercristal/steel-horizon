@@ -19,21 +19,21 @@ export class Audio {
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
-    // outdoor reverb: decaying noise impulse with a couple of late "valley" reflections
-    const rl = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, rl, ctx.sampleRate);
+    // open country: no walls, so no hall around every sound. Only a very short scatter from the ground, then a faint, dull echo rolling back from far hills and tree lines
+    const rl = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, rl, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
-      const o = ir.getChannelData(ch);
+      const o = ir.getChannelData(ch); let lp = 0, e = 0;
       for (let i = 0; i < rl; i++) {
-        const t = i / ctx.sampleRate;
-        let v = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2) * 0.35;
-        for (const [at, g] of [[0.18 + ch * 0.03, 0.5], [0.42 - ch * 0.04, 0.35], [0.85 + ch * 0.05, 0.22]]) if (t > at && t < at + 0.06) v += (Math.random() * 2 - 1) * g * (1 - (t - at) / 0.06);
-        o[i] = v;
+        const t = i / ctx.sampleRate, n = Math.random() * 2 - 1; lp += (n - lp) * 0.08; let far = 0;
+        for (const [at, w, g] of [[0.36 + ch * 0.05, 0.05, 0.5], [0.7 - ch * 0.06, 0.09, 0.34], [1.08 + ch * 0.04, 0.12, 0.2]]) far += g * Math.exp(-(((t - at) / w) ** 2));
+        o[i] = n * Math.exp(-t / 0.022) * 0.5 + lp * far; e += o[i] * o[i];
       }
+      const k = 0.042 / Math.sqrt(e); for (let i = 0; i < rl; i++) o[i] *= k;
     }
-    this.verb = ctx.createConvolver(); this.verb.buffer = ir;
+    this.verb = ctx.createConvolver(); this.verb.normalize = false; this.verb.buffer = ir;
     const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 2800;
     this.verbIn = ctx.createGain(); this.verbIn.gain.value = 0.9;
-    this.verbIn.connect(vlp); vlp.connect(this.verb); this.verb.connect(this.ears);
+    this.verbIn.connect(vlp); vlp.connect(this.verb); this.verb.connect(this.master); // through the volume control, like everything else
     // tinnitus tone (silent until a blast)
     this.tin = ctx.createOscillator(); this.tin.frequency.value = 3900; this.tinG = ctx.createGain(); this.tinG.gain.value = 0;
     this.tin.connect(this.tinG); this.tinG.connect(comp); this.tin.start();
@@ -83,7 +83,7 @@ export class Audio {
   // own rifle: sharp crack + chest punch + mechanism + outdoor tail
   myRifle(v = 1, k = 1) {
     if (!this.ctx) return; const at = this.t;
-    const o = this.out(v, 0, 0.55 * v, at);
+    const o = this.out(v, 0, 0.5, at);
     this.nburst(o, at, { dur: 0.006, freq: 3200 * k, q: 0.5, gain: 1.0, decay: 0.05 / k });
     this.nburst(o, at, { dur: 0.01, freq: 900 * k, q: 0.7, gain: 0.8, decay: 0.12 / k, type: 'lowpass', sweepTo: 200 });
     this.osc(o, at, { f0: 160 * k, f1: 45, dur: 0.11 / k, gain: 0.9 });
@@ -95,11 +95,11 @@ export class Audio {
     const w = this.where(p), at = this.t + w.delay;
     const near = Math.max(0, 1 - w.dist / 60), far = Math.min(1, w.dist / 300);
     const gain = Math.min(1, 9 / (8 + w.dist)) * big;
-    const o = this.out(gain, w.pan, 0.35 + far * 1.4, at);
+    const o = this.out(gain, w.pan, 0.3 + far * 0.5, at);
     const bright = 4200 * (1 - far * 0.85) + 300;
     this.nburst(o, at, { dur: 0.008, freq: bright, q: 0.5, gain: 0.6 + near * 0.5, decay: 0.06 + far * 0.25, type: far > 0.4 ? 'lowpass' : 'bandpass' });
     this.osc(o, at, { f0: 130, f1: 45, dur: 0.1 + far * 0.2, gain: 0.5 + far * 0.4 });
-    if (w.dist > 120) this.nburst(o, at + 0.25 + Math.random() * 0.3, { dur: 0.05, freq: 500, q: 0.4, gain: 0.25, decay: 0.5, type: 'lowpass' }); // valley slap
+    if (w.dist > 120) this.nburst(o, at + 0.25 + Math.random() * 0.3, { dur: 0.05, freq: 420, q: 0.4, gain: 0.1, decay: 0.3, type: 'lowpass' }); // echo from the hills
   }
   // supersonic crack of a round passing close (arrives before the shot)
   crack(pan = 0, dist = 1) {
@@ -128,7 +128,7 @@ export class Audio {
     const w = this.where(p), at = this.t + w.delay;
     const gain = Math.min(1.2, (30 * size) / (25 + w.dist));
     const far = Math.min(1, w.dist / 600);
-    const o = this.out(gain, w.pan, 0.6 + far * 1.2, at);
+    const o = this.out(gain, w.pan, 0.45 + far * 0.4, at);
     this.nburst(o, at, { dur: 0.02, freq: 3000 * (1 - far) + 300, q: 0.5, gain: 1 - far * 0.6, decay: 0.15, type: 'lowpass' });
     this.nburst(o, at, { dur: 0.25 * size, freq: 1600 * (1 - far * 0.8) + 120, q: 0.4, gain: 1, decay: 1.4 + size * 0.6 + far, type: 'lowpass', sweepTo: 90 });
     this.osc(o, at, { f0: 70, f1: 22, dur: 0.9 + size * 0.4, gain: 1 });
