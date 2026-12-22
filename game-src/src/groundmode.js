@@ -196,7 +196,7 @@ export class GroundMode {
     if (S.type === 'battle') {
       this.ticketsLeft = [S.friends * S.tickets, S.enemies * S.tickets]; this.reinT = 6; this.waveStart = 0;
       this.spawnForce(1, S.enemies);
-      game.ui.message(`BATTLE — ${S.friends + 1} VS ${S.enemies}`, 3.5);
+      game.ui.message(`${S.friends + 1} against ${S.enemies}`, 3.5);
     } else this.nextWave();
     this.started = true;
   }
@@ -268,12 +268,12 @@ export class GroundMode {
   finish(won) {
     if (this.over) return;
     this.over = true; this.overT = 2.5; this.won = won;
-    this.game.ui.message(won ? 'VICTORY' : 'DEFEAT', 3, won ? 'good' : 'bad');
+    this.game.ui.message(won ? 'Victory' : 'Defeat', 3, won ? 'good' : 'bad');
   }
   nextWave() {
     this.wave++; this.waveStart = this.time;
     const n = Math.min(Math.round(this.setup.enemies * (0.5 + this.wave * 0.25)), 30);
-    this.game.ui.message(`WAVE ${this.wave} — ${n} HOSTILES INBOUND`, 3.5);
+    this.game.ui.message(`Wave ${this.wave}, ${n} enemies coming`, 3.5);
     this.spawnForce(1, n);
     // reinforce friendlies
     const alpha = this.friends.members.filter(u => !u.dead).length;
@@ -421,13 +421,13 @@ export class GroundMode {
     u.downed = true; u.hp = 0; u.bleed = u.ai ? (u.team === 1 ? 22 : 40) : 35; u.reviveT = 0; u.downedBy = by; u.medic = null;
     if (u.order && u.order.type === 'revive' && u.order.target) u.order.target.medic = null;
     u.order = null; u.target = null; if (u.cover) { u.cover.taken = null; u.cover = null; }
-    if (u === this.player) { this.game.ui.message("YOU'RE HIT — hold on, a medic is coming", 3, 'bad'); this.audio.hurt(); this.audio.deafen(0.6); this.crouching = false; this.ads = 0; this.adsToggle = false; return; }
+    if (u === this.player) { this.game.ui.message('', 0); this.audio.hurt(); this.audio.deafen(0.6); this.crouching = false; this.ads = 0; this.adsToggle = false; return; }
     if (by === this.player && u.team === 1) { this.kills++; u.credited = true; this.game.ui.killfeed('Enemy wounded'); }
     if (u.team === 0) this.callout(u, Math.random() < 0.5 ? "I'm hit! I'm hit!" : 'Medic! I need a medic!');
   }
   revive(pt, by) {
     pt.downed = false; pt.hp = 40; pt.reviveT = 0; pt.medic = null; pt.bleed = 0;
-    if (pt === this.player) { this.game.ui.message('Revived — get back in the fight', 2.5, 'good'); return; }
+    if (pt === this.player) { this.game.ui.message('Back on your feet', 2.5, 'good'); return; }
     if (pt.team === 0 && by === this.player) this.callout(pt, 'Thanks, I owe you one.');
     else if (pt.team === 0) this.callout(by, `${pt.name} is back up!`);
   }
@@ -457,11 +457,11 @@ export class GroundMode {
     this.markers.push({ unit: enemy, pos: enemy.pos.clone(), t: 4 });
   }
   onDeath(u, by, wasDown) {
-    if (u === this.player) { this.game.ui.message(wasDown ? 'Bled out — respawning' : 'K.I.A. — respawning', 3.5, 'bad'); this.respawnT = 4; this.audio.hurt(); this.audio.deafen(0.8); }
+    if (u === this.player) { this.game.ui.message(wasDown ? 'Bled out' : 'Killed', 3.5, 'bad'); this.respawnT = 4; this.audio.hurt(); this.audio.deafen(0.8); }
     else {
       if (by === this.player && !u.credited) { if (u.team === 1) this.kills++; this.game.ui.killfeed(u.team === 1 ? 'Enemy killed' : 'Friendly fire!'); }
       else if (u.team === 1 && !wasDown) this.game.ui.killfeed('Squad got one');
-      if (u.squad === this.friends) this.game.ui.killfeed(`${u.name} is KIA`);
+      if (u.squad === this.friends) this.game.ui.killfeed(`${u.name} was killed`);
       if (u.cover) { u.cover.taken = null; u.cover = null; }
     }
   }
@@ -575,7 +575,7 @@ export class GroundMode {
     // grenade
     if ((B.nade.pressed || (inp.key('KeyG') && !this._kg)) && p.nades > 0) {
       p.nades--; const dir = new THREE.Vector3(0, 0.25, -1).normalize().applyQuaternion(this.camera.quaternion);
-      this.throwNade(this.camera.getWorldPosition(new THREE.Vector3()), dir, p); this.game.ui.message('Grenade out!', 1);
+      this.throwNade(this.camera.getWorldPosition(new THREE.Vector3()), dir, p); 
     }
     this._kg = inp.key('KeyG');
     // recoil recovery
@@ -667,7 +667,7 @@ export class GroundMode {
     this.enemyLeft = enemies;
     if (this.over) { this.overT -= dt; if (this.overT <= 0) { this.game.endBattle(this.won, [['Your kills', this.kills], ['Your side left', this.units.filter(u => u.team === 0 && active(u)).length + (active(this.player) ? 1 : 0)], ['Enemies left', enemies], ['Time', Math.floor(this.time / 60) + ':' + String(Math.floor(this.time % 60)).padStart(2, '0')]]); return; } }
     else if (this.setup.type === 'battle') this.battleUpdate(dt);
-    else if (enemies === 0) { this.waveT += dt; if (this.waveT > 5) { this.waveT = 0; this.nextWave(); } else if (this.waveT < dt * 1.5) this.game.ui.message('AREA CLEAR — next wave soon', 3, 'good'); }
+    else if (enemies === 0) { this.waveT += dt; if (this.waveT > 5) { this.waveT = 0; this.nextWave(); } else if (this.waveT < dt * 1.5) this.game.ui.message('Clear. Next wave soon', 3, 'good'); }
     this.fx.update(dt);
     this.updateCamera(dt);
     this.drawHud(enemies);
@@ -677,7 +677,7 @@ export class GroundMode {
     const p = this.player;
     const moving = Math.hypot(p.vel.x, p.vel.z);
     this.hud.set({
-      hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reloading: this.reloadT > 0,
+      hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / 2.2 : 0,
       spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
       battle: this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,
@@ -694,7 +694,7 @@ export class GroundMode {
       if (u.team === 1 && !spotted.has(u) && !this.friends.contacts.has(u) && !(this.los(this.camera.position, u.chest(_v)) && u.pos.distanceTo(p.pos) < 150)) continue;
       blips.push({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team });
     }
-    this.hud.radar(blips, p.yaw);
+    this.hud.radar(blips, p.yaw, this.boxes, p.pos);
     // contact markers over spotted enemies
     const o = [];
     for (const m of this.markers) {

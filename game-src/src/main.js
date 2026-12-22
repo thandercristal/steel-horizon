@@ -6,7 +6,7 @@ import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
@@ -20,7 +20,7 @@ class Game {
     root.appendChild(this.renderer.domElement);
     this.audio = new Audio(); this.audio.setVolume(this.settings.volume);
     this.ui = new UI(root, this);
-    this.input = new Input(root);
+    this.input = new Input(root); this.input.applyLayout(this.settings.layouts); document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.mode = null; this.paused = false;
     this.menuScene();
     addEventListener('resize', () => this.resize()); this.resize();
@@ -34,6 +34,7 @@ class Game {
   saveSettings() {
     localStorage.setItem('sh-settings', JSON.stringify(this.settings));
     this.audio.setVolume(this.settings.volume);
+    document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.applyQuality();
     if (this.mode instanceof AirMode) this.input.setTilt(this.settings.control === 'tilt');
   }
@@ -116,8 +117,8 @@ class Game {
     p.physics(dt);
     if (Math.hypot(p.pos.x, p.pos.z) > 5000 || !p.alive) { p.alive = true; b.spawnPlayer(); }
     const cam = b.camera, ang = b.time * 0.12;
-    cam.position.copy(p.pos).add(new THREE.Vector3(Math.sin(ang) * 30, 6, Math.cos(ang) * 30));
-    cam.up.set(0, 1, 0); cam.lookAt(p.pos); cam.fov = 55; cam.updateProjectionMatrix();
+    cam.position.copy(p.pos).add(new THREE.Vector3(Math.sin(ang) * 30, 7 + Math.sin(ang * 0.7) * 4, Math.cos(ang) * 30));
+    cam.up.set(0, 1, 0); cam.lookAt(p.pos); cam.setViewOffset(innerWidth, innerHeight, -innerWidth * 0.24, 0, innerWidth, innerHeight); cam.fov = 42; cam.updateProjectionMatrix();
     b.fx.update(dt);
   }
 }

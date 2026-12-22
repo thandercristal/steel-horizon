@@ -5,7 +5,7 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v0.2 combat feel: 3D sound, suppression, explosions, soldiers, rifle
 - [x] v0.3 squad AI: fireteams, flanking, callouts, wounded/revive, orders
 - [x] v0.4 your battle: battle setup, draggable fire, recoil fix, orders always visible
-- [ ] v0.5 UI redesign: new menus, HUD and touch buttons (icons), movable/resizable buttons
+- [x] v0.5 UI redesign: new menus, HUD and touch buttons (icons), movable/resizable buttons
 - [ ] v0.6 new map: rebuilt from scratch, much bigger; roads, fields, treelines, ridges, a town with enterable buildings. The current village stays as a small map
 - [ ] v0.7 conquest: capture points, two armies, spawn at points you hold, map screen, 40-60 AI
 - [ ] v0.8 weapons and classes: MG, marksman, launcher, medic, pistol

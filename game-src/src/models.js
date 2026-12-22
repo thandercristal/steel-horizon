@@ -3,6 +3,12 @@ import { mergeColored } from './world.js';
 
 const V = (x, y) => new THREE.Vector2(x, y);
 
+// left-right mirror that also flips the triangle order, so the faces don't end up inside out
+function mirror(g) {
+  g.scale(-1, 1, 1);
+  for (const k in g.attributes) { const a = g.attributes[k], z = a.itemSize, r = a.array; for (let i = 0; i < a.count; i += 3) for (let c = 0; c < z; c++) { const p = (i + 1) * z + c, q = (i + 2) * z + c, t = r[p]; r[p] = r[q]; r[q] = t; } }
+}
+
 // ---------- Fighter jet (nose points to -Z, ~15 m long, origin near center of mass) ----------
 export function makeJet(scheme = 'player') {
   const S = {
@@ -23,7 +29,7 @@ export function makeJet(scheme = 'player') {
   for (const side of [1, -1]) {
     const w = new THREE.ExtrudeGeometry(wingShape, { depth: 0.16, bevelEnabled: false });
     w.rotateX(Math.PI / 2); w.translate(0.55, 0.05, 0.9);
-    if (side < 0) w.scale(-1, 1, 1);
+    if (side < 0) mirror(w);
     parts.push({ geo: w, color: S.body });
     // wingtip rail
     const rail = new THREE.BoxGeometry(0.12, 0.12, 2.0); rail.translate(side * 5.5, 0.0, 1.3);
@@ -31,7 +37,7 @@ export function makeJet(scheme = 'player') {
     // horizontal stabilizer
     const hs = new THREE.ExtrudeGeometry(new THREE.Shape([V(0, 1.3), V(0, -0.9), V(2.4, 0.2), V(2.4, 0.9)]), { depth: 0.1, bevelEnabled: false });
     hs.rotateX(Math.PI / 2); hs.translate(0.6, -0.05, 6.3);
-    if (side < 0) hs.scale(-1, 1, 1);
+    if (side < 0) mirror(hs);
     parts.push({ geo: hs, color: S.dark });
     // intake
     const intake = new THREE.BoxGeometry(0.55, 0.7, 3.6); intake.translate(side * 0.75, -0.35, -1.2);

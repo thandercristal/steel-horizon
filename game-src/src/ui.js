@@ -1,5 +1,9 @@
-// Menus, settings, messages and HUDs (plain DOM over the 3D canvas)
+// Menus, settings, messages and HUDs (plain DOM over the 3D canvas). Look: see style.css. Icons: icons.js.
+import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
+const pct = v => Math.round(v * 100) + '%';
+const setText = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
+const TIME = { day: 'daylight', sunset: 'sunset', fog: 'fog' };
 
 export class UI {
   constructor(root, game) {
@@ -8,135 +12,153 @@ export class UI {
     this.feed = el('div', 'feed', root);
     this.hit = el('div', 'hitmark', root, '<i></i><i></i><i></i><i></i>');
     this.dmg = el('div', 'dmgdir', root);
-    this.rotate = el('div', 'rotate', root, '<div>⟲</div>Turn your phone sideways');
+    this.rotate = el('div', 'rotate', root, 'Turn your phone<br>sideways');
     this.msgT = 0;
   }
+  clearMenus() { document.body.classList.remove('panel'); if (this.menu) { this.menu.remove(); this.menu = null; } }
+  // a grey panel on the left; the live world stays visible beside it
+  plate(size = '', dim = false) { this.clearMenus(); document.body.classList.add('panel'); this.menu = el('div', 'menu' + (dim ? ' dim' : ''), this.root); return el('div', 'plate ' + size, this.menu); }
+  head(p, text, back) { const h = el('div', 'head', p); if (back) el('i', '', h, ICON.back).onclick = back; const t = el('span', '', h, text); if (back) t.onclick = back; return h; }
 
-  // ---------- menus ----------
   mainMenu(version) {
     version = this.version = version || this.version;
-    this.clearMenus();
-    const m = this.menu = el('div', 'menu', this.root);
-    el('div', 'title', m, 'STEEL <b>HORIZON</b>');
-    el('div', 'subtitle', m, 'combat sandbox');
-    const cards = el('div', 'cards', m);
-    const card = (cls, name, desc, fn) => { const c = el('div', 'card ' + cls, cards, `<div class="cname">${name}</div><div class="cdesc">${desc}</div>`); c.onclick = fn; };
-    card('air', 'Air Combat', 'Set up a dogfight: how many jets, how good, with or without wingmen.', () => this.setup('air'));
-    card('free', 'Free Flight', 'Take off from the airfield and fly anywhere. No enemies.', () => this.game.start('free'));
-    card('ground', 'Ground Combat', 'Set up a battle: army sizes, reinforcements, enemy skill, time of day.', () => this.setup('ground'));
-    const row = el('div', 'menurow', m);
-    el('div', 'mbtn', row, 'Settings').onclick = () => this.settings(() => this.mainMenu(version));
-    el('div', 'mbtn', row, 'How to play').onclick = () => this.help(() => this.mainMenu(version));
-    el('div', 'version', m, version);
+    const S = this.game.settings, g = S.groundSetup, a = S.airSetup, p = this.plate();
+    el('div', 'title', p, 'Steel<br>Horizon');
+    const mode = (name, desc, fn) => { el('div', 'mode', p, `<b>${name}</b><span>${desc}</span>`).onclick = fn; };
+    mode('Ground battle', `${g.friends + 1} against ${g.enemies}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
+    mode('Air battle', `${a.wingmen + 1} against ${a.enemies}${a.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('air'));
+    mode('Free flight', 'Take off and go anywhere', () => this.game.start('free'));
+    const l = el('div', 'links', p), home = () => this.mainMenu();
+    el('div', 'link', l, 'Settings').onclick = () => this.settings(home);
+    el('div', 'link', l, 'Move buttons').onclick = () => this.editPick(home);
+    el('div', 'link', l, 'How to play').onclick = () => this.help(home);
+    el('div', 'version', this.menu, version);
   }
-  clearMenus() { if (this.menu) { this.menu.remove(); this.menu = null; } }
+
+  opt(box, label, opts, get, set) {
+    const r = el('div', 'opt', box); el('label', '', r, label); const g = el('div', 'seg', r);
+    for (const [v, t] of opts) { const b = el('div', get() === v ? 'on' : '', g, t); b.onclick = () => { set(v); [...g.children].forEach(c => c.className = ''); b.className = 'on'; }; }
+  }
 
   // ---------- battle setup ----------
   setup(kind) {
-    this.clearMenus();
-    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign({}, G.settings[key]);
-    const m = this.menu = el('div', 'menu panel setup ' + kind, this.root);
-    const top = el('div', 'shead', m);
-    el('div', 'mbtn', top, 'Back').onclick = () => this.mainMenu();
-    el('div', 'ptitle', top, kind === 'ground' ? 'Ground battle' : 'Air battle');
-    el('div', 'mbtn go', top, 'Start battle').onclick = () => G.start(kind);
-    const versus = el('div', 'versus', m), grid = el('div', 'sgrid', m);
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign({}, G.settings[key]), ground = kind === 'ground';
+    const p = this.plate('wide'); this.menu.classList.add(kind);
+    this.head(p, ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
+    const box = el('div', 'opts', p), field = el('div', 'field', this.menu);
+    el('div', 'cta start', this.menu, 'Start battle').onclick = () => G.start(kind);
+    const ranks = (n, extra, me) => { let h = ''; const ic = ground ? ICON.soldier : ICON.jet; for (let i = 0; i < n; i++) h += `<i class="${me && i === n - 1 ? 'me' : ''}">${ic}</i>`; for (let i = 0; i < extra; i++) h += `<i class="res0">${ic}</i>`; return h; };
+    const army = (cls, n, res, who) => `<div class="army ${cls}"><b>${n}<small>${who}${res ? `, ${res} in reserve` : ''}</small></b><div class="ranks">${ranks(n, Math.min(res, ground ? 48 - n : 0), cls === 'us')}</div></div>`;
     const draw = () => {
-      const us = (kind === 'ground' ? S.friends : S.wingmen) + 1, them = S.enemies;
-      versus.innerHTML = `<b>${us}</b><div class="vbar"><i style="flex:${us}"></i><i style="flex:${them}"></i></div><b>${them}</b>`;
-      grid.innerHTML = '';
-      const row = (label, k, opts) => {
-        el('div', 'slabel', grid, label); const g = el('div', 'seg', grid);
-        for (const [v, t] of opts) el('div', 'segb' + (S[k] === v ? ' on' : ''), g, t).onclick = () => { S[k] = v; G.saveSettings(); draw(); };
-      };
-      row('Type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
-      if (kind === 'ground') {
+      const us = (ground ? S.friends : S.wingmen), k = ground && S.type === 'battle' ? S.tickets : 0;
+      field.innerHTML = army('them', S.enemies, S.enemies * k, S.type === 'waves' ? 'in the first waves' : 'enemies') + army('us', us + 1, us * k, us ? 'with you' : 'just you');
+    };
+    const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type'; S[k] = v; G.saveSettings(); if (t) fill(); draw(); });
+    const fill = () => {
+      box.innerHTML = '';
+      row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
+      if (ground) {
         row('Your side', 'friends', [[0, 'Alone'], [3, '3'], [7, '7'], [11, '11'], [15, '15']]);
         row(S.type === 'waves' ? 'Wave size' : 'Enemies', 'enemies', [[6, '6'], [12, '12'], [18, '18'], [24, '24']]);
-        if (S.type === 'battle') row('Reinforcements', 'tickets', [[0, 'None'], [1, 'Some'], [3, 'Many']]);
-        row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
-        row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
+        if (S.type === 'battle') row('Reserves', 'tickets', [[0, 'None'], [1, 'Some'], [3, 'Many']]);
       } else {
         row('Wingmen', 'wingmen', [[0, 'None'], [1, '1'], [2, '2'], [4, '4']]);
         row('Enemy jets', 'enemies', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']]);
-        row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
       }
+      row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
+      if (ground) row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
     };
-    draw();
+    fill(); draw();
   }
+
   endScreen(won, stats, again, change, quit) {
-    this.clearMenus();
-    const m = this.menu = el('div', 'menu panel small', this.root);
-    el('div', 'endtitle ' + (won ? 'good' : 'bad'), m, won ? 'Victory' : 'Defeat');
-    el('div', 'stats', m, stats.map(([k, v]) => `<div><b>${v}</b><span>${k}</span></div>`).join(''));
-    const r = el('div', 'menurow', m);
-    el('div', 'mbtn go', r, 'Play again').onclick = again;
-    el('div', 'mbtn', r, 'Change setup').onclick = change;
-    el('div', 'mbtn', r, 'Main menu').onclick = quit;
+    const p = this.plate('', true);
+    el('div', 'res ' + (won ? '' : 'bad'), p, won ? 'Victory' : 'Defeat');
+    for (const [k, v] of stats) el('div', 'stat', p, `<span>${k}</span><b>${v}</b>`);
+    const l = el('div', 'links', p); el('div', 'link', l, 'Change setup').onclick = change; el('div', 'link', l, 'Main menu').onclick = quit;
+    el('div', 'cta start', this.menu, 'Play again').onclick = again;
   }
 
   settings(back) {
-    this.clearMenus();
-    const S = this.game.settings;
-    const m = this.menu = el('div', 'menu panel', this.root);
-    el('div', 'ptitle', m, 'Settings');
-    const grid = el('div', 'sgrid', m);
-    const choice = (label, key, opts) => {
-      el('div', 'slabel', grid, label);
-      const g = el('div', 'seg', grid);
-      for (const [v, t] of opts) { const b = el('div', 'segb' + (S[key] === v ? ' on' : ''), g, t); b.onclick = () => { S[key] = v; this.game.saveSettings(); [...g.children].forEach(c => c.classList.remove('on')); b.classList.add('on'); }; }
+    const S = this.game.settings, p = this.plate('wide', !!this.game.mode), save = () => this.game.saveSettings();
+    this.head(p, 'Settings', back);
+    const box = el('div', 'opts', p);
+    const pick = (label, key, opts) => this.opt(box, label, opts, () => S[key], v => { S[key] = v; save(); });
+    const slide = (label, key, min, max) => {
+      const r = el('div', 'opt', box); el('label', '', r, label); const w = el('div', 'rng', r), i = el('input', '', w); i.type = 'range'; i.min = min; i.max = max; i.step = 0.05; i.value = S[key];
+      const t = el('span', '', w, pct(S[key])); i.oninput = () => { S[key] = parseFloat(i.value); t.textContent = pct(S[key]); save(); };
     };
-    const slider = (label, key, min, max, step, fmt) => {
-      el('div', 'slabel', grid, label);
-      const w = el('div', 'srange', grid);
-      const r = el('input', '', w); r.type = 'range'; r.min = min; r.max = max; r.step = step; r.value = S[key];
-      const v = el('span', '', w, fmt(S[key]));
-      r.oninput = () => { S[key] = parseFloat(r.value); v.textContent = fmt(S[key]); this.game.saveSettings(); };
-    };
-    choice('Jet steering', 'control', [['joystick', 'Joystick'], ['tilt', 'Tilt phone']]);
-    choice('Jet pitch', 'invert', [[false, 'Push up = nose down'], [true, 'Push up = nose up']]);
-    slider('Sensitivity', 'sensitivity', 0.5, 1.6, 0.05, v => Math.round(v * 100) + '%');
-    slider('Recoil', 'recoil', 0, 1.5, 0.05, v => Math.round(v * 100) + '%');
-    choice('Aim button (ground)', 'holdAim', [[false, 'Tap to toggle'], [true, 'Hold']]);
-    choice('Graphics', 'quality', [['low', 'Smooth (low)'], ['high', 'Pretty (high)']]);
-    slider('Volume', 'volume', 0, 1, 0.05, v => Math.round(v * 100) + '%');
-    el('div', 'mbtn wide', m, 'Back').onclick = back;
+    el('div', 'group', box, 'Aiming');
+    slide('Sensitivity', 'sensitivity', 0.5, 1.6); slide('Recoil', 'recoil', 0, 1.5);
+    pick('Aim button', 'holdAim', [[false, 'Tap to switch'], [true, 'Hold']]);
+    el('div', 'group', box, 'Flying');
+    pick('Steer with', 'control', [['joystick', 'Joystick'], ['tilt', 'Tilting the phone']]);
+    pick('Stick up', 'invert', [[false, 'Nose down'], [true, 'Nose up']]);
+    el('div', 'group', box, 'Screen and sound');
+    slide('Button visibility', 'btnOpacity', 0.3, 1);
+    pick('Graphics', 'quality', [['low', 'Smoother'], ['high', 'Better looking']]);
+    slide('Volume', 'volume', 0, 1);
   }
 
   help(back) {
-    this.clearMenus();
-    const m = this.menu = el('div', 'menu panel', this.root);
-    el('div', 'ptitle', m, 'How to play');
-    el('div', 'helptext', m, `
-      <h3>Jets</h3>
-      <p><b>Left stick</b> (or tilt) steers: sideways rolls, up/down pitches. <b>Right slider</b> is throttle; the top of it is <b>afterburner</b>.</p>
-      <p><b>GUN</b> fires the cannon — aim the small cross at a target. Keep a target inside the circle until the tone goes solid and the box turns red, then press <b>MSL</b>. Missile warning? Press <b>FLR</b> and turn hard.</p>
-      <p>Slow down too much and you'll <b>stall</b> — push the nose down to recover. In Free Flight you start on the runway: full throttle, then gently pull up at about 160 knots. You can land on the runway too.</p>
-      <p><b>CAM</b> switches chase / cockpit / far view. <b>TGT</b> picks the next target. In tilt mode, <b>LEVEL</b> sets the current phone angle as straight-and-level.</p>
-      <h3>Ground</h3>
-      <p><b>Left stick</b> moves (push it all the way forward to sprint). <b>Drag the right side</b> to look. <b>FIRE</b> shoots, and you can drag it while holding to keep steering your aim (there's a second one on the left), <b>AIM</b> aims down the sights, <b>R</b> reloads, <b>NADE</b> throws a grenade.</p>
-      <p>Enemies move as squads: one team covers while the other advances, they flank stalled fights and throw grenades. Stay low behind walls and listen — you hear distant shots late, and close rounds crack past you.</p>
-      <h3>Your squad</h3>
-      <p>Orders are at the top left: <b>FOLLOW</b> (stay with you), <b>HOLD</b> (dig in where you're standing) or <b>MOVE</b> (go where you're aiming). They call out contacts with direction and distance, and spotted enemies get a red marker.</p>
-      <p><b>Wounded:</b> a soldier can go down instead of dying. Squadmates run over and patch each other — and you — up. Kneel next to a wounded squadmate and hold <b>REVIVE</b>. If you're down, wait for a medic or tap <b>Give up</b> to respawn.</p>`);
-    el('div', 'mbtn wide', m, 'Back').onclick = back;
+    const p = this.plate('full'); this.head(p, 'How to play', back);
+    const li = (i, t) => `<p><i>${ICON[i]}</i><span>${t}</span></p>`;
+    el('div', 'help', p, `<h3>On the ground</h3>
+      <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around.</p>
+      ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
+      <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
+      <h3>In the air</h3>
+      <p>The left stick (or tilting) steers. The slider on the right is the throttle, and past the yellow line is afterburner.</p>
+      ${li('gun', 'Cannon. Put the circle a little ahead of the target.')}${li('msl', 'Missile. Keep a jet inside the dashed circle until the tone is steady, then fire.')}${li('flr', 'Flares. Drop them and turn hard when you get a missile warning.')}${li('tgt', 'Next target.')}${li('cam', 'Change the camera.')}${li('level', 'With tilt steering: makes the way you hold the phone now the new level.')}
+      <p>To take off, go to full throttle and pull up gently at 160 knots. If you stall, push the nose down.</p>`);
   }
 
   pauseMenu(resume, quit) {
-    this.clearMenus();
-    const m = this.menu = el('div', 'menu panel small', this.root);
-    el('div', 'ptitle', m, 'Paused');
-    el('div', 'mbtn wide', m, 'Resume').onclick = resume;
-    el('div', 'mbtn wide', m, 'Settings').onclick = () => this.settings(() => this.pauseMenu(resume, quit));
-    el('div', 'mbtn wide dim', m, 'Quit to menu').onclick = quit;
+    const p = this.plate('', true), back = () => this.pauseMenu(resume, quit);
+    el('div', 'title', p, 'Paused'); const c = el('div', 'cmds', p);
+    el('div', 'cta', c, 'Resume').onclick = resume;
+    el('div', 'link', c, 'Settings').onclick = () => this.settings(back);
+    el('div', 'link', c, 'Move buttons').onclick = () => this.edit(this.game.kind === 'ground' ? 'ground' : 'jet', back);
+    el('div', 'link', c, 'Quit to main menu').onclick = quit;
   }
 
-  loading(on) { if (on) { this.load = el('div', 'loading', this.root, '<div class="spin"></div>Loading…'); } else if (this.load) { this.load.remove(); this.load = null; } }
+  // ---------- button editor: drag any button, change its size ----------
+  editPick(back) {
+    const p = this.plate(); this.head(p, 'Move buttons', back);
+    for (const [k, n, d] of [['ground', 'On the ground', 'Fire, aim, crouch, squad orders'], ['jet', 'In the air', 'Cannon, missiles, flares, throttle']]) el('div', 'mode', p, `<b>${n}</b><span>${d}</span>`).onclick = () => this.edit(k, () => this.editPick(back));
+  }
+  edit(layout, back) {
+    this.clearMenus(); document.body.classList.add('panel');
+    const inp = this.game.input, S = this.game.settings, m = this.menu = el('div', 'editor', this.root);
+    inp.setLayout(layout); inp.root.classList.add('editing');
+    const items = inp.items[layout], bar = el('div', 'edbar', m), nm = el('div', 'nm', bar, 'Drag a button'); let cur = null;
+    const store = () => S.layouts[layout] = S.layouts[layout] || {};
+    const size = k => { if (!cur) return; const r = cur.e.getBoundingClientRect(), o = store()[cur.key] = Object.assign({ x: (r.x + r.width / 2) / innerWidth, y: (r.y + r.height / 2) / innerHeight, s: 1 }, store()[cur.key]); o.s = Math.min(1.8, Math.max(0.6, +(o.s + k).toFixed(2))); inp.applyLayout(S.layouts); };
+    el('div', '', bar, 'Smaller').onclick = () => size(-0.1); el('div', '', bar, 'Bigger').onclick = () => size(0.1);
+    el('div', '', bar, 'Reset all').onclick = () => { S.layouts[layout] = {}; inp.applyLayout(S.layouts); };
+    el('div', 'ok', bar, 'Done').onclick = () => { if (cur) cur.e.classList.remove('sel'); inp.root.classList.remove('editing'); inp.setLayout('none'); this.game.saveSettings(); back(); };
+    let id = null, ox = 0, oy = 0;
+    m.addEventListener('pointerdown', e => {
+      if (e.target !== m || id !== null) return;
+      let best = null, bd = 1e9;
+      for (const it of items) { const r = it.e.getBoundingClientRect(); if (!r.width) continue; const cx = r.x + r.width / 2, cy = r.y + r.height / 2, inside = Math.abs(e.clientX - cx) < r.width / 2 + 10 && Math.abs(e.clientY - cy) < r.height / 2 + 10, d = Math.hypot(e.clientX - cx, e.clientY - cy); if (inside && d < bd) { bd = d; best = it; ox = cx - e.clientX; oy = cy - e.clientY; } }
+      if (!best) return; if (cur) cur.e.classList.remove('sel'); cur = best; cur.e.classList.add('sel'); nm.textContent = cur.name; id = e.pointerId; m.setPointerCapture(id);
+    });
+    m.addEventListener('pointermove', e => {
+      if (e.pointerId !== id) return;
+      const r = cur.e.getBoundingClientRect(), hw = r.width / 2, hh = r.height / 2, c = (v, a, b) => Math.max(a, Math.min(b, v));
+      const o = store()[cur.key] = Object.assign({ s: 1 }, store()[cur.key]); o.x = c(e.clientX + ox, hw, innerWidth - hw) / innerWidth; o.y = c(e.clientY + oy, hh, innerHeight - hh) / innerHeight; inp.applyLayout(S.layouts);
+    });
+    const up = e => { if (e.pointerId === id) id = null; }; m.addEventListener('pointerup', up); m.addEventListener('pointercancel', up);
+  }
+
+  loading(on) { if (on) this.load = el('div', 'loading', this.root, 'Loading'); else if (this.load) { this.load.remove(); this.load = null; } }
 
   // ---------- transient ----------
   message(text, dur = 2, kind = '') { this.msg.textContent = text; this.msg.className = 'msg show ' + kind; this.msgT = dur; }
-  callout(text) { const e = el('div', 'kf radio', this.feed, text); setTimeout(() => e.remove(), 4500); while (this.feed.children.length > 3) this.feed.firstChild.remove(); }
-  killfeed(text) { const e = el('div', 'kf', this.feed, text); setTimeout(() => e.remove(), 4000); while (this.feed.children.length > 3) this.feed.firstChild.remove(); }
+  callout(text) { const i = text.indexOf(':'), e = el('div', 'kf', this.feed, `<b>${text.slice(0, i)}</b> ${text.slice(i + 1)}`); this.trim(e); }
+  killfeed(text) { this.trim(el('div', 'kf', this.feed, text)); }
+  trim(e) { setTimeout(() => e.remove(), 4000); while (this.feed.children.length > 2) this.feed.firstChild.remove(); }
   hitmark(head) { this.hit.className = 'hitmark show' + (head ? ' head' : ''); clearTimeout(this._ht); this._ht = setTimeout(() => this.hit.className = 'hitmark', 120); }
   damageDir(dir, yaw) {
     const a = Math.atan2(dir.x, dir.z) - yaw; // direction the bullet travelled
@@ -145,133 +167,102 @@ export class UI {
   }
   tick(dt) { if (this.msgT > 0) { this.msgT -= dt; if (this.msgT <= 0) this.msg.className = 'msg'; } }
 
-  // ---------- radar canvas helper ----------
+  // ---------- minimap ----------
+  // blips: {dx, dz, team}. walls: optional boxes {x0,x1,z0,z1} drawn around pos.
   makeRadar(parent, range) {
-    const c = el('canvas', 'radar', parent); c.width = c.height = 220;
-    const g = c.getContext('2d');
-    return (blips, heading, colors) => {
-      g.clearRect(0, 0, 220, 220);
-      g.fillStyle = 'rgba(8,16,24,0.45)'; g.beginPath(); g.arc(110, 110, 108, 0, 7); g.fill();
-      g.strokeStyle = 'rgba(160,230,200,0.35)'; g.lineWidth = 2;
-      for (const r of [36, 72, 106]) { g.beginPath(); g.arc(110, 110, r, 0, 7); g.stroke(); }
-      g.beginPath(); g.moveTo(110, 4); g.lineTo(110, 216); g.moveTo(4, 110); g.lineTo(216, 110); g.stroke();
+    const c = el('canvas', 'radar', parent), N = 280, C = N / 2, R = C - 4; c.width = c.height = N;
+    const g = c.getContext('2d'), col = ['#8cc8f5', '#ff8068', '#f6b91a'];
+    return (blips, heading, walls, pos) => {
+      g.clearRect(0, 0, N, N); g.save(); g.beginPath(); g.arc(C, C, R, 0, 7); g.clip();
+      g.fillStyle = 'rgba(16,22,25,0.55)'; g.fillRect(0, 0, N, N);
+      const k = R / range;
+      if (walls) {
+        g.save(); g.translate(C, C); g.rotate(heading); g.scale(k, k); g.fillStyle = 'rgba(238,241,238,0.38)';
+        for (const b of walls) { const x = b.x0 - pos.x, z = b.z0 - pos.z; if (Math.abs(x) < range * 1.2 && Math.abs(z) < range * 1.2) g.fillRect(x, z, b.x1 - b.x0, b.z1 - b.z0); }
+        g.restore();
+      } else { g.strokeStyle = 'rgba(185,255,206,0.3)'; g.lineWidth = 2; for (const r of [0.33, 0.67]) { g.beginPath(); g.arc(C, C, R * r, 0, 7); g.stroke(); } }
+      g.fillStyle = 'rgba(238,241,238,0.1)'; g.beginPath(); g.moveTo(C, C); g.arc(C, C, R, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); g.fill();
       const s = Math.sin(heading), co = Math.cos(heading);
       for (const b of blips) {
-        // rotate into heading-up frame
-        const x = b.dx * co - b.dz * s, z = b.dx * s + b.dz * co;
-        let px = x / range * 106, py = z / range * 106; const d = Math.hypot(px, py);
-        if (d > 104) { px *= 104 / d; py *= 104 / d; }
-        g.fillStyle = colors[b.team]; g.beginPath(); g.arc(110 + px, 110 + py, b.team === 2 ? 5 : 7, 0, 7); g.fill();
+        let x = (b.dx * co - b.dz * s) * k, z = (b.dx * s + b.dz * co) * k; const d = Math.hypot(x, z), m = R - 10; if (d > m) { x *= m / d; z *= m / d; }
+        g.fillStyle = col[b.team]; g.beginPath(); g.arc(C + x, C + z, b.team === 2 ? 6 : 8, 0, 7); g.fill();
       }
-      g.fillStyle = '#e8fff4'; g.beginPath(); g.moveTo(110, 98); g.lineTo(102, 118); g.lineTo(118, 118); g.fill();
+      g.fillStyle = '#fff'; g.beginPath(); g.moveTo(C, C - 13); g.lineTo(C - 9, C + 10); g.lineTo(C, C + 5); g.lineTo(C + 9, C + 10); g.fill();
+      g.restore(); g.strokeStyle = 'rgba(238,241,238,0.5)'; g.lineWidth = 3; g.beginPath(); g.arc(C, C, R, 0, 7); g.stroke();
     };
   }
 
   // ---------- jet HUD ----------
   airHud() {
-    const h = el('div', 'hud air', this.root);
-    h.innerHTML = `
-      <div class="tape left"><div class="tl">SPD</div><div class="tv" data-k="speed">0</div><div class="tu">KTS</div></div>
-      <div class="tape right"><div class="tl">ALT</div><div class="tv" data-k="alt">0</div><div class="tu">M</div></div>
-      <div class="hdg"><span data-k="hdg">000</span></div>
-      <div class="gbox">G <span data-k="g">1.0</span></div>
-      <div class="hpbar"><div class="hpfill" data-k="hpfill"></div></div>
-      <div class="weap"><div><b>GUN</b> <span data-k="ammo">0</span></div><div><b>MSL</b> <span data-k="msl">0</span></div><div><b>FLR</b> <span data-k="flr">0</span></div></div>
-      <div class="score" data-k="score"></div>
-      <div class="warn" data-k="warnbox"></div>
-      <div class="pipper" data-k="pipper"></div>
-      <div class="fpm" data-k="fpm"><i></i></div>
-      <div class="seeker" data-k="seeker"></div>`;
-    const q = k => h.querySelector(`[data-k="${k}"]`);
-    const K = { speed: q('speed'), alt: q('alt'), hdg: q('hdg'), g: q('g'), ammo: q('ammo'), msl: q('msl'), flr: q('flr'), score: q('score'), warn: q('warnbox'), hp: q('hpfill') };
-    const pip = q('pipper'), fpm = q('fpm');
-    const radar = this.makeRadar(h, 6000);
-    const pool = [];
-    let last = {};
-    const setText = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
+    const h = el('div', 'hud air', this.root); let lad = '<s class="hz" style="top:0"></s>';
+    for (let d = 10; d <= 80; d += 10) lad += `<s data-d="${d}" data-y="${-d}"></s><s class="neg" data-d="-${d}" data-y="${d}"></s>`;
+    h.innerHTML = `<div class="ladder"><div data-k="lad">${lad}</div></div><div class="seeker"></div>
+      <div class="tape left"><b data-k="speed"></b><span>knots</span><span data-k="g"></span></div><div class="tape right"><b data-k="alt"></b><span>metres</span></div>
+      <div class="hdg" data-k="hdg"></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div><div class="bandits" data-k="ban"></div><div class="kills" data-k="kills"></div>
+      <div class="warnbox" data-k="warn"></div><div class="pipper" data-k="pip"></div><div class="fpm" data-k="fpm"><i></i></div>`;
+    const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e);
+    const radar = this.makeRadar(h, 6000), pool = [], B = this.game.input.jb, marks = [...K.lad.querySelectorAll('[data-y]')]; let ppd = 0;
+    const at = (e, o) => { e.style.display = o.behind ? 'none' : ''; e.style.transform = `translate(${o.x}px,${o.y}px)`; };
     return {
       set: s => {
-        setText(K.speed, s.speed); setText(K.alt, s.alt); setText(K.hdg, String(s.hdg).padStart(3, '0')); setText(K.g, s.g);
-        setText(K.ammo, s.ammo); setText(K.msl, s.msl); setText(K.flr, s.flr);
-        setText(K.score, (s.wave ? `WAVE ${s.wave} · ` : s.left >= 0 ? `BANDITS ${s.left} · ` : '') + `KILLS ${s.kills}`);
-        K.hp.style.width = s.hp + '%'; K.hp.style.background = s.hp > 50 ? '#7dffb2' : s.hp > 25 ? '#ffd166' : '#ff5a5a';
-        const w = s.warn ? 'MISSILE' : s.pullup ? 'PULL UP' : s.stall ? 'STALL' : '';
-        setText(K.warn, w); K.warn.className = 'warn' + (w ? ' on' : '');
-        h.classList.toggle('cockpit', s.cockpit);
-        last = s;
+        setText(K.speed, s.speed); setText(K.alt, s.alt); setText(K.hdg, String(s.hdg).padStart(3, '0')); setText(K.g, s.g + ' G');
+        B.gun.count(s.ammo); B.msl.count(s.msl); B.flr.count(s.flr);
+        setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); setText(K.ban, s.wave ? 'Wave ' + s.wave : s.left > 0 ? s.left + (s.left === 1 ? ' bandit left' : ' bandits left') : '');
+        K.hp.style.width = s.hp + '%'; K.hpb.className = 'bar' + (s.hp < 40 ? ' low' : '');
+        const w = s.warn ? 'Missile' : s.pullup ? 'Pull up' : s.stall ? 'Stall' : ''; setText(K.warn, w); K.warn.className = 'warnbox' + (w ? ' on' : '');
       },
-      pipper: o => { pip.style.display = o.behind ? 'none' : ''; pip.style.transform = `translate(${o.x}px,${o.y}px)`; },
-      fpm: o => { fpm.style.display = o.behind ? 'none' : ''; fpm.style.transform = `translate(${o.x}px,${o.y}px)`; },
+      ladder: (roll, pitch, px) => { if (Math.abs(px - ppd) > 0.05) { ppd = px; for (const e of marks) e.style.top = e.dataset.y * px + 'px'; } K.lad.style.transform = `rotate(${roll}rad) translateY(${pitch * px}px)`; },
+      pipper: o => at(K.pip, o), fpm: o => at(K.fpm, o),
       targets: list => {
         while (pool.length < list.length) pool.push(el('div', 'tbox', h, '<span></span>'));
         pool.forEach((b, i) => {
-          const t = list[i];
-          if (!t) { b.style.display = 'none'; return; }
-          b.style.display = '';
-          let x = t.x, y = t.y, off = t.behind || x < 0 || y < 0 || x > innerWidth || y > innerHeight;
-          if (off) { // clamp to screen edge as an arrow
-            let dx = x - innerWidth / 2, dy = y - innerHeight / 2; if (t.behind) { dx = -dx; dy = -dy; }
-            const k = Math.min((innerWidth / 2 - 40) / Math.abs(dx || 1), (innerHeight / 2 - 40) / Math.abs(dy || 1));
-            x = innerWidth / 2 + dx * k; y = innerHeight / 2 + dy * k;
+          const t = list[i]; if (!t) { b.style.display = 'none'; return; }
+          b.style.display = ''; let x = t.x, y = t.y; const W = innerWidth, H = innerHeight, off = t.behind || x < 0 || y < 0 || x > W || y > H;
+          if (off) { // ride an oval around the middle, pointing at the target
+            let dx = x - W / 2, dy = y - H / 2; if (t.behind) { dx = -dx; dy = -dy; } const a = Math.atan2(dy, dx); x = W / 2 + Math.cos(a) * H * 0.58; y = H / 2 + Math.sin(a) * H * 0.34; b.style.setProperty('--a', a + Math.PI / 2 + 'rad');
           }
           b.className = 'tbox' + (off ? ' off' : '') + (t.lock === 2 ? ' locked' : t.lock === 1 ? ' seek' : '') + (t.sel ? ' sel' : '') + (t.dead ? ' dead' : '');
-          b.style.transform = `translate(${x}px,${y}px)`;
-          const txt = (t.dist / 1000).toFixed(1) + 'km'; const sp = b.firstChild; if (sp._v !== txt) { sp._v = txt; sp.textContent = txt; }
+          b.style.transform = `translate(${x}px,${y}px)`; setText(b.firstChild, (t.dist / 1000).toFixed(1) + ' km');
         });
       },
-      radar: (blips, heading) => radar(blips, heading, ['#7dd3ff', '#ff5a5a', '#ffd166']),
-      remove: () => h.remove(),
+      radar, remove: () => h.remove(),
     };
   }
 
   // ---------- ground HUD ----------
   groundHud() {
-    const h = el('div', 'hud ground', this.root);
-    h.innerHTML = `
+    const h = el('div', 'hud gnd', this.root); let sh = '';
+    for (let d = -360; d <= 720; d += 15) { const n = ((d % 360) + 360) % 360, l = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n]; sh += `<span class="${l ? 'cdl' : n % 45 ? 'tk' : ''}">${l || (n % 45 ? '' : n)}</span>`; }
+    h.innerHTML = `<div class="vignette" data-k="vig"></div><div class="suppfx" data-k="sup"></div>
       <div class="xhair" data-k="x"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
-      <div class="compass"><div class="cstrip" data-k="strip"></div><div class="cmark"></div></div>
-      <div class="ammo"><span data-k="ammo">30</span><small data-k="res">/ 210</small><div class="nades" data-k="nades"></div></div>
-      <div class="ghp"><div class="ghpfill" data-k="hp"></div></div>
-      <div class="score" data-k="score"></div>
-      <div class="relmsg" data-k="reload">RELOADING</div>
-      <div class="roster" data-k="roster"></div>
-      <div class="downbox" data-k="down"><b>WOUNDED</b><span data-k="downtxt"></span></div>
-      <div class="revbar" data-k="rev"><i data-k="revfill"></i><span>REVIVING</span></div>
-      <div class="vignette" data-k="vig"></div><div class="suppfx" data-k="supp"></div>`;
-    const q = k => h.querySelector(`[data-k="${k}"]`);
-    const ROS = q('roster'), DOWN = q('down'), DTXT = q('downtxt'), REV = q('rev'), REVF = q('revfill'), mpool = [], SUP = q('supp'), X = q('x'), strip = q('strip'), ammo = q('ammo'), res = q('res'), nades = q('nades'), hp = q('hp'), score = q('score'), rel = q('reload'), vig = q('vig');
-    // compass strip
-    let sh = ''; for (let d = -360; d <= 720; d += 15) { const n = ((d % 360) + 360) % 360; const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n]; sh += `<span class="${lab ? 'cdl' : n % 45 === 0 ? 'mid' : ''}">${lab || (n % 45 === 0 ? n : '·')}</span>`; }
-    strip.innerHTML = sh;
-    const radar = this.makeRadar(h, 120);
-    const setText = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
+      <div class="compass"><div class="cstrip" data-k="strip">${sh}</div><div class="cmark"></div></div>
+      <div class="force" data-k="force"><span class="u" data-k="us"></span><div><i data-k="ub"></i><i data-k="tb"></i></div><span class="t" data-k="them"></span></div>
+      <div class="roster" data-k="ros"></div><div class="kills" data-k="kills"></div>
+      <div class="vitals"><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
+      <div class="relbar bar" data-k="rel"><i data-k="relf"></i></div>
+      <div class="downbox" data-k="down"><b data-k="dt"></b><span data-k="ds"></span></div>`;
+    const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e);
+    const radar = this.makeRadar(h, 110), pool = [], B = this.game.input.gb;
     return {
       set: s => {
-        const sp = Math.min(60, s.spread);
-        X.style.setProperty('--s', sp + 'px'); X.style.opacity = s.ads ? 0 : 1; X.style.display = s.dead || s.downed ? 'none' : '';
-        strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
-        setText(ammo, s.ammo); setText(res, '/ ' + s.reserve); ammo.classList.toggle('low', s.ammo <= 6);
-        setText(nades, '● '.repeat(s.nades).trim());
-        hp.style.width = s.hp + '%'; hp.style.background = s.hp > 50 ? '#7dffb2' : s.hp > 25 ? '#ffd166' : '#ff5a5a';
-        setText(score, s.battle ? `US ${s.battle.us} · ENEMY ${s.battle.them} · KILLS ${s.kills}` : `WAVE ${s.wave} · HOSTILES ${s.enemies} · KILLS ${s.kills}`);
-        rel.style.opacity = s.reloading ? 1 : 0;
-        vig.style.opacity = s.dead ? 0.85 : Math.max(0, (60 - s.hp) / 60) * 0.8;
-        SUP.style.opacity = Math.min(0.9, s.supp * 1.1);
-        DOWN.style.display = s.downed ? '' : 'none';
-        if (s.downed) setText(DTXT, s.beingRevived ? 'Being patched up…' : `Bleeding out — ${s.bleed}s. Hang on, help is coming.`);
-        if (s.downed) vig.style.opacity = 0.75;
-        REV.style.display = s.revProg > 0 ? '' : 'none'; REVF.style.width = Math.round(s.revProg * 100) + '%';
-        const rh = s.roster.map(r => `<div class="rm ${r.state}"><i></i>${r.name}${r.state === 'down' ? ' (wounded)' : r.state === 'medic' ? ' (medic)' : ''}</div>`).join('');
-        if (ROS._h !== rh) { ROS._h = rh; ROS.innerHTML = rh; }
+        K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = s.ads || s.dead || s.downed ? 'none' : '';
+        K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
+        setText(K.ammo, s.ammo); setText(K.res, s.reserve); K.ammo.className = s.ammo <= 6 ? 'low' : '';
+        B.nade.count(s.nades); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
+        K.hp.style.width = s.hp + '%'; K.hpb.className = 'bar' + (s.hp < 35 ? ' low' : '');
+        K.force.className = 'force' + (s.battle ? '' : ' wv');
+        if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); K.ub.style.flex = s.battle.us; K.tb.style.flex = s.battle.them; } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
+        setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : '');
+        const pr = s.revProg > 0 ? s.revProg : s.reload; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
+        K.vig.style.opacity = s.dead ? 0.85 : s.downed ? 0.75 : Math.max(0, (60 - s.hp) / 60) * 0.8; K.sup.style.opacity = Math.min(0.9, s.supp * 1.1);
+        K.down.style.display = s.downed ? '' : 'none';
+        if (s.downed) { setText(K.dt, 'Wounded, ' + s.bleed + ' s'); setText(K.ds, s.beingRevived ? 'You are being patched up' : 'Hold on, a squadmate is coming'); }
+        const rh = s.roster.map(r => `<div class="rm ${r.state}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
-      radar: (blips, yaw) => radar(blips, yaw, ['#7dd3ff', '#ff5a5a', '#ffd166']),
+      radar,
       markers: list => {
-        while (mpool.length < list.length) mpool.push(el('div', 'cmk', h, '<span></span>'));
-        mpool.forEach((m, i) => {
-          const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; }
-          m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : '');
-          m.style.transform = `translate(${t.x}px,${t.y}px)`; const tx = t.d + 'm'; if (m.firstChild._v !== tx) { m.firstChild._v = tx; m.firstChild.textContent = tx; }
-        });
+        while (pool.length < list.length) pool.push(el('div', 'cmk', h, '<span></span>'));
+        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.d + ' m'); });
       },
       remove: () => h.remove(),
     };

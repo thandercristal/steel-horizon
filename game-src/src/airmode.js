@@ -374,7 +374,7 @@ export class AirMode {
     game.input.setTilt(game.settings.control === 'tilt');
     this.audio.engineOn();
     if (opts.combat) { this.nextWave(); }
-    else if (!opts.backdrop) this.game.ui.message(opts.runway ? 'FREE FLIGHT — full throttle and pull up to take off' : 'FREE FLIGHT', 4);
+    else if (!opts.backdrop) this.game.ui.message(opts.runway ? 'Full throttle, then pull up gently' : 'Free flight', 4);
   }
 
   buildAirfield() {
@@ -409,7 +409,7 @@ export class AirMode {
   nextWave() {
     this.wave++;
     const S = this.setup, waves = S.type === 'waves', n = Math.min(waves ? S.enemies + this.wave - 1 : S.enemies, 10);
-    this.game.ui.message(waves ? `WAVE ${this.wave} — ${n} BANDITS` : `DOGFIGHT — ${1 + S.wingmen} VS ${n}`, 3.5);
+    this.game.ui.message(waves ? `Wave ${this.wave}, ${n} bandits` : `${1 + S.wingmen} against ${n}`, 3.5);
     // wingmen join (or rejoin) on your sides
     const have = this.planes.filter(a => a.team === 0 && !a.isPlayer && !a.dead).length;
     for (let i = have; i < S.wingmen; i++) {
@@ -433,11 +433,11 @@ export class AirMode {
   }
 
   onKill(ac, by) {
-    if (ac === this.player) { this.deaths = (this.deaths || 0) + 1; this.game.ui.message('SHOT DOWN', 3, 'bad'); this.respawnT = 3.5; }
-    else if (by === this.player) { this.kills++; this.game.ui.message('SPLASH ONE!', 2, 'good'); this.audio.beep(1400, 0.15, 0.15); }
+    if (ac === this.player) { this.deaths = (this.deaths || 0) + 1; this.game.ui.message('Shot down', 3, 'bad'); this.respawnT = 3.5; }
+    else if (by === this.player) { this.kills++; this.game.ui.message('Splash one', 2, 'good'); this.audio.beep(1400, 0.15, 0.15); }
   }
-  onCrash(ac) { if (ac === this.player && this.respawnT <= 0) { this.game.ui.message('CRASHED', 3, 'bad'); this.respawnT = 3.5; } }
-  onLand(ac) { if (ac === this.player && !this._landedMsg) { this.game.ui.message('TOUCHDOWN', 2, 'good'); this._landedMsg = true; setTimeout(() => this._landedMsg = false, 8000); } }
+  onCrash(ac) { if (ac === this.player && this.respawnT <= 0) { this.game.ui.message('Crashed', 3, 'bad'); this.respawnT = 3.5; } }
+  onLand(ac) { if (ac === this.player && !this._landedMsg) { this.game.ui.message('Touchdown', 2, 'good'); this._landedMsg = true; setTimeout(() => this._landedMsg = false, 8000); } }
 
   // ----- player controls
   controls(dt) {
@@ -463,14 +463,14 @@ export class AirMode {
     if ((B.gun.down || inp.key('Space')) && p.fireGun(dt)) this.audio.cannon();
     if (B.msl.pressed || inp.key('KeyF') && !this._kf) {
       const t = this.lockTarget && this.lockT >= 1 ? this.lockTarget : null;
-      if (p.fireMissile(t)) this.game.ui.message(t ? 'FOX TWO' : 'NO LOCK — FIRED', 1.2);
+      if (p.fireMissile(t)) this.game.ui.message(t ? 'Fox two' : 'Fired without a lock', 1.2);
     }
     this._kf = inp.key('KeyF');
     if (B.flr.down || inp.key('KeyR')) p.dropFlares();
     if (B.cam.pressed || (inp.key('KeyC') && !this._kc)) this.camMode = (this.camMode + 1) % 3;
     this._kc = inp.key('KeyC');
     if (B.tgt.pressed) this.cycleTarget();
-    if (B.recal.pressed) { inp.calibrate(); this.game.ui.message('TILT LEVELED', 1); }
+    if (B.recal.pressed) { inp.calibrate(); this.game.ui.message('This is level now', 1); }
     if (B.pause.pressed) this.game.pause();
   }
 
@@ -544,7 +544,7 @@ export class AirMode {
     // waves
     if (this.opts.combat && this.setup.type === 'battle') {
       if (!this.planes.some(a => a.team === 1 && !a.dead)) {
-        if (!this.waveT) this.game.ui.message('VICTORY', 3, 'good');
+        if (!this.waveT) this.game.ui.message('Victory', 3, 'good');
         this.waveT += dt;
         if (this.waveT > 3) { this.game.endBattle(true, [['Your kills', this.kills], ['Times shot down', this.deaths || 0], ['Wingmen left', this.planes.filter(a => a.team === 0 && !a.isPlayer && !a.dead).length], ['Time', Math.floor(this.time / 60) + ':' + String(Math.floor(this.time % 60)).padStart(2, '0')]]); return; }
       }
@@ -609,6 +609,7 @@ export class AirMode {
       stall: p.stall && !p.dead, pullup: !p.dead && !p.grounded && (p.pos.y - p.groundAt(p.pos.x, p.pos.z) < 250 && p.vel.y < -25 || p.pos.y - p.groundAt(p.pos.x, p.pos.z) + p.vel.y * 4 < 0),
       warn: this.missileWarn, cockpit: this.camMode === 1,
     });
+    const cd = this.camera.getWorldDirection(_v3), ce = new THREE.Euler().setFromQuaternion(this.camera.quaternion, 'YXZ'); H.ladder(ce.z, Math.asin(clamp(cd.y, -1, 1)) * 57.296, innerHeight / this.camera.fov);
     // pipper & flight-path marker
     const o = {};
     this.project(_v2.copy(p.pos).addScaledVector(p.fwd, 600), o); H.pipper(o);

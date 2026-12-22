@@ -1,4 +1,5 @@
 // Touch controls (virtual stick, look pad, buttons, throttle slider), tilt steering, and keyboard for desktop testing.
+import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
 
 class Stick {
@@ -25,7 +26,7 @@ class Stick {
     const d = Math.hypot(dx, dy);
     if (d > this.r) { dx *= this.r / d; dy *= this.r / d; }
     this.x = dx / this.r; this.y = dy / this.r;
-    this.knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    const k = 1 / (this.scale || 1); this.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
   }
 }
 
@@ -45,7 +46,8 @@ class Button {
     const up = ev => { if (ev.pointerId !== this.id) return; this.down = false; this.id = null; this.e.classList.remove('on'); if (look) this.e.style.transform = ''; };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.e.addEventListener(n, up);
   }
-  label(t) { if (this._l !== t) { this._l = t; this.e.innerHTML = t; } }
+  icon(n) { if (this._i !== n) { this._i = n; const v = this.e.querySelector('svg'); if (v) v.outerHTML = ICON[n]; } }
+  count(n) { if (this._n === n) return; this._n = n; if (!this.em) this.em = el('em', '', this.e); this.em.textContent = n; this.e.classList.toggle('empty', n <= 0); }
 }
 
 class Slider {
@@ -85,14 +87,11 @@ export class Input {
     const J = this.layouts.jet = el('div', 'layout jet', this.root);
     this.jStick = new Stick(J, 'left');
     this.throttle = new Slider(J, 'throttle');
+    this.items = { jet: [{ key: 'stick', name: 'Joystick', e: this.jStick.base, stick: this.jStick }, { key: 'throttle', name: 'Throttle', e: this.throttle.e }], ground: [] };
+    const jb = (key, cls, icon, name) => { const b = new Button(J, cls, ICON[icon]); this.items.jet.push({ key, name, e: b.e }); return b; };
     this.jb = {
-      gun: new Button(J, 'gun big', 'GUN'),
-      msl: new Button(J, 'msl', 'MSL'),
-      flr: new Button(J, 'flr', 'FLR'),
-      cam: new Button(J, 'cam small', 'CAM'),
-      tgt: new Button(J, 'tgt small', 'TGT'),
-      pause: new Button(J, 'pause small', '❚❚'),
-      recal: new Button(J, 'recal small', 'LEVEL'),
+      gun: jb('gun', 'gun big', 'gun', 'Cannon'), msl: jb('msl', 'msl', 'msl', 'Missile'), flr: jb('flr', 'flr', 'flr', 'Flares'),
+      cam: jb('cam', 'cam sq', 'cam', 'Camera'), tgt: jb('tgt', 'tgt sq', 'tgt', 'Next target'), pause: jb('pause', 'pause sq', 'pause', 'Pause'), recal: jb('recal', 'recal sq', 'level', 'Set level'),
     };
 
     // ---- ground layout
@@ -104,19 +103,13 @@ export class Input {
     pad.addEventListener('pointermove', e => { if (e.pointerId !== lid) return; this.look.dx += e.clientX - lx; this.look.dy += e.clientY - ly; lx = e.clientX; ly = e.clientY; });
     const lup = e => { if (e.pointerId === lid) lid = null; };
     pad.addEventListener('pointerup', lup); pad.addEventListener('pointercancel', lup);
+    this.items.ground.push({ key: 'stick', name: 'Joystick', e: this.gStick.base, stick: this.gStick });
+    const gb = (key, cls, icon, name, look) => { const b = new Button(G, cls, ICON[icon] || icon, look); this.items.ground.push({ key, name, e: b.e }); return b; };
     this.gb = {
-      fire: new Button(G, 'fire big', 'FIRE', this.look),
-      fire2: new Button(G, 'fire2', 'FIRE', this.look),
-      ads: new Button(G, 'ads', 'AIM', this.look),
-      reload: new Button(G, 'reload', 'R'),
-      crouch: new Button(G, 'crouch', 'CROUCH'),
-      nade: new Button(G, 'nade', 'NADE'),
-      pause: new Button(G, 'pause small', '❚❚'),
-      oFollow: new Button(G, 'order o1', 'FOLLOW'),
-      oHold: new Button(G, 'order o2', 'HOLD'),
-      oMove: new Button(G, 'order o3', 'MOVE'),
-      revive: new Button(G, 'revive2', 'HOLD TO<br>REVIVE'),
-      giveup: new Button(G, 'giveup small', 'Give up & respawn'),
+      fire: gb('fire', 'fire big', 'fire', 'Fire', this.look), fire2: gb('fire2', 'fire2', 'fire', 'Left fire', this.look), ads: gb('ads', 'ads', 'aim', 'Aim', this.look),
+      reload: gb('reload', 'reload', 'reload', 'Reload'), crouch: gb('crouch', 'crouch', 'crouch', 'Crouch'), nade: gb('nade', 'nade', 'nade', 'Grenade'),
+      pause: gb('pause', 'pause sq', 'pause', 'Pause'), oFollow: gb('o1', 'order sq o1', 'follow', 'Follow me'), oHold: gb('o2', 'order sq o2', 'hold', 'Hold here'), oMove: gb('o3', 'order sq o3', 'move', 'Move there'),
+      revive: gb('revive', 'revive2', 'revive', 'Revive'), giveup: gb('giveup', 'giveup word', 'Give up and respawn', 'Give up'),
     };
 
     // ---- keyboard (desktop testing)
@@ -132,6 +125,18 @@ export class Input {
     this.setLayout('none');
   }
 
+  // saved positions: center as a fraction of the screen, plus a size factor. No entry = the default from style.css
+  applyLayout(all) {
+    for (const k in this.items) for (const it of this.items[k]) {
+      const o = (all[k] || {})[it.key], st = it.e.style;
+      if (it.stick) { // the joystick only rests here; it still jumps to wherever your thumb lands
+        const z = it.stick.zone.style; it.stick.r = 60 * (o ? o.s : 1);
+        if (o) { z.setProperty('--sx', o.x * 100 + 'vw'); z.setProperty('--sy', o.y * 100 + 'vh'); z.setProperty('--ss', o.s); } else for (const v of ['--sx', '--sy', '--ss']) z.removeProperty(v);
+        it.stick.scale = o ? o.s : 1;
+      } else if (o) { st.left = o.x * 100 + '%'; st.top = o.y * 100 + '%'; st.right = st.bottom = 'auto'; st.translate = '-50% -50%'; st.scale = o.s; }
+      else st.left = st.top = st.right = st.bottom = st.translate = st.scale = '';
+    }
+  }
   setLayout(name) {
     this.mode = name;
     // let go of everything, so nothing stays held through a pause
