@@ -188,3 +188,6 @@ body.mapopen .hud, body.mapopen .feed, body.panel .mapscr { display: none; }
 .ground .enter { display: none; left: calc(50% - 142px); bottom: 140px; } .ground.canenter .enter { display: flex; } .ground .seat { display: none; left: calc(50% + 34px); bottom: 140px; } .ground.invehicle .seat { display: flex; }
 .ground.invehicle .crouch, .ground.invehicle .nade, .ground.invehicle .swap { display: none; }
 .bar.car i { background: var(--warn); } .bar.car.low i { background: var(--them); } .cmk span { white-space: nowrap; left: -70px; width: 140px; }
+
+/* things that move every frame get a layer of their own, so the rest of the screen isn't repainted with them */
+.cmk, .ptm, .imp, .cstrip, .xhair { will-change: transform; contain: layout style; } .hud, .controls { contain: strict; }

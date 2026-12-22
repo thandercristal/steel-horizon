@@ -74,7 +74,7 @@ export function makeSky(top, horizon, sunDir) {
         #include <colorspace_fragment>
       }`
   });
-  const m = new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(geo, mat); m.renderOrder = 6;
   m.scale.setScalar(1000); m.renderOrder = -1; m.frustumCulled = false;
   m.onBeforeRender = (r, s, cam) => m.position.copy(cam.position);
   return m;

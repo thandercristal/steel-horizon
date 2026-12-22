@@ -105,7 +105,7 @@ export class UI {
     el('div', 'group', box, 'Screen and sound');
     slide('Button visibility', 'btnOpacity', 0.3, 1);
     pick('Graphics', 'quality', [['low', 'Smoother'], ['high', 'Better looking']]);
-    pick('Frame limit', 'fps', [[60, '60, cooler'], [120, '120, smoother']]);
+    pick('Frame limit', 'fps', [[40, '40, coolest'], [60, '60'], [120, '120, hot']]);
     slide('Volume', 'volume', 0, 1);
   }
 

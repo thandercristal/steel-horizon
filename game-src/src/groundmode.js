@@ -655,8 +655,8 @@ export class GroundMode {
     this.input.update(); this.world.budget = 2; this.tac.budget = 1;
     this.playerUpdate(dt); this.vehiclesUpdate(dt); this.map.update(this.player.pos);
     // soldiers far from you think and move in bigger steps
-    this.frame++; const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (!this.cq || d2 < 14400 || (this.frame + i) % (d2 > 48400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
-    { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(190, 85 * z) : 120, (this.game.settings.quality === 'high' ? 38 : 24) * z); }
+    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); this.frame++; const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % (d2 > 48400 ? 4 : d2 > 14400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
+    { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(130, 62 * z) : 75, (this.game.settings.quality === 'high' ? 38 : 24) * z); }
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }
     this.markers = this.markers.filter(m => m.t > 0 && active(m.unit));
     // remove old bodies
@@ -712,8 +712,8 @@ export class GroundMode {
       roster: this.friends.members.filter(u => !u.dead).map(u => ({ name: u.name, state: u.downed ? 'down' : u.order && u.order.type === 'revive' ? 'medic' : 'ok' })),
       order: this.friends.order,
     });
-    const blips = this.blips().map(u => ({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team, v: u.vehicle }));
-    this.hud.radar(blips, p.yaw, this.map, p.pos, cq && cq.points);
+    if ((this.radT = (this.radT || 0) + 1) % 4 === 1) { const blips = this.blips().map(u => ({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team, v: u.vehicle }));
+    this.hud.radar(blips, p.yaw, this.map, p.pos, cq && cq.points); } // the small map: 15 times a second is plenty
     if (cq) this.hud.points(cq.points.map(q => { _v.set(q.pos.x, q.pos.y + 9, q.pos.z).project(this.camera); return { id: q.id, owner: q.owner, x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(Math.hypot(q.x - p.pos.x, q.z - p.pos.z)) }; }));
     // contact markers over spotted enemies
     const o = [];
@@ -727,6 +727,8 @@ export class GroundMode {
     this.hud.markers(o); this.rocketMark();
   }
 
+  // shadows are redrawn every second frame: nobody sees the difference, and it halves their cost
+  shadowTick(R) { R.shadowMap.autoUpdate = false; if ((this.shN = (this.shN || 0) + 1) % 2 === 1) R.shadowMap.needsUpdate = true; }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.setScale(h, this.camera.fov); }
   dispose() {
     if (this.mapUi) { this.mapUi.remove(); this.mapUi = null; } this.audio.silence();

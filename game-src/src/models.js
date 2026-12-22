@@ -129,7 +129,7 @@ export function makeSoldier(team, role = 'rifleman') {
 const LOW = {};
 // build every variant once while loading, so nothing stutters later
 export function warmSoldiers() { for (const t of ['blue', 'red']) for (const r of ['rifleman', 'gunner', 'medic', 'marksman', 'rocketeer']) for (let l = 0; l < 6; l++) { const k = t + r + l; TPL[k] = TPL[k] || buildDetailed(t, r, l); } }
-export function soldierDetail(g, on) { const l = g.userData.lod; if (!l || l.on === on) return; l.on = on; for (const e of l.m) [e.m.geometry, e.m.material] = on ? e.hi : e.lo; }
+export function soldierDetail(g, on) { const l = g.userData.lod; if (!l || l.on === on) return; l.on = on; for (const e of l.m) { [e.m.geometry, e.m.material] = on ? e.hi : e.lo; e.m.castShadow = on; } }
 // the simple soldier, used far away
 export function buildSoldier(team, role) {
   const C = team === 'blue'

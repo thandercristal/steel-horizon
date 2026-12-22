@@ -1,6 +1,7 @@
 // Models of the ground vehicles. Forward is -z, x is right, y is up, ground at 0.
 // Built from side profiles with real wheel arches, sloped cabins and bolted-on parts; the paint shader adds camouflage patches, dust low down and worn edges.
 import * as THREE from 'three';
+import { detailTexture } from './build.js';
 
 const PI = Math.PI;
 export const bx = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; };
@@ -32,12 +33,12 @@ export function merge(list) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('cam', new THREE.BufferAttribute(K, 1)); return g;
 }
 export function paint(second, third, dust, y = 0, scale = 1, dusty = 1) {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, metalness: 0.08 }), hex = c => { const q = new THREE.Color(c); return `vec3(${q.r.toFixed(4)},${q.g.toFixed(4)},${q.b.toFixed(4)})`; };
+  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), hex = c => { const q = new THREE.Color(c); return `vec3(${q.r.toFixed(4)},${q.g.toFixed(4)},${q.b.toFixed(4)})`; };
   m.onBeforeCompile = s => {
+    s.uniforms.dtx = { value: detailTexture() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cam; varying float vCam; varying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCam = cam; vO = position + vec3(0.0, ' + y.toFixed(2) + ', 0.0);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
-      varying float vCam; varying vec3 vO; float h3(vec3 p){ return fract(sin(dot(p, vec3(12.989, 78.233, 37.719))) * 43758.5453); }
-      float n3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y), mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z); }`).replace('#include <color_fragment>', `#include <color_fragment>
+      varying float vCam; varying vec3 vO; uniform sampler2D dtx; float n3(vec3 p){ return clamp((texture2D(dtx, (p.yz + p.x * vec2(0.63, 0.41)) * 0.0625).r - 0.5) * 1.75 + 0.5, 0.0, 1.0); }`).replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 vS = vO * ${scale.toFixed(2)}; float a = n3(vS * vec3(1.5, 1.7, 1.05) + 3.1) + 0.28 * n3(vS * 4.3), b = n3(vS * vec3(1.3, 1.6, 0.95) + 11.7) + 0.28 * n3(vS * 4.1 + 5.0), g = n3(vS * 17.0);
         if (vCam > 0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(second)} * (0.55 + 0.45 * length(diffuseColor.rgb) / ${(new THREE.Color(second).r + new THREE.Color(second).g + new THREE.Color(second).b).toFixed(3)} * 1.7), smoothstep(0.70, 0.735, a)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(third)}, smoothstep(0.80, 0.83, b) * 0.9); }
         diffuseColor.rgb *= 0.9 + 0.2 * g; float d = smoothstep(1.25, 0.25, vO.y + 0.35 * n3(vO * 3.0)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(dust)}, d * ${(0.5 * dusty).toFixed(2)}); }`);

@@ -42,13 +42,15 @@ export function withDetail(mat, scale = 0.35, amt = 0.35) {
   mat.customProgramCacheKey = () => 'dt' + scale + '_' + amt; return mat;
 }
 // instanced copies split into map chunks so off-screen parts are skipped. spots: [{x,y,z,s,sy,r,c}]
-export function chunked(geo, mat, spots, chunk = 130, shadow = true) {
+// low: a simpler shape for chunks far from the eye, swapped by lodUpdate
+export function lodUpdate(groups, p, far = 120) { for (const g of groups) for (const m of g.children) { const u = m.userData; if (!u.low) continue; const s = m.boundingSphere, d = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius * 0.62, want = d > far * (u.isLow ? 0.92 : 1); if (want !== u.isLow) { u.isLow = want; m.geometry = want ? u.low : u.high; } } }
+export function chunked(geo, mat, spots, chunk = 130, shadow = true, low = null) {
   const g = new THREE.Group(), by = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (const o of spots) { const k = Math.floor(o.x / chunk) + ',' + Math.floor(o.z / chunk); (by.get(k) || by.set(k, []).get(k)).push(o); }
   for (const l of by.values()) {
     const im = new THREE.InstancedMesh(geo, mat, l.length);
     l.forEach((o, i) => { m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(up, o.r || 0), s.set(o.s, o.sy || o.s, o.s)); im.setMatrixAt(i, m); im.setColorAt(i, _c.set(o.c || 0xffffff)); });
-    im.castShadow = shadow; im.computeBoundingSphere(); g.add(im);
+    im.castShadow = shadow; im.computeBoundingSphere(); if (low) im.userData = { low, high: geo, isLow: false }; im.matrixAutoUpdate = false; g.add(im);
   }
   return g;
 }

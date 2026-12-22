@@ -1,5 +1,6 @@
 import { aiUpdate as squadBrain } from './squadai.js';
 import * as THREE from 'three';
+import './cheapshade.js';
 import { makeSoldier, poseSoldier, soldierDetail } from './models.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
@@ -8,12 +9,12 @@ import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, fps: 60, aimHelp: true, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false, recoil: 1, fps: 40, cooled: 1, aimHelp: true, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
     this.settings = Object.assign({}, DEFAULTS);
-    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); } catch (e) { }
+    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); const o = JSON.parse(localStorage.getItem('sh-settings') || '{}'); if (!o.cooled) this.settings.fps = 40; } catch (e) { } // once, after the phone got too hot
     const root = document.getElementById('app');
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -42,7 +43,7 @@ class Game {
   }
   applyQuality() {
     const hq = this.settings.quality === 'high';
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, hq ? 1.6 : 1));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, hq ? 1.4 : 1));
     this.renderer.shadowMap.enabled = hq;
     this.resize();
   }
@@ -99,15 +100,15 @@ class Game {
   }
   frame(t) {
     // frame limit: half the frames is half the heat on a 120 Hz screen. A paused picture hardly needs any.
-    const gap = this.mode && this.paused ? 120 : this.settings.fps === 120 ? 0 : 1000 / 60;
+    const gap = this.mode && this.paused ? 150 : !this.mode ? 1000 / 30 : this.settings.fps === 120 ? 0 : 1000 / (this.settings.fps === 40 ? 40 : 60);
     if (gap) { if (t < this.next - 1.5) return; this.next = Math.max(t, (this.next || 0) + gap); if (this.next - t < gap * 0.5) this.next += gap; }
     let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     const m = this.mode;
     if (m && !this.paused) {
-      const steps = dt > 1 / 50 ? 2 : 1;
+      const steps = dt > (m instanceof GroundMode ? 0.029 : 1 / 50) ? 2 : 1; // at 40 pictures a second one step of thinking is enough
       for (let i = 0; i < steps; i++) m.update(dt / steps);
       this.input.endFrame();
-      this.renderer.render(m.scene, m.camera);
+      if (!m.mapUi) { if (m.shadowTick) m.shadowTick(this.renderer); this.renderer.render(m.scene, m.camera); } // nothing to draw behind the big map
     } else if (!m && this.backdrop) {
       this.backdropFly(dt);
       this.renderer.render(this.backdrop.scene, this.backdrop.camera);

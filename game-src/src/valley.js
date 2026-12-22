@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { Terrain } from './world.js';
 import { makeNoise, mulberry } from './noise.js';
 import { BoxWorld } from './boxworld.js';
-import { Builder, withDetail, chunked } from './build.js';
+import { Builder, withDetail, chunked, lodUpdate } from './build.js';
+import { split } from './cheapshade.js';
 
 const S = 1200, H2 = S / 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -51,8 +52,8 @@ export function buildValley(scene, hq) {
   for (const [w, p] of ROADS) if (w > 4) line(p, w, '#5d5e5e'); else { line(p, w, '#8d7a58'); line(p, 0.8, '#7b8148'); }
   line(ROADS[0][1], 0.22, '#d9d6c6', [3, 4]);
   g.setLineDash([]); g.strokeStyle = 'rgba(70,66,58,.35)'; g.lineWidth = 1; for (let i = 0; i <= 21; i++) { g.beginPath(); g.moveTo(px(-21 + i * 2), px(4)); g.lineTo(px(-21 + i * 2), px(23)); g.moveTo(px(-21 + i * 2), px(-25)); g.lineTo(px(-21 + i * 2), px(-4)); g.stroke(); }
-  const pix = g.getImageData(0, 0, K, K).data, tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
-  terrain.mesh.material.dispose(); terrain.mesh.material = withDetail(new THREE.MeshLambertMaterial({ map: tex }), 0.42, 0.42); scene.add(terrain.mesh);
+  const pix = g.getImageData(0, 0, K, K).data, tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  terrain.mesh.material.dispose(); terrain.mesh.material = withDetail(new THREE.MeshLambertMaterial({ map: tex }), 0.42, 0.42); terrain.mesh.renderOrder = 5; scene.add(split(terrain.mesh, 300)); // the ground is drawn last, so nothing is painted under houses and people
 
   // ---------- builders ----------
   const B = new Builder(), roofB = new Builder(), solid = (x0, x1, y0, y1, z0, z1, o) => W.add(Object.assign({ x0, x1, y0, y1, z0, z1 }, o));
@@ -172,13 +173,13 @@ export function buildValley(scene, hq) {
   const shape = (blobs, trunk) => { const P = [], Nn = [], C = [], c = new THREE.Color(), yy = blobs.length ? Math.max(...blobs.map(b => b[1] + b[3])) : 1; for (const b of blobs) { const q = blob(...b, b[4] || 0), p = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); Nn.push(n.getX(i), n.getY(i), n.getZ(i)); const s = 0.5 + 0.62 * clamp((p.getY(i) - b[1] + b[3]) / (2 * b[3]), 0, 1) * (0.7 + 0.3 * p.getY(i) / yy); C.push(s, s, s); } } for (const q of trunk) { const p = q.attributes.position, n = q.attributes.normal, w = q.userData.c; c.set(w || '#8a7a68'); for (let i = 0; i < p.count; i++) { P.push(p.getX(i), p.getY(i), p.getZ(i)); Nn.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(c.r, c.g, c.b); } } const g = new THREE.BufferGeometry(), f = (k, a) => g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(a), 3)); f('position', P); f('normal', Nn); f('color', C); return g; };
   const cyl = (r0, r1, h) => { const q = new THREE.CylinderGeometry(r0, r1, h, 5, 1, true).toNonIndexed(); q.translate(0, h / 2, 0); return q; }, cone = (r, h, y, s) => { const q = new THREE.ConeGeometry(r, h, 7, 1, true).toNonIndexed(); q.translate(0, y + h / 2, 0); q.userData.c = '#' + new THREE.Color(s, s, s).getHexString(); return q; };
   const leaf = new THREE.MeshLambertMaterial({ vertexColors: true });
-  scene.add(chunked(shape([[0, 6, 0, 2.2, 1], [1.7, 4.4, 0.6, 1.75], [-1.5, 4.8, 1.0, 1.8], [0.2, 4.1, -1.7, 1.7], [-1, 3.6, -0.6, 1.3], [0.6, 3.5, 1.7, 1.3]], [cyl(0.2, 0.36, 3.8)]), leaf, oak, 200), chunked(shape([], [cyl(0.14, 0.26, 2.4), cone(1.9, 3.4, 1.5, 0.62), cone(1.5, 3, 3.5, 0.8), cone(1.05, 2.8, 5.3, 1)]), leaf, pine, 200), chunked(shape([[0, 0, 0, 1]], []), leaf, bush, 200, hq));
+  const lods = [chunked(shape([[0, 6, 0, 2.2, 1], [1.7, 4.4, 0.6, 1.75], [-1.5, 4.8, 1.0, 1.8], [0.2, 4.1, -1.7, 1.7], [-1, 3.6, -0.6, 1.3], [0.6, 3.5, 1.7, 1.3]], [cyl(0.2, 0.36, 3.8)]), leaf, oak, 120, true, shape([[0, 5.7, 0, 2.5], [1.5, 4.3, 0.2, 1.95], [-1.3, 4.5, 0.5, 2]], [cyl(0.2, 0.36, 3.8)]))]; scene.add(lods[0], chunked(shape([], [cyl(0.14, 0.26, 2.4), cone(1.9, 3.4, 1.5, 0.62), cone(1.5, 3, 3.5, 0.8), cone(1.05, 2.8, 5.3, 1)]), leaf, pine, 200), chunked(shape([[0, 0, 0, 1]], []), leaf, bush, 200, hq));
 
   { const q = new THREE.DodecahedronGeometry(1, 0); q.scale(1.15, 0.85, 1.05); const n = q.attributes.position.count; q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); scene.add(chunked(q, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), rock, 200)); }
   // roof tiles: rows drawn into a small repeating picture
   const rt = document.createElement('canvas'); rt.width = rt.height = 128; const r = rt.getContext('2d'); r.fillStyle = '#d9d9d9'; r.fillRect(0, 0, 128, 128); for (let j = 0; j < 8; j++) for (let i = -1; i < 8; i++) { const x = i * 16 + (j % 2) * 8, y = j * 16, v = 196 + Math.floor(rng() * 60); r.fillStyle = `rgb(${v},${v},${v})`; r.fillRect(x + 0.5, y, 15, 15); r.fillStyle = 'rgba(0,0,0,.42)'; r.fillRect(x, y + 13.5, 16, 2.5); r.fillStyle = 'rgba(0,0,0,.2)'; r.fillRect(x, y, 1, 16); }
   const rtx = new THREE.CanvasTexture(rt); rtx.wrapS = rtx.wrapT = THREE.RepeatWrapping; rtx.colorSpace = THREE.SRGBColorSpace; rtx.anisotropy = 4;
-  scene.add(B.mesh(withDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 0.26)), roofB.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: rtx })));
+  scene.add(split(B.mesh(withDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 0.26)), 110), split(roofB.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: rtx })), 100));
 
   // ---------- grass and crops around the player ----------
   const colAt = (x, z) => { const i = (clamp(Math.floor(px(z)), 0, K - 1) * K + clamp(Math.floor(px(x)), 0, K - 1)) * 4; return [pix[i], pix[i + 1], pix[i + 2]]; };
@@ -198,5 +199,5 @@ export function buildValley(scene, hq) {
   }
   scene.add(new THREE.AmbientLight(0xfff6e8, 0.75)); // keeps rooms readable
   W.buildNav();
-  return { roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75] };
+  return { lod: p => lodUpdate(lods, p), roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75] };
 }
