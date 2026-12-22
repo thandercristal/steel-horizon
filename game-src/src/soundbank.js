@@ -69,5 +69,5 @@ export class Bank {
   // the other takes are made in quiet moments, one at a time
   work() { if (this.on) return; this.on = true; const go = () => { const j = this.q[0]; if (!j) { this.on = false; return; } const [kind, a, b, l, max] = j; l.push(MAKE[kind](this.ctx, a, b)); if (l.length >= max) this.q.shift(); else this.q.push(this.q.shift()); setTimeout(go, 45); }; setTimeout(go, 30); }
   // everything a battle needs, made while you are still in the menus
-  warm() { const J = []; for (const b of [0, 1, 2, 3]) for (const k of ['rifle', 'mg', 'carbine', 'dmr', 'pistol', 'heavy', 'cannon']) if (b || k !== 'cannon') J.push(['shot', k, b]); for (const b of [1, 2, 3]) for (const k of ['mid', 'big', 'small']) J.push(['boom', k, b]); for (const k of ['near', 'far']) J.push(['crack', k, 0]); for (const m of ['grass', 'plaster', 'unit', 'metal', 'wood']) J.push(['hit', m, 0]); for (const m of ['grass', 'road', 'wood']) J.push(['step', m, 0]); for (const m of ['out', 'in', 'bolt', 'cover', 'dry', 'swap']) J.push(['gear', m, 0]); J.push(['whine', 0, 0], ['rocket', 0, 0]); const go = () => { const j = J.shift(); if (!j) return; this.get(...j); setTimeout(go, 25); }; go(); }
+  warm() { const J = ['grass', 'road', 'wood'].map(m => ['step', m, 0]); const go = () => { const j = J.shift(); if (!j) return; this.get(...j); setTimeout(go, 25); }; go(); }
 }

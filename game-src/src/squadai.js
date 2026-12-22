@@ -14,7 +14,6 @@ function turnTo(a, b, k) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const free = c => !c.taken || !active(c.taken);
 const spotOf = u => { const p = u.pos.clone(); p.up = u.mode.world.upper(u.pos); return p; }; // where he stands, floor included
-const VOICE = { rifleman: 'rifle', gunner: 'mg', medic: 'carbine', marksman: 'dmr', rocketeer: 'carbine' }; // what each role's gun sounds like
 const busy = u => u.order && u.order.type === 'revive';
 
 // ======================= ground knowledge (built once per map) =======================
@@ -404,7 +403,7 @@ function shootUpdate(M, u, dt, may, moving, threat, fresh) {
     u.aimT = has ? Math.min(1, (u.aimT || 0) + (R.burst ? 0.07 : 0.3)) : 0; const side = t ? Math.abs(t.vel.x * dz - t.vel.z * dx) / (d || 1) : 0; if (side > 1.5) u.aimT = Math.min(u.aimT, 0.45);
     const err = (0.0045 + (1 - u.skill) * 0.0125) * R.err * (t && !t.ai ? 1 : 0.72) * (2 - 1.25 * u.aimT) + side * (t && !t.ai ? 0.0032 : 0.0012) + (t && !t.ai ? 0.03 * (1 - u.aimT) * clamp(1 - d / 35, 0, 1) : 0) + u.supp * 0.01 + (moving > 1 ? 0.012 : 0) - (u.prone > 0.5 ? 0.0015 : 0) + (t && Math.hypot(t.vel.x, t.vel.z) > 2 ? 0.006 : 0) + (t && (t.crouch > 0.5 || t.prone > 0.5) ? 0.003 : 0) + d * 0.00005 + (blind ? 0.014 : 0);
     dir.x += gauss() * err; dir.y += gauss() * err * 0.8; dir.z += gauss() * err; dir.normalize();
-    M.shoot(u, eye, dir, t === M.player ? (9 + u.skill * 9) * (R.burst ? R.dmg : 2.6) : (40 + u.skill * 8) * R.dmg, Math.random() < 0.5); M.audio.gunshot(eye, VOICE[u.role] || 'rifle'); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
+    M.shoot(u, eye, dir, t === M.player ? (9 + u.skill * 9) * (R.burst ? R.dmg : 2.6) : (40 + u.skill * 8) * R.dmg, Math.random() < 0.5); M.audio.gunshot(eye, R.burst ? 1 : 1.35); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
     if (u.mag <= 0) { u.reloadT = u.W.reload; u.burst = 0; u.show = 0; u.hide = 2.8; if (Math.random() < 0.6) M.callout(u, 'Reloading!'); }
   } } else if ((u.burstGap -= dt) <= 0) { // long bursts up close, single aimed shots far away
     const r = Math.random(); u.burst = blind ? 2 + Math.floor(r * 3) : d < 14 ? 7 + Math.floor(r * 6) : d < 40 ? 4 + Math.floor(r * 4) : d < 90 ? 3 + Math.floor(r * 3) : 2 + Math.floor(r * 2); u.burst = Math.max(1, Math.round(u.burst * R.burst));

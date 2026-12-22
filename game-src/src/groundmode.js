@@ -610,7 +610,7 @@ export class GroundMode {
         // aim climb: about a third of a degree per shot. Most of it settles back once you let go of the trigger
         const kick = 0.0062 * G.kick * brace * S.recoil * (this.crouching ? 0.75 : 1) * (0.85 + Math.random() * 0.3);
         p.pitch += kick; this.climb += kick * 0.75; this.recoilYaw += (Math.random() - 0.5) * 0.0026 * G.kick * S.recoil;
-        if (!G.rocket) this.audio.myShot(this.gun.k); this.flash = 0.032; this.cyc = 1; this.shotSeed = Math.random(); this.kickX = (Math.random() - 0.5) * G.kick;
+        if (!G.rocket) this.audio.myRifle(G.vol, G.pitch); this.flash = 0.032; this.cyc = 1; this.shotSeed = Math.random(); this.kickX = (Math.random() - 0.5) * G.kick;
         const VR = this.viewRifle.userData; if (!G.rocket) { const rt = new THREE.Vector3(1, 0, 0).applyQuaternion(this.camera.quaternion); this.fx.casing(VR.port.getWorldPosition(new THREE.Vector3()), rt, G.scope ? 1.35 : this.gun.k === 'pistol' ? 0.75 : 1); } if (Math.random() < 0.5) { this.fx.c.setRGB(0.66, 0.66, 0.66); this.fx.smoke.emit(VR.muzzle.getWorldPosition(new THREE.Vector3()), dir.clone().multiplyScalar(1.5).setY(0.4), 0.7, 0.06, 0.5, this.fx.c, 0.2, 2, 0.3); }
         if (p.ammo === 0 && p.reserve > 0) this.startReload();
       } else if (this.fireT <= 0) { this.audio.gear('dry', 0.4); this.fireT = 0.3; if (p.reserve > 0) this.startReload(); }
