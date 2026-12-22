@@ -332,7 +332,7 @@ export class GroundMode {
   }
   rocketMark() {
     const p = this.player, on = this.gun.d.rocket && this.switchT <= 0 && !p.dead && !p.downed && !this.over, h = on ? this.rocketHit() : null;
-    if (!this.blastRing) { const g = new THREE.RingGeometry(3.85, 4.4, 40); g.rotateX(-Math.PI / 2); this.blastRing = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf6b91a, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false })); this.scene.add(this.blastRing); }
+    if (!this.blastRing) { const g = new THREE.RingGeometry(3.85, 4.4, 40); g.rotateX(-Math.PI / 2); this.blastRing = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf6b91a, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false })); this.blastRing.renderOrder = 6; this.blastRing.frustumCulled = false; this.scene.add(this.blastRing); }
     const R = this.blastRing; R.visible = !!h && h.type !== 'wall'; if (h) { const e = 2, x = h.pos.x, z = h.pos.z; R.position.set(x, this.groundY(x, z) + 0.2, z); const n = _v.set(this.groundY(x - e, z) - this.groundY(x + e, z), 2 * e, this.groundY(x, z - e) - this.groundY(x, z + e)).normalize(); R.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), n); }
     if (!h) { this.hud.impact(null); return; } _v.copy(h.pos).project(this.camera); this.hud.impact({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, d: Math.round(h.pos.distanceTo(p.pos)), foe: h.unit && h.unit.team === 1, near: h.pos.distanceTo(p.pos) < 9 });
   }
