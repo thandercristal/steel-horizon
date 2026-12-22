@@ -164,6 +164,6 @@ export class Vehicle {
     else if ((this.gap -= dt) <= 0) { this.burst = Math.round(rnd(...U.burst)); this.gap = rnd(...U.gap); }
   }
   fire(dir, dmg, who) {
-    const M = this.M, U = this.K.gun; this.fireT = U.rof; this.mag--; if (this.mag <= 0) { this.reloadT = U.reload; this.burst = 0; } const eye = this.eye(V()), mz = this.mesh.userData.mz.getWorldPosition(V()); M.shoot(who, eye, dir, dmg, true, this); M.fx.muzzle(mz, this.kind === 'apc' ? 0.9 : 0.6, dir); if (who === M.player) M.audio.myRifle(1.25, this.kind === 'apc' ? 0.5 : 0.7); else M.audio.gunshot(eye, U.vol);
+    const M = this.M, U = this.K.gun; this.fireT = U.rof; this.mag--; if (this.mag <= 0) { this.reloadT = U.reload; this.burst = 0; } const eye = this.eye(V()), mz = this.mesh.userData.mz.getWorldPosition(V()); M.shoot(who, eye, dir, dmg, true, this); M.fx.muzzle(mz, this.kind === 'apc' ? 0.9 : 0.6, dir); M.audio.heavyGun(eye, this.kind === 'apc', this === M.player.vehicle);
   }
 }

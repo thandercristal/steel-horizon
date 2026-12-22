@@ -390,9 +390,13 @@ export class GroundMode {
   fireRocket(owner, from, dir) {
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 8).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b6248 })); m.position.copy(from); m.lookAt(from.clone().sub(dir)); this.scene.add(m); this.rockets.push({ pos: from.clone(), vel: dir.clone().multiplyScalar(82), t: 0, owner, m, e: 0 }); this.audio.launchAt(from, owner === this.player); this.fx.muzzle(from, 0.9, dir);
   }
+  // where your shot goes: straight from your eye through the red dot (or the front sight), wherever the gun has swayed to. From the hip and through the scope it is the middle of the screen
+  aimDir(out = new THREE.Vector3()) {
+    const c = this.camera, R = this.viewRifle, D = R && R.userData; c.getWorldDirection(out); if (!D || !D.aim || this.ads < 0.6 || this.gun.d.scope || this.player.vehicle) return out; const k = clamp((this.ads - 0.6) / 0.35, 0, 1); D.aim.getWorldPosition(_n).sub(c.getWorldPosition(_L)).normalize(); return out.lerp(_n, k).normalize();
+  }
   // where a rocket fired right now would hit
   rocketHit() {
-    const o = this.camera.getWorldPosition(new THREE.Vector3()), v = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(82); o.addScaledVector(v, 0.6 / 82); const at = t => new THREE.Vector3(o.x + v.x * t, o.y + v.y * t - 1.1 * t * t, o.z + v.z * t); let a = o;
+    const o = this.camera.getWorldPosition(new THREE.Vector3()), v = this.aimDir().multiplyScalar(82); o.addScaledVector(v, 0.6 / 82); const at = t => new THREE.Vector3(o.x + v.x * t, o.y + v.y * t - 1.1 * t * t, o.z + v.z * t); let a = o;
     for (let t = 0.1; t <= 5; t += 0.1) { const b = at(t), d = _L.copy(b).sub(a).clone(), L = d.length(); d.divideScalar(L); const h = this.raycast(a, d, L, this.player); if (h.type) return { pos: a.clone().addScaledVector(d, h.t), type: h.type, unit: h.unit }; a = b; } return null;
   }
   rocketMark() {
@@ -602,8 +606,8 @@ export class GroundMode {
     if (firing && this.fireT <= 0 && this.reloadT <= 0 && this.switchT <= 0 && !sprint) {
       if (p.ammo > 0) {
         this.fireT = G.rof; p.ammo--;
-        const aim = this.ads > 0.5, brace = G.brace && this.crouching ? 0.45 : 1, spread = ((aim ? G.ads : G.hip) + moving * (aim ? 0.0015 : 0.004) + this.recoil * (aim ? 0.02 : 0.12)) * brace + this.supp * (aim ? 0.003 : 0.008), rk = G.rocket ? 0.12 : 1; // a rocket goes where its marker says
-        const dir = new THREE.Vector3(gauss() * spread * rk, gauss() * spread * rk, -1).normalize().applyQuaternion(this.camera.quaternion);
+        const aim = this.ads > 0.5, brace = G.brace && this.crouching ? 0.45 : 1, spread = ((aim ? G.ads : G.hip) + moving * (aim ? 0.0006 : 0.004) + this.recoil * (aim ? 0.02 : 0.12)) * brace + this.supp * (aim ? 0.003 : 0.008), rk = G.rocket ? 0.12 : 1; // a rocket goes where its marker says
+        const dir = this.aimDir(); dir.addScaledVector(_v.set(1, 0, 0).applyQuaternion(this.camera.quaternion), gauss() * spread * rk).addScaledVector(_v.set(0, 1, 0).applyQuaternion(this.camera.quaternion), gauss() * spread * rk).normalize();
         const o = this.camera.getWorldPosition(new THREE.Vector3());
         if (G.rocket) this.fireRocket(p, o.addScaledVector(dir, 0.6), dir); else this.shoot(p, o, dir, G.dmg, G.mag === 10 || (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
         this.recoil += 0.035;
@@ -654,7 +658,7 @@ export class GroundMode {
   startReload() { if (this.reloadT > 0) return; this.dry = this.gun.ammo <= 0; this.reloadT = this.gun.d.reload; this.reloadStage = 0; }
   // aim help: the view turns a little slower while the sight is close to an enemy you can really see
   stick() {
-    if (!this.game.settings.aimHelp) return 1; if ((this.stT = (this.stT || 0) - 1) > 0) return this.stV; this.stT = 4; this.stV = 1; const o = this.camera.position, d = this.camera.getWorldDirection(_v3).clone(), lim = Math.tan(this.gun.d.fov * Math.PI / 360) * 0.12;
+    if (!this.game.settings.aimHelp) return 1; if ((this.stT = (this.stT || 0) - 1) > 0) return this.stV; this.stT = 4; this.stV = 1; const o = this.camera.position, d = this.aimDir(), lim = Math.tan(this.gun.d.fov * Math.PI / 360) * 0.12;
     for (const u of this.units) if (u.team === 1 && active(u)) { const q = u.chest(new THREE.Vector3()).sub(o), L = q.length(); if (L > 350) continue; q.divideScalar(L); const c = q.dot(d); if (c > 0.9 && Math.sqrt(1 - c * c) < lim + 0.5 / L && this.los(o, u.chest(_v2))) { this.stV = 0.55; break; } } return this.stV;
   }
 

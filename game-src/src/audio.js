@@ -108,6 +108,14 @@ export class Audio {
     this.osc(o, at, { f0: 130, f1: 45, dur: 0.1 + far * 0.2, gain: 0.5 + far * 0.4 });
     if (w.dist > 120) this.nburst(o, at + 0.25 + Math.random() * 0.3, { dur: 0.05, freq: 420, q: 0.4, gain: 0.1, decay: 0.3, type: 'lowpass' }); // echo from the hills
   }
+  // the heavy machine gun and the cannon on vehicles: same family as the other guns, but deep, long and carrying far. Much of it sits at 200-700 Hz, where a phone's speaker is strong
+  heavyGun(p, big, mine) {
+    if (!this.ctx) return; const w = mine ? { dist: 0, delay: 0, pan: 0 } : this.where(p), d = w.dist, at = this.t + w.delay, far = Math.min(1, d / 420), k = big ? 1 : 0, gain = (mine ? 1.25 : 1.75) * Math.min(1, (big ? 32 : 20) / ((big ? 24 : 14) + d)), o = this.out(gain, w.pan * (d < 5 ? 0.4 : 1), 0.45 + far * 0.4, at), v = 0.95 + Math.random() * 0.1;
+    if (far < 0.4) this.nburst(o, at, { dur: 0.005, freq: (big ? 2300 : 2900) * v, q: 0.5, gain: 0.95 * (1 - far * 2.2), decay: big ? 0.06 : 0.045 }); // the crack
+    this.nburst(o, at, { dur: big ? 0.03 : 0.016, freq: (big ? 1250 : 1500) * v * (1 - far * 0.6), q: 0.7, gain: 1.25, decay: big ? 0.36 : 0.17, type: 'lowpass', sweepTo: big ? 130 : 190 }); // the body of the blast
+    this.osc(o, at, { f0: (big ? 210 : 260) * v, f1: big ? 52 : 74, dur: big ? 0.3 : 0.15, gain: 1.1, type: 'triangle' }); this.osc(o, at, { f0: big ? 105 : 140, f1: big ? 34 : 48, dur: big ? 0.42 : 0.18, gain: 0.95 }); // the thump
+    if (d < 260) this.nburst(o, at + (big ? 0.07 : 0.05), { dur: big ? 0.08 : 0.03, freq: big ? 420 : 560, q: 0.4, gain: big ? 0.5 : 0.32, decay: big ? 0.6 : 0.22, type: 'lowpass', attack: 0.02, sweepTo: 110 }); // rolling away over the fields
+  }
   // supersonic crack of a round passing close (arrives before the shot)
   crack(pan = 0, dist = 1) {
     if (!this.ctx) return; const at = this.t;
