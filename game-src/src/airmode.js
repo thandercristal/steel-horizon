@@ -305,7 +305,7 @@ export class Pilot {
     I.pitch += (clamp(pitchErr * 3 + (Math.abs(rollErr) < 0.6 ? 0.1 : 0), -0.4, 1) - I.pitch) * clamp(dt * 5 * k, 0, 1);
     I.yaw = clamp(loc.x * 2, -1, 1) * 0.5;
     I.throttle = throttle;
-    if (wantFire && a.fireGun(dt) && (this.gs = (this.gs || 0) + 1) % 2 === 0 && a.pos.distanceTo(mode.camera.position) < 2500) mode.audio.cannon(a.pos);
+    if (wantFire && a.fireGun(dt)) mode.audio.cannon(a.pos, a);
   }
 }
 
@@ -365,7 +365,7 @@ export class AirMode {
     this.planes.push(this.player);
     this.pilots = [];
     this.wave = 0; this.kills = 0; this.waveT = 0; this.respawnT = 0;
-    this.camMode = 0; this.camPos = new THREE.Vector3(); this.camInit = false;
+    this.audio.jet.warm(); this.camMode = 0; this.camPos = new THREE.Vector3(); this.camInit = false;
     this.lockT = 0; this.lockTarget = null; this.selIdx = 0; this.selTarget = null;
 
     this.spawnPlayer();
@@ -460,7 +460,7 @@ export class AirMode {
     if (inp.key('ControlLeft')) inp.throttle.value = Math.max(0, inp.throttle.value - dt * 0.5), inp.throttle.draw();
     p.inp.throttle = inp.throttle.value;
     const B = inp.jb;
-    if ((B.gun.down || inp.key('Space')) && p.fireGun(dt)) this.audio.cannon();
+    if ((B.gun.down || inp.key('Space')) && p.fireGun(dt)) this.audio.cannon(null, 'own', this.camMode === 1);
     if (B.msl.pressed || inp.key('KeyF') && !this._kf) {
       const t = this.lockTarget && this.lockT >= 1 ? this.lockTarget : null;
       if (p.fireMissile(t)) this.game.ui.message(t ? 'Fox two' : 'Fired without a lock', 1.2);
@@ -553,7 +553,7 @@ export class AirMode {
     }
     // player respawn
     if (this.respawnT > 0) { this.respawnT -= dt; if (this.respawnT <= 0) { if (!this.player.alive) { this.player.mesh.visible = true; } this.player.alive = true; this.spawnPlayer(); } }
-    this.audio.engine(this.player.dead ? 0 : this.player.inp.throttle, this.player.ab, this.player.speed);
+    this.audio.engine(this.player.dead ? 0 : this.player.inp.throttle, this.player.ab, this.player.speed, this.camMode === 1);
     this.fx.update(dt);
     this.updateCamera(dt);
     this.drawHud();
@@ -581,12 +581,7 @@ export class AirMode {
     const sh = this.fx.shake * 0.6; if (sh > 0.01) cam.position.add(_v.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
     cam.updateProjectionMatrix();
     this.audio.setListener(cam.position, cam.getWorldDirection(_v3));
-    // jets roaring past
-    for (const a of this.planes) {
-      if (a === p || !a.alive) continue;
-      const d = a.pos.distanceTo(cam.position); a.flyCd = (a.flyCd || 0) - dt;
-      if (d < 160 && a.flyCd <= 0 && _v.copy(a.vel).sub(p.vel).length() > 90) { a.flyCd = 4; this.audio.flyby(a.pos, 1 - d / 200); }
-    }
+    this.audio.jets(this.planes.filter(a => a !== p && a.alive).map(a => ({ id: a, p: a.pos, d: a.pos.distanceTo(cam.position), k: a.dead ? 0.15 : a.ab ? 1 : a.inp.throttle * 0.75 })).filter(e => e.d < 3300).sort((x, y) => x.d - y.d).slice(0, 3));
   }
 
   project(p, out) {

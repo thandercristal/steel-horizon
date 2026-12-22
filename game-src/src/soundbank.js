@@ -1,7 +1,7 @@
 // The sounds of the battlefield, worked out as real recordings are built up: the pressure wave of the shot, the body of the blast, the gun's own metal,
 // the slap back from the ground and tree lines, and what the air does to it all over distance. Made once into buffers, so playing them costs almost nothing.
 const TAU = Math.PI * 2; let sd = 77; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, N = () => R() * 2 - 1;
-class Tape { // one sound being built
+export class Tape { // one sound being built
   constructor(sr, sec) { this.sr = sr; this.d = new Float32Array(Math.ceil(sr * sec)); }
   // blast wave: jump up, fall through zero, slow return. T = length of the push in seconds
   wave(at, T, g) { const d = this.d, s = this.sr, a = Math.floor(at * s), n = Math.floor(T * s * 5); for (let i = 0; i < n && a + i < d.length; i++) { const t = i / s / T; d[a + i] += g * (1 - t) * Math.exp(-1.1 * t); } }
