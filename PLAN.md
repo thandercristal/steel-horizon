@@ -10,7 +10,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v0.6.1 infantry AI rebuilt: covered routes, short dashes, peek/lean/prone, covering fire, one objective per squad
 - [x] v0.6.2 buildings: AI uses stairs and upper windows, holds houses, clears them with grenades; Move order onto a house
 - [x] v0.6.3 AI: clear line of fire, own targets, engage on sight, scanning, burst control, morale, search, hearing, squads flanking together, smoke
-- [ ] v0.7 conquest: capture points, two armies, spawn at points you hold, map screen, 40-60 AI
+- [x] v0.7 conquest: capture points, two armies, spawn at points you hold, map screen, 40-60 AI
+- [ ] TO DO fairer aim: AI is too accurate (feels like aimbot), and hitting far targets is too hard for the player
 - [ ] v0.8 weapons and classes: MG, marksman, launcher, medic, pistol; AI roles
 - [ ] v0.9 vehicles: transport truck/jeep with gun, then an armored vehicle
 - [ ] v1.0 combined arms: jets in the battle, airfield, ground attack, walk up and fly

@@ -114,7 +114,16 @@ function limb(a, b, r, segs = 6) {
 const bx = (w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
 const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
+// every soldier of one side shares the same geometry, so new men can arrive without a hitch
+const TPL = {};
 export function makeSoldier(team) {
+  const src = TPL[team] || (TPL[team] = buildSoldier(team)), M = new Map();
+  const copy = o => { const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : o.type === 'Group' ? new THREE.Group() : new THREE.Object3D(); c.position.copy(o.position); c.rotation.copy(o.rotation); c.castShadow = o.castShadow; M.set(o, c); for (const k of o.children) c.add(copy(k)); return c; };
+  const g = copy(src), P = src.userData.parts, f = o => M.get(o); g.userData.muzzle = f(src.userData.muzzle);
+  g.userData.parts = { hips: f(P.hips), torso: f(P.torso), head: f(P.head), aim: f(P.aim), legs: P.legs.map(l => ({ leg: f(l.leg), shin: f(l.shin) })) };
+  g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right'; return g;
+}
+function buildSoldier(team) {
   const C = team === 'blue'
     ? { uni: 0x55603f, uni2: 0x48523a, vest: 0x3b4431, gear: 0x2f3628, helm: 0x4c5640, band: 0x2f6fd8 }
     : { uni: 0x9a8662, uni2: 0x86744f, vest: 0x6d5d42, gear: 0x564933, helm: 0x7a6849, band: 0xc0302a };

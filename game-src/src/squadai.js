@@ -102,7 +102,7 @@ export class Squad {
     this.smokeT -= dt; this.medics(alive); this.morale(dt, alive, known);
     if (this.breach) this.clearHouse(dt, known); const men = alive.filter(u => !busy(u) && !(this.breach && this.breach.team.includes(u))); if (!men.length) return;
     if (this.rout > 0) { this.runAway(dt, men, known, cen); return; }
-    const pinned = men.reduce((q, u) => q + u.supp, 0) / men.length > 0.3, fresh = known.filter(c => now - (c.los || -99) < 13 || (now - c.t < 13 && (pinned || flat(c.pos, cen) < 55))); if (fresh.length) this.fight(dt, men, fresh.slice(0, 3), cen); else this.travel(dt, men, cen);
+    const far = M.cq && this.auto && this.obj && flat(cen, this.obj) > 45 ? 110 : 1e9, pinned = men.reduce((q, u) => q + u.supp, 0) / men.length > 0.3, fresh = known.filter(c => (pinned || flat(c.pos, cen) < far) && now - (c.los || -99) < 13 || (now - c.t < 13 && (pinned || flat(c.pos, cen) < 55))); if (fresh.length) this.fight(dt, men, fresh.slice(0, 3), cen); else this.travel(dt, men, cen);
   }
 
   // ---------- morale: losses and being pinned wear a squad down, quiet brings it back ----------
@@ -181,21 +181,23 @@ export class Squad {
     if (!this.auto && this.order === 'follow') return this.escort(men, hot);
     this.objT -= dt;
     if (!this.auto) { if (!this.obj || flat(this.obj, this.anchor) > 2) { this.obj = this.anchor.clone(); this.path = null; } }
-    else if (this.threat && !this.support && (!this.obj || flat(this.obj, this.threat.pos) > 30) && now - this.threat.t < 25) { this.obj = this.mode.world.place(this.threat.pos.clone()); this.path = null; this.held = false; this.objT = 40; this.house = null; this.hunt = true; this.huntT = 0; }
+    else if (this.threat && !this.support && !(M.cq && (!this.pt || flat(this.threat.pos, this.pt.pos) > this.pt.r + 25)) && (!this.obj || flat(this.obj, this.threat.pos) > 30) && now - this.threat.t < 25) { this.obj = this.mode.world.place(this.threat.pos.clone()); this.path = null; this.held = false; this.objT = 40; this.house = null; this.hunt = true; this.huntT = 0; }
     else if (!this.obj || this.objT <= 0) this.choose(cen);
+    if (M.cq && this.pt && this.auto && !this.took && this.pt.owner === this.team && Math.abs(this.pt.p) >= 1 && flat(cen, this.obj) < 30) { this.took = true; this.objT = Math.random() < 0.3 ? rnd(40, 70) : rnd(4, 12); } // taken: a few stay, the rest go on
+    if (this.path && this.prog >= this.path.len - 1 && flat(cen, this.obj) >= 24 && flat(cen, this.path[this.path.length - 1]) < 16) this.path = null; // end of this leg
     if (flat(cen, this.obj) < 14 || (this.path && this.prog >= this.path.len - 1 && flat(cen, this.obj) < 24)) { // there: take up positions and keep watch
-      if (this.house) { this.garrison(men, this.guess(40)); if (this.auto && !this.held) { this.held = true; this.objT = this.support ? rnd(60, 90) : rnd(30, 50); } return; }
+      if (this.house) { this.garrison(men, this.guess(40)); if (this.auto && !this.held) { this.held = true; if (!M.cq) this.objT = this.support ? rnd(60, 90) : rnd(30, 50); } return; }
       if (this.strike) { this.obj = M.world.place(this.strike); this.strike = null; this.path = null; this.hunt = true; this.huntT = 0; this.objT = 40; return; } // round the side: now go in
       if (this.auto && this.hunt) { // he was here a moment ago: look for him
         this.huntT += dt; if (this.huntT < 18) { const H = M.world.houses.find(h => flat(h.mid, this.obj) < 16); men.forEach((u, i) => { if (u.order && u.order.type === 'clear' && u.gap(u.order.point) > 1.2 && u.order.till > now) return; let p; if (H && i % 2 === 0) { const l = H.rooms[Math.floor(Math.random() * H.rooms.length)], q = l[Math.floor(Math.random() * l.length)]; p = V(q.x, 0, q.z); p.up = q.up; } else { const a = Math.random() * 6.283, r = rnd(6, 22); p = M.world.place(V(this.obj.x + Math.cos(a) * r, 0, this.obj.z + Math.sin(a) * r)); } if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'clear', point: p, till: now + 9 }; }); return; }
-        this.hunt = false; this.objT = Math.min(this.objT, 6); for (const u of men) u.order = null; }
-      for (const u of men) if (!u.order || (u.order.type !== 'cover' && u.order.type !== 'kneel') || flat(u.order.point, this.obj) > 24) { const r = T.pick(u, this.obj, 18, this.guess(12)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: this.ring(this.obj, men.indexOf(u), 5) }; }
-      if (this.auto && !this.held) { this.held = true; this.objT = this.support ? rnd(40, 70) : rnd(8, 16); } return;
+        this.hunt = false; if (!M.cq) this.objT = Math.min(this.objT, 6); for (const u of men) u.order = null; }
+      for (const u of men) if (!u.order || (u.order.type !== 'cover' && u.order.type !== 'kneel') || flat(u.order.point, this.obj) > 24) { const r = T.pick(u, this.obj, M.cq ? 13 : 18, this.guess(12)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: this.ring(this.obj, men.indexOf(u), 5) }; }
+      if (this.auto && !this.held) { this.held = true; if (!M.cq) this.objT = this.support ? rnd(40, 70) : rnd(8, 16); } return;
     }
-    if (!this.path) { if (T.budget <= 0) return; T.budget--; this.path = T.route(cen, this.obj); this.prog = 3; this.held = false; }
+    if (!this.path) { if (T.budget <= 0) return; T.budget--; const D = flat(cen, this.obj), leg = D > 110 ? M.world.place(V(cen.x + (this.obj.x - cen.x) * 85 / D, 0, cen.z + (this.obj.z - cen.z) * 85 / D)) : this.obj; this.path = T.route(cen, leg); this.prog = 3; this.held = false; }
     const P = this.path, spread = Math.max(...men.map(u => u.order && u.order.point ? u.gap(u.order.point) : 0));
     if (!hot) { // staggered file, jogging, well spaced
-      if (spread < 13) this.prog = Math.min(P.len, this.prog + 3.7 * dt);
+      if (spread < 13) this.prog = Math.min(P.len, this.prog + (M.cq ? 5.5 : 3.7) * dt);
       men.forEach((u, i) => { u.order = { type: 'march', point: this.along(P, this.prog - i * 5.5, (i % 2 ? 1 : -1) * 2.2) }; }); return;
     }
     // shooting nearby: one half moves at a time, from cover to cover
@@ -208,7 +210,7 @@ export class Squad {
   }
   // one objective, kept for a good while
   choose(cen) {
-    const M = this.mode, T = M.tac, C = M.c; this.path = null; this.held = false; this.objT = rnd(55, 85); let o;
+    const M = this.mode, T = M.tac, C = M.c; this.path = null; this.held = false; this.objT = rnd(55, 85); let o; if (M.cq) { M.cq.assign(this, cen); return; }
     const foes = M.foesOf(this.team), last = this.team === 1 && (M.enemyLeft <= 3 || M.time - (M.waveStart || 0) > 150);
     if (last && active(M.player)) { o = M.player.pos; this.objT = 25; this.support = false; }
     else if (!this.visited) { o = V(C.x + rnd(-38, 38), 0, C.z + rnd(-38, 38) + (this.team === 1 ? -12 : 12)); this.visited = true; }
@@ -232,18 +234,18 @@ export class Squad {
   ring(p, i, r) { const a = i * 2.4; return this.mode.world.place(V(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r)); }
   along(P, d, side) { d = clamp(d, 0, P.len); let i = 1; while (i < P.length - 1 && P[i].d < d) i++; const a = P[i - 1], b = P[i], L = b.d - a.d || 1, k = clamp((d - a.d) / L, 0, 1), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, W = this.mode.world, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, o = V(x - dz * side, 0, z + dx * side); return W.nav[W.cellAt(o.x, o.z)] || !W.clear(x, z, o.x, o.z) ? V(x, 0, z) : o; }
   // where trouble will probably come from while nothing has been seen
-  guess(dist) { const c = this.threat; if (c) return [c]; const M = this.mode, q = this.centroid(_b), t = M.c, d = Math.hypot(t.x - q.x, t.z - q.z), up = this.team === 0 ? -1 : 1, x = d > 30 ? (t.x - q.x) / d : 0, z = d > 30 ? (t.z - q.z) / d : up, X = q.x + x * (dist + 30), Z = q.z + z * (dist + 30); return [{ eye: V(X, M.terrain.height(X, Z) + 1.5, Z) }]; }
+  guess(dist) { const c = this.threat; if (c) return [c]; const M = this.mode, q = this.centroid(_b), t = M.cq ? M.cq.front(this.team, q) : M.c, d = Math.hypot(t.x - q.x, t.z - q.z), up = this.team === 0 ? -1 : 1, x = d > 30 ? (t.x - q.x) / d : 0, z = d > 30 ? (t.z - q.z) / d : up, X = q.x + x * (dist + 30), Z = q.z + z * (dist + 30); return [{ eye: V(X, M.terrain.height(X, Z) + 1.5, Z) }]; }
 
   // ---------- contact ----------
   fight(dt, men, foes, cen) {
-    const M = this.mode, T = M.tac, main = foes[0], dist = flat(cen, main.pos), P = M.player, mine = this.auto ? null : this.order === 'follow' ? P.pos : this.anchor; this.path = null; this.alarm = M.time; this.objT = Math.min(this.objT, 20); this.lastFight = M.time; this.strike = null; if (this.auto && !this.support) { this.obj = main.pos.clone(); this.hunt = true; this.huntT = 0; this.objT = 50; }
+    const M = this.mode, T = M.tac, main = foes[0], dist = flat(cen, main.pos), P = M.player, mine = this.auto ? null : this.order === 'follow' ? P.pos : this.anchor; this.path = null; this.alarm = M.time; if (!M.cq) this.objT = Math.min(this.objT, 20); this.lastFight = M.time; this.strike = null; if (this.auto && !this.support && !(M.cq && (!this.pt || flat(main.pos, this.pt.pos) > this.pt.r + 20))) { this.obj = main.pos.clone(); this.hunt = true; this.huntT = 0; if (!M.cq) this.objT = 50; }
     const covered = u => u.order && u.order.type === 'cover', W = M.world, TH = W.houseAt(main.pos);
     // the enemy sits in a house and we are close: break in
     if (TH && !this.breach && TH.doors.length && (this.brT = (this.brT || 0) - dt) <= 0 && men.length > 1 && flat(cen, TH.mid) < 45 && (this.auto ? !this.support && !(this.house && W.houseAt(cen) === this.house) : this.order === 'move' && this.house === TH) && men.reduce((q, u) => q + u.supp, 0) / men.length < 0.7) { this.brT = rnd(18, 28); this.startBreach(TH, men, foes); men = men.filter(u => !this.breach.team.includes(u)); if (!men.length) return; }
     // caught near an empty house: get inside and shoot from the windows for a while
     if (this.auto && !this.house && !this.breach && !TH && (this.hsT = (this.hsT || 0) - dt) <= 0) { this.hsT = 25; if (Math.random() < (this.support ? 0.9 : 0.45)) { let b = null, bd = 26; for (const H of W.houses) { const d = flat(H.mid, cen); if (d < bd && H.win.length > 3 && flat(H.mid, main.pos) > 22 && !M.squads.some(q => q.house === H)) { bd = d; b = H; } } if (b) { this.house = b; this.garT = this.support ? rnd(50, 80) : rnd(20, 40); } } }
     // we hold a house: fight from the windows until it is time to move on
-    if (this.house && !this.breach && TH !== this.house && flat(cen, this.house.mid) < 30) { this.garT -= dt; if (!this.auto || this.garT > 0) { this.garrison(men, foes); for (const u of men) u.coverFire = false; return; } this.house = null; this.manT = 0; }
+    if (this.house && !this.breach && TH !== this.house && flat(cen, this.house.mid) < 30) { this.garT -= dt; if (M.cq && this.auto && this.pt && flat(this.house.mid, this.pt.pos) > this.pt.r) this.garT -= dt * 2; if (!this.auto || this.garT > 0) { this.garrison(men, foes); for (const u of men) u.coverFire = false; return; } this.house = null; this.manT = 0; }
     // 1. everybody gets behind something that really hides him from the main threat
     for (const u of men) {
       u.chk = (u.chk || 0) - dt; const o = u.order, leash = mine ? (this.order === 'follow' ? 24 : 18) : 0; let need = !covered(u);
@@ -259,16 +261,19 @@ export class Squad {
     this.manT -= dt; if (this.auto && (this.helpT -= dt) <= 0 && dist < 130 && dist > 25) { this.helpT = rnd(35, 50); this.askHelp(main, cen, dist); }
     const fixing = this.fixT > M.time && this.helper && this.helper.alive().length > 1 && this.helper.strike; if (fixing) for (const u of men) u.coverFire = true;
     const stale = M.time - (M.lastHit || 0) > 16, push = fixing ? false : this.auto ? !this.support || stale || dist > 80 || M.enemyLeft <= 3 : this.order === 'move' && flat(cen, this.anchor) > 9;
-    if (this.manT > 0 || !push || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
+    const holdPt = M.cq && this.auto && this.pt && flat(cen, this.pt.pos) < this.pt.r, away = M.cq && this.auto && this.obj && this.pt && !holdPt;
+    if (holdPt && !TH && flat(main.pos, this.pt.pos) > this.pt.r + 25) return; // on the point: stay on it
+    if (this.manT > 0 || !(push || (away && !fixing)) || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
     const g = men.filter(u => u.ft === this.turn), team = g.length ? g : men, tc = V(); for (const u of team) tc.add(u.pos); tc.divideScalar(team.length); T.budget--;
-    let goal = main.pos; if (!this.auto) goal = this.anchor; else if (this.turn === 'B' && dist > 30 && n >= 3 && !TH) { // the second team works its way round the side
+    let goal = main.pos; if (!this.auto) goal = this.anchor; else if (away && !TH && (this.turn === 'A' || flat(cen, this.obj) > 60) && flat(cen, this.obj) > 12) goal = this.obj; else if (this.turn === 'B' && dist > 30 && n >= 3 && !TH) { // the second team works its way round the side
       if (!this.side) { this.side = Math.random() < 0.5 ? 1 : -1; if (this.team === 0) M.callout(team[0], `Going ${this.side > 0 ? 'right' : 'left'}, cover me!`); } const dx = (main.pos.x - cen.x) / dist, dz = (main.pos.z - cen.z) / dist, w = clamp(dist * 0.6, 22, 45); goal = M.world.place(V(main.pos.x - dz * this.side * w - dx * 8, 0, main.pos.z + dx * this.side * w - dz * 8)); if (flat(tc, goal) < 12) goal = main.pos; }
+    { const D = flat(tc, goal); if (D > 65) goal = M.world.place(V(tc.x + (goal.x - tc.x) * 60 / D, 0, tc.z + (goal.z - tc.z) * 60 / D)); }
     const R = T.route(tc, goal, foes.map(f => f.eye)); let sent = 0;
-    for (const reach of stale || TH ? [24, 16, 11] : [17, 11, 24]) { const c = this.along(R, Math.min(R.len, reach), 0); for (const u of team) { if (u.order.dash && u.gap(u.order.point) > 1.5) continue; const r = T.pick(u, c, 9, foes, 1e9, 7); if (r && r.c !== u.cover && flat(r.c.p, goal) < flat(u.pos, goal) - 3) { this.give(u, r, true); sent++; } } if (sent) break; }
+    for (const reach of stale || TH || away ? [24, 16, 11] : [17, 11, 24]) { const c = this.along(R, Math.min(R.len, reach), 0); for (const u of team) { if (u.order.dash && u.gap(u.order.point) > 1.5) continue; const r = T.pick(u, c, 9, foes, 1e9, 7); if (r && r.c !== u.cover && flat(r.c.p, goal) < flat(u.pos, goal) - 3) { this.give(u, r, true); sent++; } } if (sent) break; }
     // nothing to hide behind up there: put smoke down first if we have it, or sprint a few metres and drop flat
     if (!sent && dist > 28 && M.time - (main.los || -99) < 5 && this.screen(men, tc, main.eye, Math.min(20, dist * 0.45))) { this.manT = 3.6; return; }
     if (!sent && (dist > 24 || !this.auto)) team.forEach((u, i) => { if (u.supp > 0.7) return; if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'prone', point: this.along(R, Math.min(R.len, rnd(10, 14)), (i - (team.length - 1) / 2) * 3.5), dash: true }; u.chk = rnd(4, 6.5); sent++; });
-    this.turn = this.turn === 'A' ? 'B' : 'A'; this.manT = sent ? (stale || TH ? rnd(1.2, 2.5) : rnd(2.2, 4.2)) : 1.5; if (sent && this.team === 0 && Math.random() < 0.6) M.callout(team[0], Math.random() < 0.5 ? 'Moving, cover me!' : 'Moving up!');
+    this.turn = this.turn === 'A' ? 'B' : 'A'; this.manT = sent ? (stale || TH || away ? rnd(1.2, 2.5) : rnd(2.2, 4.2)) : 1.5; if (sent && this.team === 0 && Math.random() < 0.6) M.callout(team[0], Math.random() < 0.5 ? 'Moving, cover me!' : 'Moving up!');
   }
 }
 
@@ -287,7 +292,7 @@ export function aiUpdate(M, u, dt) {
     if (u.gap(pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= 4) { M.revive(pt, u); u.order = null; u.reviving = null; } }
   } else {
     if (u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
-    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.2 : left > 4 ? 3.8 : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else if (o.type === 'clear') { speed = left > 9 ? 5 : 3; tol = 0.6; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
+    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.6 : left > 4 ? (M.cq ? 5.2 : 3.8) : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else if (o.type === 'clear') { speed = left > 9 ? 5 : 3; tol = 0.6; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
     // caught in the open with rounds cracking past: hit the dirt for a moment instead of jogging on
     u.dirt = (u.dirt || 0) - dt; u.dirtCd = (u.dirtCd || 0) - dt; if (far && left > 6 && u.supp > 0.6 && u.dirtCd <= 0) { u.dirt = rnd(1.2, 2.6); u.dirtCd = 6; } if (u.dirt > 0) { prone = true; speed = 0; }
   }

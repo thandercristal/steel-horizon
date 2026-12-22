@@ -26,7 +26,7 @@ export class UI {
     const S = this.game.settings, g = S.groundSetup, a = S.airSetup, p = this.plate();
     el('div', 'title', p, 'Steel<br>Horizon');
     const mode = (name, desc, fn) => { el('div', 'mode', p, `<b>${name}</b><span>${desc}</span>`).onclick = fn; };
-    mode('Ground battle', `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
+    mode('Ground battle', g.type === 'conquest' ? `Conquest, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${g.cmap === 'town' ? 'town' : 'whole valley'}` : `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
     mode('Air battle', `${a.wingmen + 1} against ${a.enemies}${a.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('air'));
     mode('Free flight', 'Take off and go anywhere', () => this.game.start('free'));
     const l = el('div', 'links', p), home = () => this.mainMenu();
@@ -43,7 +43,7 @@ export class UI {
 
   // ---------- battle setup ----------
   setup(kind) {
-    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign({}, G.settings[key]), ground = kind === 'ground';
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
     const p = this.plate('wide'); this.menu.classList.add(kind);
     this.head(p, ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
     const box = el('div', 'opts', p), field = el('div', 'field', this.menu);
@@ -51,15 +51,18 @@ export class UI {
     const ranks = (n, extra, me) => { let h = ''; const ic = ground ? ICON.soldier : ICON.jet; for (let i = 0; i < n; i++) h += `<i class="${me && i === n - 1 ? 'me' : ''}">${ic}</i>`; for (let i = 0; i < extra; i++) h += `<i class="res0">${ic}</i>`; return h; };
     const army = (cls, n, res, who) => `<div class="army ${cls}"><b>${n}<small>${who}${res ? `, ${res} in reserve` : ''}</small></b><div class="ranks">${ranks(n, Math.min(res, ground ? 48 - n : 0), cls === 'us')}</div></div>`;
     const draw = () => {
+      if (ground && S.type === 'conquest') { field.innerHTML = army('them', S.ce, 0, `enemies, ${S.ct} strength`) + army('us', S.cf + 1, 0, `with you, ${S.ct} strength`); return; }
       const us = (ground ? S.friends : S.wingmen), k = ground && S.type === 'battle' ? S.tickets : 0;
       field.innerHTML = army('them', S.enemies, S.enemies * k, S.type === 'waves' ? 'in the first waves' : 'enemies') + army('us', us + 1, us * k, us ? 'with you' : 'just you');
     };
     const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type'; S[k] = v; G.saveSettings(); if (t) fill(); draw(); });
     const fill = () => {
       box.innerHTML = '';
-      if (ground) row('Where', 'map', [['town', 'Town'], ['farms', 'Farmland'], ['ridge', 'Ridge'], ['village', 'Desert village']]);
-      row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
-      if (ground) {
+      const cq = ground && S.type === 'conquest'; if (ground) row('Battle type', 'type', [['conquest', 'Conquest'], ['battle', 'One battle'], ['waves', 'Waves']]);
+      if (cq) { row('Where', 'cmap', [['valley', 'Whole valley'], ['town', 'Town']]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
+      if (ground && !cq) row('Where', 'map', [['town', 'Town'], ['farms', 'Farmland'], ['ridge', 'Ridge'], ['village', 'Desert village']]);
+      if (!ground) row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
+      if (cq) { /* rows above */ } else if (ground) {
         row('Your side', 'friends', [[0, 'Alone'], [3, '3'], [7, '7'], [11, '11'], [15, '15']]);
         row(S.type === 'waves' ? 'Wave size' : 'Enemies', 'enemies', [[6, '6'], [12, '12'], [18, '18'], [24, '24']]);
         if (S.type === 'battle') row('Reserves', 'tickets', [[0, 'None'], [1, 'Some'], [3, 'Many']]);
@@ -109,6 +112,7 @@ export class UI {
       <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around. Keep walking into a low wall or a window to climb over it. Houses are open: go in, use the stairs, shoot from the windows.</p>
       ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
+      <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
       <h3>In the air</h3>
       <p>The left stick (or tilting) steers. The slider on the right is the throttle, and past the yellow line is afterburner.</p>
       ${li('gun', 'Cannon. Put the circle a little ahead of the target.')}${li('msl', 'Missile. Keep a jet inside the dashed circle until the tone is steady, then fire.')}${li('flr', 'Flares. Drop them and turn hard when you get a missile warning.')}${li('tgt', 'Next target.')}${li('cam', 'Change the camera.')}${li('level', 'With tilt steering: makes the way you hold the phone now the new level.')}
@@ -174,7 +178,7 @@ export class UI {
   makeRadar(parent, range) {
     const c = el('canvas', 'radar', parent), N = 280, C = N / 2, R = C - 4; c.width = c.height = N;
     const g = c.getContext('2d'), col = ['#8cc8f5', '#ff8068', '#f6b91a'];
-    return (blips, heading, map, pos) => {
+    return (blips, heading, map, pos, pts) => {
       g.clearRect(0, 0, N, N); g.save(); g.beginPath(); g.arc(C, C, R, 0, 7); g.clip();
       g.fillStyle = 'rgba(16,22,25,0.55)'; g.fillRect(0, 0, N, N);
       const k = R / range;
@@ -187,6 +191,10 @@ export class UI {
       } else { g.strokeStyle = 'rgba(185,255,206,0.3)'; g.lineWidth = 2; for (const r of [0.33, 0.67]) { g.beginPath(); g.arc(C, C, R * r, 0, 7); g.stroke(); } }
       g.fillStyle = 'rgba(238,241,238,0.1)'; g.beginPath(); g.moveTo(C, C); g.arc(C, C, R, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); g.fill();
       const s = Math.sin(heading), co = Math.cos(heading);
+      if (pts) for (const q of pts) { // capture points: a ring on the ground, or a letter on the rim when far
+        const dx = q.x - pos.x, dz = q.z - pos.z; let x = (dx * co - dz * s) * k, z = (dx * s + dz * co) * k; const d = Math.hypot(x, z), m = R - 17; g.strokeStyle = g.fillStyle = q.owner === 0 ? col[0] : q.owner === 1 ? col[1] : '#eef1ee'; if (d < m + q.r * k) { g.lineWidth = 3; g.beginPath(); g.arc(C + x, C + z, q.r * k, 0, 7); g.stroke(); } if (d > m) { x *= m / d; z *= m / d; }
+        g.beginPath(); g.arc(C + x, C + z, 15, 0, 7); g.fill(); g.fillStyle = '#182024'; g.font = '800 24px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q.id, C + x, C + z + 1);
+      }
       for (const b of blips) {
         let x = (b.dx * co - b.dz * s) * k, z = (b.dx * s + b.dz * co) * k; const d = Math.hypot(x, z), m = R - 10; if (d > m) { x *= m / d; z *= m / d; }
         g.fillStyle = col[b.team]; g.beginPath(); g.arc(C + x, C + z, b.team === 2 ? 6 : 8, 0, 7); g.fill();
@@ -194,6 +202,28 @@ export class UI {
       g.fillStyle = '#fff'; g.beginPath(); g.moveTo(C, C - 13); g.lineTo(C - 9, C + 10); g.lineTo(C, C + 5); g.lineTo(C + 9, C + 10); g.fill();
       g.restore(); g.strokeStyle = 'rgba(238,241,238,0.5)'; g.lineWidth = 3; g.beginPath(); g.arc(C, C, R, 0, 7); g.stroke();
     };
+  }
+
+  // ---------- map screen ----------
+  // o: {map, view, spawn, state() → {points, base, me, units, tickets, wait}, done(id)}
+  mapScreen(o) {
+    const h = el('div', 'mapscr', this.root), box = el('div', 'mapbox', h), c = el('canvas', '', box), g = c.getContext('2d'), side = el('div', 'mapside', h), N = c.width = c.height = 760, k = N / (2 * o.view), X = v => (v + o.view) * k; document.body.classList.add('mapopen');
+    el('div', 'maph', side, o.spawn ? 'Where do you go in?' : 'Battle map'); const list = el('div', 'maplist', side), go = el('div', 'cta', side, o.spawn ? 'Go' : 'Back to the fight'), rows = {}, pins = {}, col = ['#8cc8f5', '#ff8068', '#eef1ee']; let sel = null, last = 0;
+    const s0 = o.state(), pick = id => { if (!o.spawn) return; const q = s0.points.find(p => p.id === id); if (q && !o.state().points.find(p => p.id === id).ok) return; sel = id; draw(true); };
+    const all = o.spawn ? [{ id: 'base', name: 'Base', x: s0.base.x, z: s0.base.z }, ...s0.points] : s0.points;
+    for (const q of all) { const r = rows[q.id] = el('div', 'maprow', list, `<b>${q.id === 'base' ? '' : q.id}</b><span>${q.name}</span><em></em>`); r.onclick = () => pick(q.id); const p = pins[q.id] = el('div', 'pin', box, q.id === 'base' ? 'Base' : q.id); p.style.left = X(q.x) / N * 100 + '%'; p.style.top = X(q.z) / N * 100 + '%'; p.onclick = () => pick(q.id); }
+    go.onclick = () => o.done(sel);
+    const bg = document.createElement('canvas'); bg.width = bg.height = N; { const b = bg.getContext('2d'), im = o.map.img, q = im.width / o.map.size; b.drawImage(im, (o.map.size / 2 - o.view) * q, (o.map.size / 2 - o.view) * q, 2 * o.view * q, 2 * o.view * q, 0, 0, N, N); b.fillStyle = 'rgba(238,241,238,.9)'; for (const w of o.map.prints) b.fillRect(X(w.x0), X(w.z0), Math.max(1.5, (w.x1 - w.x0) * k), Math.max(1.5, (w.z1 - w.z0) * k)); }
+    const draw = force => {
+      const now = performance.now(); if (!force && now - last < 200) return; last = now; const s = o.state(); g.drawImage(bg, 0, 0);
+      for (const q of s.points) { g.lineWidth = 4; g.strokeStyle = col[q.owner < 0 ? 2 : q.owner]; g.beginPath(); g.arc(X(q.x), X(q.z), q.r * k, 0, 7); g.stroke(); g.globalAlpha = 0.22; g.fillStyle = g.strokeStyle; g.fill(); g.globalAlpha = 1; }
+      for (const u of s.units) { g.fillStyle = col[u.team]; g.strokeStyle = '#182024'; g.lineWidth = 1.5; g.beginPath(); g.arc(X(u.x), X(u.z), 5.5, 0, 7); g.fill(); g.stroke(); }
+      if (s.me) { g.save(); g.translate(X(s.me.x), X(s.me.z)); g.rotate(-s.me.yaw); g.fillStyle = '#f6b91a'; g.strokeStyle = '#182024'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -15); g.lineTo(-10, 11); g.lineTo(0, 6); g.lineTo(10, 11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+      if (o.spawn && (!sel || (sel !== 'base' && !s.points.find(p => p.id === sel).ok))) { const ok = s.points.filter(p => p.ok); sel = ok.length ? ok.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0].id : 'base'; }
+      for (const q of all) { const p = s.points.find(v => v.id === q.id), ow = p ? p.owner : 0, st = !p ? 'Always free' : p.fight ? 'Fighting' : p.owner === 0 ? (o.spawn && !p.ok ? 'Enemies near' : 'Ours') : p.owner === 1 ? 'Enemy' : 'Nobody'; const cls = ' o' + ow + (o.spawn && sel === q.id ? ' sel' : '') + (o.spawn && p && !p.ok ? ' no' : ''); rows[q.id].className = 'maprow' + cls; setText(rows[q.id].lastChild, st); pins[q.id].className = 'pin' + cls; }
+      if (o.spawn) { setText(go, s.wait > 0 ? 'Go in ' + Math.ceil(s.wait) : 'Go'); go.classList.toggle('wait', s.wait > 0); }
+    };
+    draw(true); return { tick: () => draw(false), remove: () => { document.body.classList.remove('mapopen'); h.remove(); } };
   }
 
   // ---------- jet HUD ----------
@@ -241,12 +271,13 @@ export class UI {
       <div class="xhair" data-k="x"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
       <div class="compass"><div class="cstrip" data-k="strip">${sh}</div><div class="cmark"></div></div>
       <div class="force" data-k="force"><span class="u" data-k="us"></span><div><i data-k="ub"></i><i data-k="tb"></i></div><span class="t" data-k="them"></span></div>
+      <div class="pts" data-k="pts"></div><div class="capb" data-k="cap"><span data-k="capt"></span><div class="bar"><i data-k="capf"></i></div></div>
       <div class="roster" data-k="ros"></div><div class="kills" data-k="kills"></div>
       <div class="vitals"><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
       <div class="relbar bar" data-k="rel"><i data-k="relf"></i></div>
       <div class="downbox" data-k="down"><b data-k="dt"></b><span data-k="ds"></span></div>`;
     const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e);
-    const radar = this.makeRadar(h, 110), pool = [], B = this.game.input.gb;
+    const radar = this.makeRadar(h, 110), pool = [], ptm = [], B = this.game.input.gb;
     return {
       set: s => {
         K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = s.ads || s.dead || s.downed ? 'none' : '';
@@ -256,7 +287,9 @@ export class UI {
         K.hp.style.width = s.hp + '%'; K.hpb.className = 'bar' + (s.hp < 35 ? ' low' : '');
         K.force.className = 'force' + (s.battle ? '' : ' wv');
         if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); K.ub.style.flex = s.battle.us; K.tb.style.flex = s.battle.them; } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
-        setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : '');
+        setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); B.map.e.style.display = s.cq ? '' : 'none';
+        if (s.cq) { const ph = s.cq.points.map(q => `<b class="o${q.owner}${q.n[0] && q.n[1] ? ' hot' : ''}">${q.id}</b>`).join(''); if (K.pts._h !== ph) { K.pts._h = ph; K.pts.innerHTML = ph; } }
+        const q = s.cq && s.cq.here; K.cap.style.display = q && !(q.owner === 0 && q.p >= 1) ? '' : 'none'; if (q) { const n = q.n; setText(K.capt, n[0] && n[1] ? (n[0] > n[1] ? `Pushing them out of ${q.name}` : n[0] < n[1] ? `Outnumbered at ${q.name}` : `Fighting over ${q.name}`) : `Taking ${q.name}`); K.capf.style.width = Math.abs(q.p) * 100 + '%'; K.capf.style.background = q.p < 0 ? 'var(--them)' : 'var(--us)'; }
         const pr = s.revProg > 0 ? s.revProg : s.reload; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
         K.vig.style.opacity = s.dead ? 0.85 : s.downed ? 0.75 : Math.max(0, (60 - s.hp) / 60) * 0.8; K.sup.style.opacity = Math.min(0.9, s.supp * 1.1);
         K.down.style.display = s.downed ? '' : 'none';
@@ -264,6 +297,7 @@ export class UI {
         const rh = s.roster.map(r => `<div class="rm ${r.state}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
       radar,
+      points: list => { while (ptm.length < list.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = list[i], hide = !t || t.behind || t.d < 25; m.style.display = hide ? 'none' : ''; if (hide) return; m.className = 'ptm o' + t.owner; m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.id); setText(m.lastChild, t.d + ' m'); }); },
       markers: list => {
         while (pool.length < list.length) pool.push(el('div', 'cmk', h, '<span></span>'));
         pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.d + ' m'); });

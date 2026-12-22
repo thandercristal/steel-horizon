@@ -81,7 +81,7 @@ class Game {
   }
   resume() {
     this.ui.clearMenus(); this.paused = false;
-    this.input.setLayout(this.mode instanceof GroundMode ? 'ground' : 'jet');
+    this.input.setLayout(this.mode instanceof GroundMode ? this.mode.mapUi ? 'none' : 'ground' : 'jet');
     if (this.mode instanceof AirMode) this.audio.engineOn();
     this.last = performance.now();
   }
