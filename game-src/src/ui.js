@@ -114,7 +114,7 @@ export class UI {
     el('div', 'help', p, `<h3>On the ground</h3>
       <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around. Keep walking into a low wall or a window to climb over it. Houses are open: go in, use the stairs, shoot from the windows.</p>
       ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
-      ${li('swap', 'Change to your second gun and back.')}
+      ${li('swap', 'Change to your second gun and back.')}<p>Red arrows are enemies your squad can see right now. A red diamond is where they last saw one. With the rocket launcher, the yellow circle is where the rocket will hit, and the ring on the ground is how far it kills.</p>
       <h3>Classes</h3><p>Rifleman: rifle and three grenades, good at everything. Gunner: a machine gun with 100 rounds, steady when you crouch, slow on his feet. Medic: patches people up fast, heals faster, throws smoke. Marksman: scoped rifle for far targets, one hit in the chest is almost enough. Rocketeer: three rockets for windows and groups. You choose in the battle setup, and in Conquest every time you go back in.</p>
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
@@ -279,7 +279,7 @@ export class UI {
       <div class="force" data-k="force"><span class="u" data-k="us"></span><div><i data-k="ub"></i><i data-k="tb"></i></div><span class="t" data-k="them"></span></div>
       <div class="pts" data-k="pts"></div><div class="capb" data-k="cap"><span data-k="capt"></span><div class="bar"><i data-k="capf"></i></div></div>
       <div class="roster" data-k="ros"></div><div class="kills" data-k="kills"></div>
-      <div class="scope" data-k="scope"></div>
+      <div class="imp" data-k="imp"><i></i><span data-k="impd"></span></div><div class="scope" data-k="scope"></div>
       <div class="vitals"><em data-k="gun"></em><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
       <div class="relbar bar" data-k="rel"><i data-k="relf"></i></div>
       <div class="downbox" data-k="down"><b data-k="dt"></b><span data-k="ds"></span></div>`;
@@ -287,7 +287,7 @@ export class UI {
     const radar = this.makeRadar(h, 110), pool = [], ptm = [], B = this.game.input.gb;
     return {
       set: s => {
-        K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = s.ads || s.dead || s.downed ? 'none' : '';
+        K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = s.ads || s.rocket || s.dead || s.downed ? 'none' : '';
         K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
         setText(K.ammo, s.ammo); setText(K.res, s.reserve); K.ammo.className = s.ammo <= 6 ? 'low' : '';
         setText(K.gun, s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); } B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
@@ -304,10 +304,11 @@ export class UI {
         const rh = s.roster.map(r => `<div class="rm ${r.state}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
       radar,
+      impact: o => { K.imp.style.display = o ? '' : 'none'; if (!o) return; K.imp.style.transform = `translate(${o.x}px,${o.y}px)`; K.imp.className = 'imp' + (o.foe ? ' foe' : '') + (o.near ? ' near' : ''); setText(K.impd, o.near ? 'Too close' : o.d + ' m'); },
       points: list => { while (ptm.length < list.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = list[i], hide = !t || t.behind || t.d < 25; m.style.display = hide ? 'none' : ''; if (hide) return; m.className = 'ptm o' + t.owner; m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.id); setText(m.lastChild, t.d + ' m'); }); },
       markers: list => {
         while (pool.length < list.length) pool.push(el('div', 'cmk', h, '<span></span>'));
-        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.d + ' m'); });
+        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : '') + (t.old ? ' old' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.mute ? '' : t.d + ' m'); });
       },
       remove: () => h.remove(),
     };

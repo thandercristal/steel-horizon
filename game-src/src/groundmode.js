@@ -325,6 +325,17 @@ export class GroundMode {
   fireRocket(owner, from, dir) {
     const m = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.4, 8).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial({ color: 0x6b6248 })); m.position.copy(from); m.lookAt(from.clone().sub(dir)); this.scene.add(m); this.rockets.push({ pos: from.clone(), vel: dir.clone().multiplyScalar(82), t: 0, owner, m, e: 0 }); this.audio.launchAt(from, owner === this.player); this.fx.muzzle(from, 0.9, dir);
   }
+  // where a rocket fired right now would hit
+  rocketHit() {
+    const o = this.camera.getWorldPosition(new THREE.Vector3()), v = this.camera.getWorldDirection(new THREE.Vector3()).multiplyScalar(82); o.addScaledVector(v, 0.6 / 82); const at = t => new THREE.Vector3(o.x + v.x * t, o.y + v.y * t - 1.1 * t * t, o.z + v.z * t); let a = o;
+    for (let t = 0.1; t <= 5; t += 0.1) { const b = at(t), d = _L.copy(b).sub(a).clone(), L = d.length(); d.divideScalar(L); const h = this.raycast(a, d, L, this.player); if (h.type) return { pos: a.clone().addScaledVector(d, h.t), type: h.type, unit: h.unit }; a = b; } return null;
+  }
+  rocketMark() {
+    const p = this.player, on = this.gun.d.rocket && this.switchT <= 0 && !p.dead && !p.downed && !this.over, h = on ? this.rocketHit() : null;
+    if (!this.blastRing) { const g = new THREE.RingGeometry(3.85, 4.4, 40); g.rotateX(-Math.PI / 2); this.blastRing = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: 0xf6b91a, transparent: true, opacity: 0.6, depthWrite: false, depthTest: false, side: THREE.DoubleSide, fog: false })); this.scene.add(this.blastRing); }
+    const R = this.blastRing; R.visible = !!h && h.type !== 'wall'; if (h) { const e = 2, x = h.pos.x, z = h.pos.z; R.position.set(x, this.groundY(x, z) + 0.2, z); const n = _v.set(this.groundY(x - e, z) - this.groundY(x + e, z), 2 * e, this.groundY(x, z - e) - this.groundY(x, z + e)).normalize(); R.quaternion.setFromUnitVectors(_v2.set(0, 1, 0), n); }
+    if (!h) { this.hud.impact(null); return; } _v.copy(h.pos).project(this.camera); this.hud.impact({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, d: Math.round(h.pos.distanceTo(p.pos)), foe: h.unit && h.unit.team === 1, near: h.pos.distanceTo(p.pos) < 9 });
+  }
   rocketUpdate(dt) {
     for (const r of this.rockets) { r.t += dt; r.vel.y -= 2.2 * dt; const L = r.vel.length() * dt, d = _L.copy(r.vel).normalize().clone(), h = this.raycast(r.pos, d, L, r.owner); r.pos.addScaledVector(d, h.t); r.m.position.copy(r.pos); if ((r.e -= dt) <= 0) { r.e = 0.02; this.fx.trailSmoke(r.pos, 0.35, 0.5, 0.8); this.fx.trailFire(r.pos, 0.5); }
       if (h.type || r.t > 5) { r.dead = true; this.scene.remove(r.m); if (h.type) this.explode(r.pos.addScaledVector(d, -0.25), r.owner, 1.5); } }
@@ -384,12 +395,11 @@ export class GroundMode {
     this.audio.radio && this.audio.radio();
   }
   callContact(by, enemy) {
-    if (this.time - this.callT < 2.5) { this.markers.push({ unit: enemy, pos: enemy.pos.clone(), t: 4 }); return; }
+    if (this.time - this.callT < 2.5) return;
     this.callT = this.time;
     const b = this.bearing(enemy.pos);
     const n = [...this.friends.contacts.values()].filter(c => this.time - c.t < 3).length;
     this.callout(by, `Contact ${b.dir}, ${b.d} meters${n > 1 ? `, ${n} hostiles` : ''}!`);
-    this.markers.push({ unit: enemy, pos: enemy.pos.clone(), t: 4 });
   }
   onDeath(u, by, wasDown) {
     if (u === this.player) { this.game.ui.message(wasDown ? 'Bled out' : 'Killed', 3.5, 'bad'); this.respawnT = 4; this.audio.hurt(); this.audio.deafen(0.8); }
@@ -508,8 +518,8 @@ export class GroundMode {
     if (firing && this.fireT <= 0 && this.reloadT <= 0 && this.switchT <= 0 && !sprint) {
       if (p.ammo > 0) {
         this.fireT = G.rof; p.ammo--;
-        const aim = this.ads > 0.5, brace = G.brace && this.crouching ? 0.45 : 1, spread = ((aim ? G.ads : G.hip) + moving * (aim ? 0.0015 : 0.004) + this.recoil * (aim ? 0.02 : 0.12)) * brace + this.supp * (aim ? 0.003 : 0.008);
-        const dir = new THREE.Vector3(gauss() * spread, gauss() * spread, -1).normalize().applyQuaternion(this.camera.quaternion);
+        const aim = this.ads > 0.5, brace = G.brace && this.crouching ? 0.45 : 1, spread = ((aim ? G.ads : G.hip) + moving * (aim ? 0.0015 : 0.004) + this.recoil * (aim ? 0.02 : 0.12)) * brace + this.supp * (aim ? 0.003 : 0.008), rk = G.rocket ? 0.12 : 1; // a rocket goes where its marker says
+        const dir = new THREE.Vector3(gauss() * spread * rk, gauss() * spread * rk, -1).normalize().applyQuaternion(this.camera.quaternion);
         const o = this.camera.getWorldPosition(new THREE.Vector3());
         if (G.rocket) this.fireRocket(p, o.addScaledVector(dir, 0.6), dir); else this.shoot(p, o, dir, G.dmg, G.mag === 10 || (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
         this.recoil += 0.035;
@@ -631,7 +641,7 @@ export class GroundMode {
     const moving = Math.hypot(p.vel.x, p.vel.z);
     this.hud.set({
       hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / this.gun.d.reload : 0, gun: this.gun.d.name, scope: this.gun.d.scope && this.ads > 0.8 && !p.dead && !p.downed, smoke: !!this.cls.smoke,
-      spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
+      rocket: !!this.gun.d.rocket, spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
       cq: cq ? { points: cq.points, here: active(p) ? cq.points.find(q => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < q.r) : null } : null,
       battle: cq ? { us: cq.tickets[0], them: cq.tickets[1] } : this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,
@@ -650,7 +660,10 @@ export class GroundMode {
       _v.copy(m.pos).setY(m.pos.y + (m.order ? 0.5 : 1.9)).project(this.camera);
       o.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(m.pos.distanceTo(p.pos)), a: Math.min(1, m.t), order: m.order });
     }
-    this.hud.markers(o);
+    // every enemy your squad can see carries a marker that moves with him. Once they lose him it stays where he was last seen and fades
+    if (!p.dead) { const l = []; for (const [u, c] of this.friends.contacts) { const age = this.time - (c.los || -99); if (!active(u) || age > 7) continue; const at = age < 0.7 ? u.pos : c.pos, h = age < 0.7 ? 2 - u.crouch * 0.5 - u.prone * 1.2 : 1.7; _v.copy(at).setY(at.y + h).project(this.camera); if (_v.z > 1) continue; l.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, d: Math.round(at.distanceTo(p.pos)), a: age < 0.7 ? 1 : Math.max(0.15, 0.8 - age / 9), old: age >= 0.7 }); }
+      l.sort((a, b) => a.old - b.old || a.d - b.d); l.length = Math.min(l.length, 14); l.forEach((m, i) => { m.mute = l.slice(0, i).some(q => !q.mute && Math.abs(q.x - m.x) < 38 && Math.abs(q.y - m.y) < 18); }); o.push(...l); } // in a bunch only the nearest shows his distance
+    this.hud.markers(o); this.rocketMark();
   }
 
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.setScale(h, this.camera.fov); }
