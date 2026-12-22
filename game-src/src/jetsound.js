@@ -1,5 +1,6 @@
 // Jets, their cannon and their bombs, as they are heard on the ground and in the seat.
-// Jet noise is a low rumble that keeps surging, torn by thousands of tiny shock waves (the crackle of the afterburner). Everything goes through a real
+// The engines are recordings of a real F-16 (jetrec.js, see sounds/CREDITS.md): the howl of the turbine and compressor on normal power, and quite
+// another sound, the tearing thunder of the afterburner, on top when it is lit. Everything goes through a real
 // delay of distance / speed of sound, so a passing jet is heard behind where it is seen, and its pitch falls by itself as it goes by.
 import { Tape } from './soundbank.js';
 const TAU = Math.PI * 2, SOS = 340, clamp = (v, a, b) => v < a ? a : v > b ? b : v; let sd = 4711; const R = () => (sd = (sd * 16807) % 2147483647) / 2147483647, N = () => R() * 2 - 1;
@@ -12,16 +13,6 @@ function loop(ctx, d, sr, x, rms, drive, hp = 70) {
   s = rms / Math.sqrt(s / n); for (let i = 0; i < n; i++) o[i] = Math.tanh(o[i] * s * drive) / drive; const b = ctx.createBuffer(1, n, sr); b.copyToChannel(o, 0); return b;
 }
 const MAKE = {
-  rumble(ctx) { // the body: most of it between 70 and 350 Hz, never even
-    const sr = 24000, d = new Float32Array(sr * 7.6 | 0), a = lpk(150, sr), b = lpk(420, sr), c = lpk(1500, sr), s1 = new Swell(1.6, 0.3, sr), s2 = new Swell(8, 0.36, sr), s3 = new Swell(26, 0.42, sr); let x = 0, y = 0, u = 0, v = 0, w = 0;
-    for (let i = 0; i < d.length; i++) { const n = N(); x += (n - x) * a; y += (x - y) * a; u += (N() - u) * b; v += (u - v) * b; w += (n - w) * c; d[i] = (y * 6.5 + v * 3.6 + w * 0.16) * s1.next() * s2.next() * s3.next(); } return loop(ctx, d, sr, 0.5, 0.3, 1.6, 75);
-  },
-  crackle(ctx) { // the tearing: shocks with a hard front and a slow back, in clusters
-    const sr = 24000, t = new Tape(sr, 5.7), d = t.d, s1 = new Swell(5, 0.75, sr), s2 = new Swell(17, 0.7, sr); let next = 0; for (let i = 0; i < d.length; i++) { const m = s1.next() * s2.next(); if (i >= next) { const g = Math.pow(-Math.log(R() + 1e-6), 1.5) * m; t.wave(i / sr, 0.0006 + R() * 0.0016, g); next = i + -Math.log(R() + 1e-6) / 120 * sr; } } const k = lpk(4200, sr), h = lpk(60, sr); let x = 0, y = 0; for (let i = 0; i < d.length; i++) { x += (d[i] - x) * k; y += (x - y) * h; d[i] = x - y; } return loop(ctx, d, sr, 0.4, 0.2, 0.7, 40);
-  },
-  whine(ctx) { // compressor and turbine: a few close tones that beat against each other
-    const sr = 24000, n = sr * 3, d = new Float32Array(n); for (const [f, g] of [[587, 0.3], [592, 0.22], [1171, 0.42], [1178, 0.3], [1759, 0.2], [2347, 0.16], [2361, 0.1], [3520, 0.06]]) { const p = R() * 6, w = TAU * f / sr, q = TAU * (1 + Math.floor(R() * 4)) / 3 / sr; for (let i = 0; i < n; i++) d[i] += g * Math.sin(p + w * i) * (0.8 + 0.2 * Math.sin(q * i + p)); } const b = ctx.createBuffer(1, n, sr); for (let i = 0; i < n; i++) d[i] *= 0.45; b.copyToChannel(d, 0); return b;
-  },
   brrt(ctx) { // 70 shots a second run together into one growl. Every shot a little different, or it would be an organ pipe
     const sr = 32000, L = 2, t = new Tape(sr, L + 0.12), n = 70 * L; for (let i = 0; i < n; i++) { const at = Math.max(0, (i + N() * 0.085) / 70), g = (i % 2 ? 0.8 : 1) * (0.72 + R() * 0.56); t.wave(at, 0.00055 + R() * 0.0003, g * 1.5); t.hiss(at, 0.0034, g * 0.95, 2600 + R() * 1800, 260, 700); t.thump(at, 330 + R() * 160, 170 + R() * 50, 0.0036, g * 0.6); t.wave(at + 0.0012 + R() * 0.0007, 0.0012, g * 0.5); }
     const d = t.d, W = Math.floor(L * sr), o = new Float32Array(W); let m = 0, dc = 0, e = 0; for (let i = 0; i < d.length; i++) o[i % W] += d[i]; const k = lpk(60, sr); for (let r = 0; r < 2; r++) for (let i = 0; i < W; i++) { dc += (o[i] - dc) * k; if (r) { o[i] -= dc; } } for (const v of o) e += v * v; e = Math.sqrt(e / W); for (let i = 0; i < W; i++) { o[i] = Math.tanh(o[i] / e * 0.62) * 0.8; m = Math.max(m, Math.abs(o[i])); } const b = ctx.createBuffer(1, W, sr); b.copyToChannel(o, 0); return b;
@@ -38,32 +29,43 @@ const MAKE = {
     for (let i = 0; i < d.length; i++) { const q = i / sr; let e = 0; for (const [c, w, g] of hum) e += g * Math.exp(-(((q - c) / w) ** 2)); x += (N() - x) * a; y += (x - y) * a; r[i] = y * 9.5 * e * s.next() * s2.next(); d[i] += r[i]; } return t.done(ctx, 2, 0.95, 62);
   },
 };
+// what an engine is made of, from outside and from the seat
+const LAYERS = ['fan', 'whine', 'aft', 'mil', 'abx'], SEAT = ['whinein', 'abi'];
 export class JetSound {
-  constructor(A) { this.A = A; this.b = {}; this.others = new Map(); this.guns = new Map(); }
+  constructor(A) { this.A = A; this.b = {}; this.rec = {}; this.others = new Map(); this.guns = new Map(); }
   get(k, i = 0) { const n = k + i; return this.b[n] || (this.b[n] = MAKE[k](this.A.ctx, k === 'tail' ? this.get('brrt') : null)); }
-  warm() { if (this.A.ctx) for (const j of [['rumble'], ['crackle'], ['whine'], ['brrt'], ['tail'], ['bombNear'], ['bombNear', 1], ['bombFar'], ['bombFar', 1]]) this.get(...j); }
-  // the three layers of one engine
-  core(id = 0) {
-    const c = this.A.ctx, L = {}; L.out = c.createGain(); for (const k of ['rumble', 'crackle', 'whine']) { const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.get(k); s.loop = true; g.gain.value = 0; s.connect(g); g.connect(L.out); s.start(0, Math.random() * s.buffer.duration); L[k] = s; L[k + 'G'] = g; } L.stop = () => { for (const k of ['rumble', 'crackle', 'whine']) try { L[k].stop(); } catch (e) { } }; return L;
+  warm() { if (!this.A.ctx) return; this.decode(); for (const j of [['brrt'], ['tail'], ['bombNear'], ['bombNear', 1], ['bombFar'], ['bombFar', 1]]) this.get(...j); }
+  // unpack the recordings, bring them to one loudness and make them go round without a seam
+  decode() {
+    const D = window.JET_REC, c = this.A.ctx; if (this.ready || !D || !c) return this.ready; return this.ready = Promise.all(Object.keys(D).map(async k => { try { const b = atob(D[k]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const q = await c.decodeAudioData(u.buffer), d = q.getChannelData(0).slice(); this.rec[k] = loop(c, d, q.sampleRate, Math.min(0.6, q.duration * 0.15), 0.2, 0.8, 42); } catch (e) { console.warn('jet sound', k, e); } }));
+  }
+  // one engine. Layers join in as soon as they are unpacked and only while they are wanted
+  core() { const c = this.A.ctx, L = { out: c.createGain(), l: {} }; this.decode(); L.stop = () => { for (const k in L.l) try { L.l[k].s.stop(); } catch (e) { } }; return L; }
+  layer(L, k, gain, rate, tc = 0.12) {
+    let e = L.l[k]; const c = this.A.ctx, t = this.A.t; if (!e) { if (gain < 0.004 || !this.rec[k]) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = this.rec[k]; s.loop = true; s.playbackRate.value = rate; g.gain.value = 0; s.connect(g); g.connect(L.out); s.start(0, Math.random() * s.buffer.duration); e = L.l[k] = { s, g }; }
+    e.g.gain.setTargetAtTime(gain, t, tc); e.s.playbackRate.setTargetAtTime(rate, t, 0.12);
   }
   // ---------- your own ----------
-  on() {
-    if (this.own || !this.A.ctx) return; const c = this.A.ctx, L = this.own = this.core(); L.f = c.createBiquadFilter(); L.f.type = 'lowpass'; L.f.Q.value = 0.4; L.f.frequency.value = 9000; L.b = c.createBiquadFilter(); L.b.type = 'peaking'; L.b.frequency.value = 190; L.b.Q.value = 0.7; L.b.gain.value = 0; L.g = c.createGain(); L.g.gain.value = 0; L.air = this.A._noise(true); L.af = c.createBiquadFilter(); L.af.type = 'bandpass'; L.af.frequency.value = 420; L.af.Q.value = 0.6; L.ag = c.createGain(); L.ag.gain.value = 0; L.air.connect(L.af); L.af.connect(L.ag); L.ag.connect(L.g); L.air.start();
-    L.out.connect(L.f); L.f.connect(L.b); L.b.connect(L.g); L.g.connect(this.A.master);
-  }
+  on() { if (this.own || !this.A.ctx) return; const c = this.A.ctx, L = this.own = this.core(); L.g = c.createGain(); L.g.gain.value = 0; L.f = c.createBiquadFilter(); L.f.type = 'lowpass'; L.f.Q.value = 0.3; L.f.frequency.value = 6500; L.out.connect(L.f); L.f.connect(L.g); L.g.connect(this.A.master); L.th = 0; L.a = 0; }
   set(th, ab, sp, inside) {
-    const L = this.own; if (!L) return; const t = this.A.t, s = (p, v, k = 0.18) => p.setTargetAtTime(v, t, k); L.th = (L.th || 0) + (th - (L.th || 0)) * 0.03; const q = L.th; // the engine needs a moment to spool up
-    s(L.g.gain, 0.66); s(L.rumbleG.gain, 0.22 + q * 0.75 + (ab ? 0.4 : 0)); s(L.rumble.playbackRate, 0.78 + q * 0.27 + (ab ? 0.05 : 0)); s(L.crackleG.gain, inside ? (ab ? 0.4 : 0.05) : Math.max(0, q - 0.35) * 0.9 + (ab ? 0.95 : 0), ab ? 0.08 : 0.25); s(L.crackle.playbackRate, 0.86 + q * 0.16); s(L.whineG.gain, (inside ? 0.055 : 0.04) * (1.15 - q * 0.45)); s(L.whine.playbackRate, 0.5 + q * 0.62); s(L.f.frequency, inside ? 460 : 7500, 0.1); s(L.b.gain, inside ? 7 : 3, 0.1); s(L.ag.gain, (inside ? 0.16 : 0.05) * clamp(sp / 190, 0, 1.4) ** 2); s(L.af.frequency, 260 + sp * 1.7);
+    const L = this.own; if (!L) return; const A = this.A, t = A.t, dt = clamp(t - (L.t || t), 0, 0.1); L.t = t; L.th += (Math.min(th, 0.9) / 0.9 - L.th) * (1 - Math.exp(-dt * 1.3)); L.a += ((ab ? 1 : 0) - L.a) * (1 - Math.exp(-dt * 7)); const q = L.th, a = L.a, X = inside ? 0 : 1, I = 1 - X; // the engine needs a moment to spool up; the burner lights at once
+    if (ab && !L.ab) { const o = A.out(inside ? 0.5 : 0.75, 0, 0, t); A.osc(o, t, { f0: 130, f1: 48, dur: 0.38, gain: 1, type: 'triangle' }); L.kick = 0.55; } L.ab = ab; L.kick = Math.max(0, (L.kick || 0) - dt * 0.8);
+    L.g.gain.setTargetAtTime(0.56 + a * 0.5, t, 0.08); L.f.frequency.setTargetAtTime(inside ? 3600 : 5200 + a * 2500, t, 0.1); const duck = 1 - a * 0.55;
+    this.layer(L, 'fan', (X * 0.78 + I * 0.38) * (0.5 + q * 0.5) * duck, 0.55 + q * 0.55); // turbine howl: this is what climbs with the throttle
+    this.layer(L, 'whine', X * (0.2 + q * 0.12) * duck, 0.42 + q * 0.4); this.layer(L, 'whinein', I * 0.13 * duck, 0.45 + q * 0.3);
+    this.layer(L, 'mil', (X * 0.36 + I * 0.72) * q ** 1.4 * (1 - a * 0.4), 0.72 + q * 0.3); this.layer(L, 'aft', X * 0.1 * q ** 3 * (1 - a), 0.8 + q * 0.12);
+    this.layer(L, 'abx', X * a * (0.95 + L.kick), 0.86 + a * 0.06, 0.05); this.layer(L, 'abi', I * a * (1 + L.kick), 0.96 + a * 0.04, 0.05);
   }
-  off() { const L = this.own; if (!L) return; this.own = null; L.stop(); try { L.air.stop(); } catch (e) { } L.g.disconnect(); }
+  off() { const L = this.own; if (!L) return; this.own = null; L.stop(); L.g.disconnect(); }
   // ---------- everybody else's. list: [{id: the jet, p, d, k: 0..1, ab}] ----------
   jets(list) {
     const A = this.A, c = A.ctx, t = A.t, E = this.others; for (const [id, e] of E) if (!list.some(q => q.id === id)) { E.delete(id); e.g.gain.setTargetAtTime(0, t, 0.25); setTimeout(() => { e.stop(); e.dl.disconnect(); }, (e.dv + 1.6) * 1000); }
     for (const q of list) {
-      let e = E.get(q.id); const w = A.where(q.p), D = Math.min(9.5, w.dist / SOS); if (!e) { e = this.core(); e.f = c.createBiquadFilter(); e.f.type = 'lowpass'; e.f.Q.value = 0.3; e.g = c.createGain(); e.g.gain.value = 0; e.pan = c.createStereoPanner(); e.dl = c.createDelay(10); e.dl.delayTime.value = D; e.dv = D; e.born = t; e.out.connect(e.f); e.f.connect(e.g); e.g.connect(e.pan); e.pan.connect(e.dl); e.dl.connect(A.master); E.set(q.id, e); }
+      let e = E.get(q.id); const w = A.where(q.p), D = Math.min(9.5, w.dist / SOS); if (!e) { e = this.core(); e.f = c.createBiquadFilter(); e.f.type = 'lowpass'; e.f.Q.value = 0.3; e.g = c.createGain(); e.g.gain.value = 0; e.pan = c.createStereoPanner(); e.dl = c.createDelay(10); e.dl.delayTime.value = D; e.dv = D; e.a = 0; e.out.connect(e.f); e.f.connect(e.g); e.g.connect(e.pan); e.pan.connect(e.dl); e.dl.connect(A.master); E.set(q.id, e); }
       if (Math.abs(D - e.dv) > 0.3) { e.dl.delayTime.cancelScheduledValues(t); e.dl.delayTime.setValueAtTime(D, t); e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(0, t); } else e.dl.delayTime.setTargetAtTime(D, t, 0.07); e.dv = D; // the camera jumped: start afresh instead of a howl
-      const v = q.id.fwd, d = w.dist || 1, aft = v ? clamp(((q.p.x - A.lx) * v.x + (q.p.y - A.ly) * v.y + (q.p.z - A.lz) * v.z) / d, -1, 1) : 0, back = clamp((aft + 0.45) / 1.1, 0, 1), s = (p, x, k = 0.1) => p.setTargetAtTime(x, t, k); // +1: looking up its tail pipe, where the noise goes
-      s(e.g.gain, 1.5 * Math.pow(Math.min(1, 80 / (45 + d)), 0.78)); s(e.f.frequency, clamp(9500 / (1 + (d / 170) ** 1.15), 330, 9000)); s(e.pan.pan, w.pan * 0.85 * clamp(d / 60, 0, 1)); s(e.rumbleG.gain, (0.4 + q.k * 0.6) * (0.4 + back * 0.75)); s(e.rumble.playbackRate, 0.82 + q.k * 0.2); s(e.crackleG.gain, (0.2 + q.k * 1.25) * (0.08 + back * 0.95)); s(e.crackle.playbackRate, 0.88 + q.k * 0.12); s(e.whineG.gain, 0.13 * (1 - back * 0.8) * clamp(1 - d / 600, 0, 1)); s(e.whine.playbackRate, 0.85 + q.k * 0.3);
+      const v = q.id.fwd, d = w.dist || 1, aft = v ? clamp(((q.p.x - A.lx) * v.x + (q.p.y - A.ly) * v.y + (q.p.z - A.lz) * v.z) / d, -1, 1) : 0, back = clamp((aft + 0.45) / 1.1, 0, 1), front = 1 - back, s = (p, x, k = 0.1) => p.setTargetAtTime(x, t, k); e.a += ((q.ab ? 1 : 0) - e.a) * 0.12; const a = e.a; // back = 1: looking up its tail pipe, where the noise goes
+      s(e.g.gain, 1.9 * Math.pow(Math.min(1, 80 / (45 + d)), 0.78)); s(e.f.frequency, clamp(8500 / (1 + (d / 210) ** 1.1), 420, 7000)); s(e.pan.pan, w.pan * 0.85 * clamp(d / 60, 0, 1));
+      this.layer(e, 'fan', (0.16 + front * 0.5) * (1 - a * 0.4), 0.8 + q.k * 0.25); this.layer(e, 'whine', d < 700 ? (0.04 + front * 0.26) * (1 - d / 700) : 0, 0.6 + q.k * 0.2); this.layer(e, 'mil', (0.25 + q.k * 0.45) * (0.4 + back * 0.6) * (1 - a * 0.4), 0.78 + q.k * 0.18); this.layer(e, 'aft', back * q.k * 0.3 * (1 - a), 0.86); this.layer(e, 'abx', a * (0.3 + back * 0.8), 0.86);
     }
   }
   // ---------- the cannon. Call it for every shot; it starts, holds and lets go by itself ----------

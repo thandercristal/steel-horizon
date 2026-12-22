@@ -174,7 +174,7 @@ export class AirWar {
     this.planes = this.planes.filter(a => { if (a.alive || a === this.ac) return true; this.scene.remove(a.mesh); this.pilots = this.pilots.filter(p => p.ac !== a); return false; });
     this.flak(dt); this.chute(dt); if (this.ac) { this.lock(dt); this.audio.engine(this.ac.dead ? 0 : this.ac.inp.throttle, this.ac.ab, this.ac.speed, this.camMode === 1 && !this.ac.dead); }
     // the roar of the others
-    const c = this.camera.position; this.audio.jets(this.planes.filter(a => a !== this.ac && !a.parked && a.alive).map(a => ({ id: a, p: a.pos, d: a.pos.distanceTo(c), k: a.dead ? 0.15 : a.ab ? 1 : a.inp.throttle * 0.75 })).filter(e => e.d < 3300).sort((a, b) => a.d - b.d).slice(0, 3));
+    const c = this.camera.position; this.audio.jets(this.planes.filter(a => a !== this.ac && !a.parked && a.alive).map(a => ({ id: a, p: a.pos, d: a.pos.distanceTo(c), ab: a.ab && !a.dead, k: a.dead ? 0.15 : a.ab ? 1 : a.inp.throttle * 0.75 })).filter(e => e.d < 3300).sort((a, b) => a.d - b.d).slice(0, 3));
   }
 
   // ---------- the view and the instruments ----------

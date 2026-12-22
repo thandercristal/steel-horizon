@@ -9,4 +9,4 @@ face = lambda fam, w, f: "@font-face{font-family:'%s';font-weight:%d;src:url(dat
 css = face('Barlow Condensed',600,'barlow-condensed-latin-600-normal.woff2')+face('Barlow Condensed',800,'barlow-condensed-latin-800-normal.woff2')+face('Barlow',500,'barlow-latin-500-normal.woff2')+'\n'+open('src/style.css').read()
 open('public/index.html','w').write(open('src/index.html').read().replace('/*CSS*/',css))
 PY
-cp version.json public/version.json
+cp version.json public/version.json; cp src/jetrec.js public/jetrec.js

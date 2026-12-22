@@ -581,7 +581,7 @@ export class AirMode {
     const sh = this.fx.shake * 0.6; if (sh > 0.01) cam.position.add(_v.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
     cam.updateProjectionMatrix();
     this.audio.setListener(cam.position, cam.getWorldDirection(_v3));
-    this.audio.jets(this.planes.filter(a => a !== p && a.alive).map(a => ({ id: a, p: a.pos, d: a.pos.distanceTo(cam.position), k: a.dead ? 0.15 : a.ab ? 1 : a.inp.throttle * 0.75 })).filter(e => e.d < 3300).sort((x, y) => x.d - y.d).slice(0, 3));
+    this.audio.jets(this.planes.filter(a => a !== p && a.alive).map(a => ({ id: a, p: a.pos, d: a.pos.distanceTo(cam.position), ab: a.ab && !a.dead, k: a.dead ? 0.15 : a.ab ? 1 : a.inp.throttle * 0.75 })).filter(e => e.d < 3300).sort((x, y) => x.d - y.d).slice(0, 3));
   }
 
   project(p, out) {
