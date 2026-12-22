@@ -5,19 +5,19 @@ import { merge, paint, bx, cyl, cb, rod } from './vehmodels.js';
 
 const V3 = THREE.Vector3, PI = Math.PI;
 // smooth body part: rings [y, half width, half depth, x offset, z offset], e = squareness of the cross section (1 round, <1 boxy)
-const loft = (R, n = 12, e = 1) => {
+export const loft = (R, n = 12, e = 1) => {
   const P = [], I = [], pw = (v, k) => Math.sign(v) * Math.abs(v) ** k; R.forEach(([y, w, d, ox = 0, oz = 0]) => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2; P.push(ox + pw(Math.sin(a), e) * w, y, oz + pw(Math.cos(a), e) * d); } });
   for (let r = 0; r < R.length - 1; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + (i + 1) % n, c = a + n, d = b + n; R[r + 1][0] > R[r][0] ? I.push(a, b, d, a, d, c) : I.push(a, d, b, a, c, d); }
   const cap = (r, up) => { const c = P.length / 3, [y, , , ox = 0, oz = 0] = R[r]; P.push(ox, y, oz); for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + (i + 1) % n; up ? I.push(a, b, c) : I.push(b, a, c); } }; const asc = R.at(-1)[0] > R[0][0]; cap(0, !asc); cap(R.length - 1, asc);
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.computeVertexNormals(); return g;
 };
 // tube from a to b through radii, slightly bent sleeves. radii: [fraction, radius]
-const sleeve = (a, b, radii, n = 10) => { const A = new V3(...a), d = new V3(...b).sub(A), L = d.length(), g = loft(radii.map(([t, r, r2]) => [t * L, r, r2 || r]), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); g.translate(A.x, A.y, A.z); return g; };
-const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, a = 12, b = 9) => { const g = new THREE.SphereGeometry(r, a, b); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
+export const sleeve = (a, b, radii, n = 10) => { const A = new V3(...a), d = new V3(...b).sub(A), L = d.length(), g = loft(radii.map(([t, r, r2]) => [t * L, r, r2 || r]), n); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new V3(0, 1, 0), d.normalize())); g.translate(A.x, A.y, A.z); return g; };
+export const ball = (r, x, y, z, sx = 1, sy = 1, sz = 1, a = 12, b = 9) => { const g = new THREE.SphereGeometry(r, a, b); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
 const dome = (r, x, y, z, sx, sy, sz, cut = 1.7, a = 18, b = 9) => { const g = new THREE.SphereGeometry(r, a, b, 0, PI * 2, 0, cut); g.scale(sx, sy, sz); g.translate(x, y, z); return g; };
 const both = f => [-1, 1].flatMap(f);
 
-const TEAM = [
+export const TEAM = [
   { uni: 0x5f6844, c2: 0x3f4830, c3: 0x766a49, dust: 0x82765a, vest: 0x4a5137, vest2: 0x3a402c, pouch: 0x535a3e, strap: 0x2e3324, helm: 0x59623f, boot: 0x463d2f, glove: 0x33352c, pad: 0x3a3f2f, pack: 0x4d5439, band: 0x2f74e0, scarf: 0x6f7153 },
   { uni: 0xa38f68, c2: 0x79633f, c3: 0xbba982, dust: 0xa8956e, vest: 0x7b694a, vest2: 0x63543a, pouch: 0x877453, strap: 0x4b3f2b, helm: 0x98845c, boot: 0x6e5a40, glove: 0x4a3d2b, pad: 0x5d4f38, pack: 0x806d4c, band: 0xd0342b, scarf: 0x8c3f30 }];
 const SKIN = [0xc99a78, 0xb07f5e, 0x8a5d41, 0xd6ab8a], HAIR = [0x3a2a1c, 0x1d1714, 0x15110f, 0x6b4a2a], STEEL = 0x25282b, POLY = 0x34383a, GLASS = 0x141b20;
@@ -89,6 +89,6 @@ export function buildSoldier(team, role = 'rifleman', look = 0) {
     S.push(q(loft([[-0.31, 0.047, 0.05, 0, 0.004], [-0.38, 0.045, 0.052, 0, 0.0], [-0.42, 0.049, 0.075, 0, -0.018], [-0.465, 0.052, 0.12, 0, -0.045], [-0.485, 0.052, 0.128, 0, -0.05]], 13, 0.9), C.boot), q(loft([[-0.476, 0.056, 0.133, 0, -0.05], [-0.5, 0.055, 0.131, 0, -0.05]], 13, 0.88), 0x1e1b18)); for (let i = 0; i < 4; i++) S.push(q(bx(0.05, 0.006, 0.006, 0, -0.35 - i * 0.02, -0.05 - i * 0.009), 0x1e1b18));
     return S; }); return { leg, shin };
   });
-  g.userData.parts = { hips, torso, head, aim, legs }; g.userData.fall = 'back'; return g;
+  g.userData.parts = { hips, torso, head, aim, legs, rifle }; g.userData.fall = 'back'; return g;
 }
 const MATS = {}, GEO = {};

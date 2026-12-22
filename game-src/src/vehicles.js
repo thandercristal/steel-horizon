@@ -70,7 +70,7 @@ export class Vehicle {
     const M = this.M; this.dead = true; this.hp = 0; this.deadT = 0; this.speed = 0; this.vel.set(0, 0, 0); M.lastHit = M.time; for (const k in this.seats) if (this.seats[k]) M.leaveVehicle(true); if (this.sq) this.sq.veh = null;
     const top = this.chest(V()), low = V(this.pos.x, this.pos.y + 0.6, this.pos.z), X = M.fx, cam = { ground: true, cam: M.camera.position }; X.explosion(low, 1.05, null, cam); X.explosion(top.setY(top.y + 1.2), 0.55, V(0, 9, 0), cam); M.audio.vehicleBlast(this.pos);
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; X.c.setRGB(0.16, 0.14, 0.12); X.smoke.emit(low, _v.set(Math.cos(a) * 9, 2.5 + Math.random() * 3, Math.sin(a) * 9), 5 + Math.random() * 3, 2.2, 8.5, X.c, 0.8, 1.1, 0.5); } // dirty ring rolling outwards
-    this.wreck(); for (const u of M.units.concat([M.player])) if (!u.dead && !u.vehicle && u !== by) { const d = this.dist(u.pos); if (d < 5) u.damage(Math.round(110 * (1 - d / 5)), by && by.team !== u.team ? by : null, _v.copy(u.pos).sub(this.pos).normalize()); }
+    this.wreck(); for (const u of M.units.concat([M.player])) if (!u.dead && !u.vehicle && u !== by) { const d = this.dist(u.pos); if (d < 5) u.damage(Math.round(110 * (1 - d / 5)), by && by.team !== u.team ? by : null, _v.copy(u.pos).sub(this.pos).normalize(), false, 'blast', 1.5 - d / 5); }
     if (by === M.player && this.team === 1) { M.kills++; M.game.ui.killfeed(`${this.name} destroyed`); } else M.game.ui.killfeed(this.team === 1 ? `Enemy ${this.name.toLowerCase()} destroyed` : `We lost a ${this.name.toLowerCase()}`); M.vehicleLost(this);
   }
 
@@ -89,9 +89,10 @@ export class Vehicle {
     for (const b of this.bits) { b.t -= dt; const y = M.groundY(b.pos.x, b.pos.z) + 0.1; if (b.pos.y > y || b.vel.y > 0) { b.vel.y -= 11 * dt; b.pos.addScaledVector(b.vel, dt); } else b.pos.y = y; if ((b.e -= dt) <= 0) { b.e = b.pos.y > y ? 0.04 : 0.11; X.trailFire(b.pos, b.pos.y > y ? 0.45 : 0.7); if (Math.random() < 0.5) X.trailSmoke(b.pos, 0.3, 0.4, 0.16); } } this.bits = this.bits.filter(b => b.t > 0);
     if (k > 0 && (this.smT = (this.smT || 0) - dt) <= 0) { this.smT = near < 220 ? 0.075 : 0.11; X.column(_v.set(this.pos.x, this.pos.y + this.K.H * 0.8, this.pos.z), k, this.kind === 'apc' ? 1.15 : 1); }
     if (k > 0.3 && near < 260 && (this.flT = (this.flT || 0) - dt) <= 0) { this.flT = 0.035 / Math.max(0.4, k); X.flames(this.out(0, rnd(-1, 1) * this.K.L * 0.28, _v).setY(this.pos.y + this.K.H * 0.72), k); }
-    if (t < 22 && (this.popT -= dt) <= 0) { this.popT = rnd(0.12, 2.4); const p = this.chest(V()); p.y -= 0.4; X.smallBlast(p, 0.25 + Math.random() * 0.3); for (let i = 0; i < 5; i++) { X.c.setRGB(1, 0.75, 0.35); X.fire.emit(p, _v.set(rnd(-9, 9), rnd(3, 13), rnd(-9, 9)), rnd(0.4, 0.9), 0.16, 0.05, X.c, 1, 0.5, -9); } M.audio.gunshot(p, 0.6 + Math.random() * 0.8); } // rounds cooking off
+    if (k > 0.12 && (this.hurtT = (this.hurtT || 0) - dt) <= 0) { this.hurtT = 0.3; for (const u of M.units.concat(M.player.vehicle ? [] : [M.player])) if (!u.dead && Math.abs(u.pos.y - this.pos.y) < 2.5 && (u.pos.x - this.pos.x) ** 2 + (u.pos.z - this.pos.z) ** 2 < 36) { const d = this.dist(u.pos); if (d < 1.5) { u.damage(Math.round((3 + 2.5 * k) * (1.4 - d * 0.6)), null, u.ai ? null : _v.copy(this.pos).sub(u.pos).normalize()); } } } // too close to the fire
+    if (t < 22 && (this.popT -= dt) <= 0) { this.popT = rnd(0.12, 2.4); const p = this.chest(V()); p.y -= 0.4; X.smallBlast(p, 0.25 + Math.random() * 0.3); for (let i = 0; i < 5; i++) { X.c.setRGB(1, 0.75, 0.35); X.fire.emit(p, _v.set(rnd(-9, 9), rnd(3, 13), rnd(-9, 9)), rnd(0.4, 0.9), 0.16, 0.05, X.c, 1, 0.5, -9); } M.audio.gunshot(p, Math.random() < 0.3 ? 'heavy' : 'carbine', 0.5 + Math.random() * 0.5); } // rounds cooking off
   }
-  say(t) { if (this.team === 0) { this.M.game.ui.callout(this.name + ': ' + t); this.M.audio.radio(); } }
+  say(t) { if (this.team === 0) { this.M.game.ui.callout(this.name + ': ' + t); this.M.audio.radio(); } } // spoken lines are for people on foot
   // drive to a place. slow = at walking pace, waiting for the people behind it
   push(goal, who) { this.goal = V(goal.x, 0, goal.z); this.path = null; this.pathT = 0; this.boss = who; this.mode_ = 'push'; this.idle = 0; }
   halt() { this.goal = null; this.path = null; this.mode_ = 'hold'; this.idle = 0; }
@@ -116,7 +117,7 @@ export class Vehicle {
     const e = M.half - 40; this.pos.x = clamp(this.pos.x, -e, e); this.pos.z = clamp(this.pos.z, -e, e);
   }
   people() { // nobody stands inside it, and an enemy in front of a fast one is run over
-    const M = this.M, fast = Math.abs(this.speed) > 4.5; for (const u of M.units) { if (u.dead || (u.pos.x - this.pos.x) ** 2 + (u.pos.z - this.pos.z) ** 2 > 36) continue; if (this.shove(u.pos, u.downed ? 0.1 : 0.32)) { if (fast && u.team !== this.team) u.damage(200, this.driver || this, _v.copy(this.vel).normalize(), true); else M.collide(u.pos); } }
+    const M = this.M, fast = Math.abs(this.speed) > 4.5; for (const u of M.units) { if (u.dead || (u.pos.x - this.pos.x) ** 2 + (u.pos.z - this.pos.z) ** 2 > 36) continue; if (this.shove(u.pos, u.downed ? 0.1 : 0.32)) { if (fast && u.team !== this.team) u.damage(200, this.driver || this, _v.copy(this.vel).normalize(), true, 'blast', 0.8); else M.collide(u.pos); } }
     const p = M.player; if (!p.dead && !p.vehicle && this.shove(p.pos, 0.36)) { if (fast && this.team === 1) p.damage(70, this, _v.copy(this.vel).normalize()); M.collide(p.pos); }
   }
   place(dt) {
@@ -163,6 +164,6 @@ export class Vehicle {
     else if ((this.gap -= dt) <= 0) { this.burst = Math.round(rnd(...U.burst)); this.gap = rnd(...U.gap); }
   }
   fire(dir, dmg, who) {
-    const M = this.M, U = this.K.gun; this.fireT = U.rof; this.mag--; if (this.mag <= 0) { this.reloadT = U.reload; this.burst = 0; } const eye = this.eye(V()), mz = this.mesh.userData.mz.getWorldPosition(V()); M.shoot(who, eye, dir, dmg, true, this); M.fx.muzzle(mz, this.kind === 'apc' ? 0.9 : 0.6, dir); if (who === M.player) M.audio.myRifle(1.25, this.kind === 'apc' ? 0.5 : 0.7); else M.audio.gunshot(eye, U.vol);
+    const M = this.M, U = this.K.gun; this.fireT = U.rof; this.mag--; if (this.mag <= 0) { this.reloadT = U.reload; this.burst = 0; } const eye = this.eye(V()), mz = this.mesh.userData.mz.getWorldPosition(V()); M.shoot(who, eye, dir, dmg, true, this); M.fx.muzzle(mz, this.kind === 'apc' ? 0.9 : 0.6, dir); const snd = this.kind === 'apc' ? 'cannon' : 'heavy'; if (who === M.player) M.audio.myShot(snd); else M.audio.gunshot(eye, snd, 1.15);
   }
 }

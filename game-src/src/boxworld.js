@@ -25,7 +25,7 @@ export class BoxWorld {
         a = (b.y0 - o.y) * iy; c = (b.y1 - o.y) * iy; t0 = Math.max(t0, a < c ? a : c); t1 = Math.min(t1, a < c ? c : a);
         a = (b.z0 - o.z) * iz; c = (b.z1 - o.z) * iz; t0 = Math.max(t0, a < c ? a : c); t1 = Math.min(t1, a < c ? c : a);
         if (t1 < 0 || t0 > t1 || t0 > lim) continue;
-        best = lim = Math.max(0, t0); if (any) return best;
+        best = lim = Math.max(0, t0); this.hitBox = b; if (any) return best;
       }
       if (tx < tz) { t = tx; tx += dx; i += si; } else { t = tz; tz += dz; j += sj; }
     }

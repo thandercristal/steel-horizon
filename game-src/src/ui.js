@@ -117,7 +117,8 @@ export class UI {
       ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
       ${li('swap', 'Change to your second gun and back.')}<p>Red arrows are enemies your squad can see right now. A red diamond is where they last saw one. With the rocket launcher, the yellow circle is where the rocket will hit, and the ring on the ground is how far it kills.</p>
       <h3>Classes</h3><p>Rifleman: rifle and three grenades, good at everything. Gunner: a machine gun with 100 rounds, steady when you crouch, slow on his feet. Medic: patches people up fast, heals faster, throws smoke. Marksman: scoped rifle for far targets, one hit in the chest is almost enough. Rocketeer: seven rockets for windows and groups. You choose in the battle setup, and in Conquest every time you go back in.</p>
-      <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
+      <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('smoke', 'Two or three of them throw smoke where you are aiming. Ready again after 25 seconds.')}<p>To send one man only, tap his name at the top, aim, and tap Move. He takes cover there and stays. Tap his name and Follow to get him back.</p>${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
+      <h3>Ammunition</h3><p>Stand next to the ammunition boxes or one of your vehicles to fill up bullets, rockets and grenades. There are boxes at your base and at every point you hold: the yellow dots on the small map. Stay away from burning wrecks, the fire hurts. Once it is out they make good cover.</p>
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
       <h3>Vehicles</h3>${li('veh', 'Push. Aim at a place and tap: the nearest vehicle drives there at walking pace, its gun shoots, and you and your squad walk behind it as moving cover. It waits when you fall behind. Tap again to stop it.')}<p>A Humvee and an armored vehicle of your own stay near you. The push button sends the one closest to you. Stand next to a vehicle to get in: you start on the gun and can change to driving. Bullets hardly hurt a Humvee and do nothing to an armored vehicle, so use rockets.</p>
       <h3>In the air</h3>
@@ -280,30 +281,30 @@ export class UI {
       <div class="compass"><div class="cstrip" data-k="strip">${sh}</div><div class="cmark"></div></div>
       <div class="force" data-k="force"><span class="u" data-k="us"></span><div><i data-k="ub"></i><i data-k="tb"></i></div><span class="t" data-k="them"></span></div>
       <div class="pts" data-k="pts"></div><div class="capb" data-k="cap"><span data-k="capt"></span><div class="bar"><i data-k="capf"></i></div></div>
-      <div class="roster" data-k="ros"></div><div class="kills" data-k="kills"></div>
+      <div class="hint" data-k="hint"></div><div class="kills" data-k="kills"></div>
       <div class="imp" data-k="imp"><i></i><span data-k="impd"></span></div><div class="scope" data-k="scope"></div>
       <div class="vitals"><em data-k="gun"></em><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
       <div class="relbar bar" data-k="rel"><i data-k="relf"></i></div>
       <div class="downbox" data-k="down"><b data-k="dt"></b><span data-k="ds"></span></div>`;
-    const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e);
+    const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e); K.ros = this.game.input.names; K.ros.innerHTML = ''; K.ros._h = '';
     const radar = this.makeRadar(h, 110), pool = [], ptm = [], B = this.game.input.gb;
     return {
       set: s => {
         K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = (s.car ? s.car.seat !== 'gun' : s.ads || s.rocket) || s.dead || s.downed ? 'none' : '';
         K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
         const V = s.car; setText(K.ammo, V ? V.mag : s.ammo); setText(K.res, V ? '' : s.reserve); K.ammo.className = !V && s.ammo <= 6 ? 'low' : '';
-        setText(K.gun, V ? V.gun : s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); } B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
+        setText(K.gun, V ? V.gun : s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); K.ros.style.display = s.scope ? 'none' : ''; } setText(K.hint, s.car || s.downed || s.dead ? '' : s.hint); B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
         { const q = V ? V.hp : s.hp; K.hp.style.width = q + '%'; K.hpb.className = 'bar' + (q < 35 ? ' low' : '') + (V ? ' car' : ''); }
         K.force.className = 'force' + (s.battle ? '' : ' wv');
         if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); K.ub.style.flex = s.battle.us; K.tb.style.flex = s.battle.them; } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
         setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); B.map.e.style.display = s.cq ? '' : 'none';
         if (s.cq) { const ph = s.cq.points.map(q => `<b class="o${q.owner}${q.n[0] && q.n[1] ? ' hot' : ''}">${q.id}</b>`).join(''); if (K.pts._h !== ph) { K.pts._h = ph; K.pts.innerHTML = ph; } }
         const q = s.cq && s.cq.here; K.cap.style.display = q && !(q.owner === 0 && q.p >= 1) ? '' : 'none'; if (q) { const n = q.n; setText(K.capt, n[0] && n[1] ? (n[0] > n[1] ? `Pushing them out of ${q.name}` : n[0] < n[1] ? `Outnumbered at ${q.name}` : `Fighting over ${q.name}`) : `Taking ${q.name}`); K.capf.style.width = Math.abs(q.p) * 100 + '%'; K.capf.style.background = q.p < 0 ? 'var(--them)' : 'var(--us)'; }
-        const pr = V ? V.rel : s.revProg > 0 ? s.revProg : s.reload; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
+        const pr = V ? V.rel : s.revProg > 0 ? s.revProg : s.reload > 0 ? s.reload : s.filling; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
         K.vig.style.opacity = s.dead ? 0.85 : s.downed ? 0.75 : Math.max(0, (60 - s.hp) / 60) * 0.8; K.sup.style.opacity = Math.min(0.9, s.supp * 1.1);
         K.down.style.display = s.downed ? '' : 'none';
         if (s.downed) { setText(K.dt, 'Wounded, ' + s.bleed + ' s'); setText(K.ds, s.beingRevived ? 'You are being patched up' : 'Hold on, a squadmate is coming'); }
-        const rh = s.roster.map(r => `<div class="rm ${r.state}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
+        const rh = s.roster.map(r => `<div class="rm ${r.state}${r.on ? ' on' : ''}${r.post ? ' post' : ''}" data-n="${r.name}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
       radar,
       impact: o => { K.imp.style.display = o ? '' : 'none'; if (!o) return; K.imp.style.transform = `translate(${o.x}px,${o.y}px)`; K.imp.className = 'imp' + (o.foe ? ' foe' : '') + (o.near ? ' near' : ''); setText(K.impd, o.near ? 'Too close' : o.d + ' m'); },

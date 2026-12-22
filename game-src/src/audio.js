@@ -1,6 +1,8 @@
 // All sounds are synthesized with WebAudio — no sound files needed.
 // 3D: distance delay (speed of sound), distance muffling, stereo direction, outdoor echo/reverb bus.
-const SOUND_SPEED = 343;
+import { Bank } from './soundbank.js';
+import { VOICE_AT, VOICE_DATA } from './voicedata.js';
+const SOUND_SPEED = 343, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 export class Audio {
   constructor() { this.ctx = null; this.vol = 0.8; this.tones = {}; this.lx = 0; this.ly = 0; this.lz = 0; this.fx = 0; this.fz = -1; this.ring = 0; }
@@ -14,11 +16,12 @@ export class Audio {
     const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
     this.dry = ctx.createGain(); this.dry.connect(this.ears);
     this.master.connect(this.dry);
-    this.ears.connect(comp); comp.connect(ctx.destination);
+    this.ears.connect(comp); { const g = ctx.createGain(), w = ctx.createWaveShaper(), n = 1025, c = new Float32Array(n); for (let i = 0; i < n; i++) c[i] = Math.tanh((i / 512 - 1) * 2.5); g.gain.value = 0.4; w.curve = c; comp.connect(g); g.connect(w); w.connect(ctx.destination); } // many blasts at once squash softly instead of crackling
     // shared noise
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    this.noise = buf;
+    this.noise = buf; this.bank = new Bank(ctx); this.bank.warm(); this.live = 0; this.talk = [];
+    try { const b = atob(VOICE_DATA), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); ctx.decodeAudioData(u.buffer, v => { this.voices = v; }, () => { }); } catch (e) { }
     // open country: no walls, so no hall around every sound. Only a very short scatter from the ground, then a faint, dull echo rolling back from far hills and tree lines
     const rl = Math.floor(ctx.sampleRate * 1.5), ir = ctx.createBuffer(2, rl, ctx.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
@@ -80,34 +83,20 @@ export class Audio {
   }
 
   // ---------- weapons ----------
-  // own rifle: sharp crack + chest punch + mechanism + outdoor tail
-  myRifle(v = 1, k = 1) {
-    if (!this.ctx) return; const at = this.t;
-    const o = this.out(v, 0, 0.5, at);
-    this.nburst(o, at, { dur: 0.006, freq: 3200 * k, q: 0.5, gain: 1.0, decay: 0.05 / k });
-    this.nburst(o, at, { dur: 0.01, freq: 900 * k, q: 0.7, gain: 0.8, decay: 0.12 / k, type: 'lowpass', sweepTo: 200 });
-    this.osc(o, at, { f0: 160 * k, f1: 45, dur: 0.11 / k, gain: 0.9 });
-    this.nburst(o, at + 0.012, { dur: 0.004, freq: 6500, q: 3, gain: 0.18, decay: 0.02 }); // bolt
+  // play a finished sound. o: gain, pan, wet (how much of the landscape answers), at, rate, lp (muffled above this frequency)
+  play(buf, { gain = 1, pan = 0, wet = 0, at = this.t, rate = 1, lp = 0, off = 0, len = 0 }) {
+    if (gain < 0.004 || this.live > 46) return null; const c = this.ctx, s = c.createBufferSource(); s.buffer = buf; s.playbackRate.value = rate; const o = this.out(gain, pan, wet, at); let d = o; if (lp) { d = c.createBiquadFilter(); d.type = 'lowpass'; d.frequency.value = lp; d.Q.value = 0.3; d.connect(o); }
+    s.connect(d); len ? s.start(at, off, len) : s.start(at); this.live++; s.onended = () => { this.live--; o.disconnect(); }; return s;
   }
-  // someone else's gunshot at a world position (delayed, muffled, panned, echoing)
-  gunshot(p, big = 1) {
-    if (!this.ctx) return;
-    const w = this.where(p), at = this.t + w.delay;
-    const near = Math.max(0, 1 - w.dist / 60), far = Math.min(1, w.dist / 300);
-    const gain = Math.min(1, 9 / (8 + w.dist)) * big;
-    const o = this.out(gain, w.pan, 0.3 + far * 0.5, at);
-    const bright = 4200 * (1 - far * 0.85) + 300;
-    this.nburst(o, at, { dur: 0.008, freq: bright, q: 0.5, gain: 0.6 + near * 0.5, decay: 0.06 + far * 0.25, type: far > 0.4 ? 'lowpass' : 'bandpass' });
-    this.osc(o, at, { f0: 130, f1: 45, dur: 0.1 + far * 0.2, gain: 0.5 + far * 0.4 });
-    if (w.dist > 120) this.nburst(o, at + 0.25 + Math.random() * 0.3, { dur: 0.05, freq: 420, q: 0.4, gain: 0.1, decay: 0.3, type: 'lowpass' }); // echo from the hills
+  // your own gun, right at your ear. kind: which gun
+  myShot(kind) { if (!this.ctx) return; this.play(this.bank.get('shot', kind, 0), { gain: { dmr: 1, heavy: 1.05, cannon: 1.1, pistol: 0.72, carbine: 0.74 }[kind] || 0.88, rate: 0.97 + Math.random() * 0.06, wet: 0.25 }); }
+  // somebody else's shot: takes its time to arrive, and turns from a bark into a knock and then into a mutter with distance
+  gunshot(p, kind = 'rifle', vol = 1) {
+    if (!this.ctx) return; const w = this.where(p), d = w.dist, band = d < 65 ? 1 : d < 210 ? 2 : 3; if (this.live > 26 && d > 120) return;
+    const gain = band === 1 ? 0.95 / (1 + d / 16) : band === 2 ? 0.62 / (1 + (d - 65) / 85) : 0.4 / (1 + (d - 210) / 190); this.play(this.bank.get('shot', kind, band), { gain: gain * vol, pan: w.pan * (d < 3 ? 0.3 : 1), at: this.t + w.delay, rate: 0.95 + Math.random() * 0.1, wet: band === 1 ? 0.35 : 0.2, lp: band === 1 && d > 25 ? 9000 - d * 85 : 0 });
   }
-  // supersonic crack of a round passing close (arrives before the shot)
-  crack(pan = 0, dist = 1) {
-    if (!this.ctx) return; const at = this.t;
-    const o = this.out(Math.max(0.25, 1 - dist / 3), pan, 0.15, at);
-    this.nburst(o, at, { dur: 0.003, freq: 5500, q: 0.8, gain: 1, decay: 0.025, type: 'highpass' });
-    this.nburst(o, at + 0.004, { dur: 0.03, freq: 2600, q: 4, gain: 0.25, decay: 0.05, sweepTo: 900 }); // whizz
-  }
+  // a round passing you (arrives before the shot): close ones snap, others hiss
+  crack(pan = 0, dist = 1) { if (!this.ctx) return; const near = dist < 1.3; this.play(this.bank.get('crack', near ? 'near' : 'far'), { gain: near ? 0.85 - dist * 0.25 : 0.5 - dist * 0.12, pan, rate: 0.88 + Math.random() * 0.26, wet: 0.12 }); if (near && Math.random() < 0.5) this.play(this.bank.get('crack', 'far'), { gain: 0.3, pan: -pan * 0.6, at: this.t + 0.02, rate: 0.8 + Math.random() * 0.2 }); }
   cannon(p) { // aircraft gun (own = no position)
     if (!this.ctx) return;
     if (!p) { const at = this.t, o = this.out(0.7, 0, 0.2, at); this.nburst(o, at, { dur: 0.02, freq: 700, q: 0.6, gain: 0.9, decay: 0.04 }); this.osc(o, at, { f0: 90, f1: 40, dur: 0.05, gain: 0.5 }); return; }
@@ -115,26 +104,23 @@ export class Audio {
     this.nburst(o, at, { dur: 0.05, freq: 380, q: 0.5, gain: 0.8, decay: 0.15, type: 'lowpass' });
   }
   impact(p, kind) {
-    if (!this.ctx) return;
-    const w = this.where(p); if (w.dist > 60) return;
-    const at = this.t, o = this.out(Math.min(0.6, 4 / (3 + w.dist)), w.pan, 0.1, at);
-    if (kind === 'wall') this.nburst(o, at, { dur: 0.005, freq: 2400, q: 2, gain: 0.7, decay: 0.05 });
-    else if (kind === 'unit') { this.osc(o, at, { f0: 220, f1: 70, dur: 0.06, gain: 0.7 }); this.nburst(o, at, { dur: 0.01, freq: 600, q: 1, gain: 0.5, decay: 0.05, type: 'lowpass' }); }
-    else this.nburst(o, at, { dur: 0.01, freq: 900, q: 0.7, gain: 0.5, decay: 0.12, type: 'lowpass' });
+    if (!this.ctx) return; const w = this.where(p); if (w.dist > 70 || (this.live > 30 && w.dist > 25)) return; const g = Math.min(0.75, 4.5 / (4 + w.dist)), at = this.t + w.delay; this.play(this.bank.get('hit', { ground: 'grass', dirt: 'grass', sand: 'grass', bark: 'wood', road: 'plaster', stone: 'plaster', wall: 'plaster', hay: 'leaf' }[kind] || kind), { gain: g, pan: w.pan, at, rate: 0.88 + Math.random() * 0.24, wet: 0.08 });
+    if ((kind === 'metal' || kind === 'stone' || kind === 'road') && Math.random() < 0.22) this.play(this.bank.get('whine', 0), { gain: g * 0.55, pan: clamp(w.pan + (Math.random() - 0.5) * 0.8, -0.9, 0.9), at: at + 0.01, rate: 0.75 + Math.random() * 0.5, wet: 0.3 }); // off into the distance
   }
-  // explosion: near = violent crack + sub + debris; far = delayed rumbling thunder
+  // explosion: near = violent crack, pressure and falling earth; far = late, rolling thunder
   explosion(p, size = 1) {
-    if (!this.ctx) return;
-    const w = this.where(p), at = this.t + w.delay;
-    const gain = Math.min(1.2, (30 * size) / (25 + w.dist));
-    const far = Math.min(1, w.dist / 600);
-    const o = this.out(gain, w.pan, 0.45 + far * 0.4, at);
-    this.nburst(o, at, { dur: 0.02, freq: 3000 * (1 - far) + 300, q: 0.5, gain: 1 - far * 0.6, decay: 0.15, type: 'lowpass' });
-    this.nburst(o, at, { dur: 0.25 * size, freq: 1600 * (1 - far * 0.8) + 120, q: 0.4, gain: 1, decay: 1.4 + size * 0.6 + far, type: 'lowpass', sweepTo: 90 });
-    this.osc(o, at, { f0: 70, f1: 22, dur: 0.9 + size * 0.4, gain: 1 });
-    if (w.dist < 120) for (let i = 0; i < 7; i++) this.nburst(o, at + 0.25 + Math.random() * 1.2, { dur: 0.004, freq: 1800 + Math.random() * 2500, q: 2, gain: 0.15 + Math.random() * 0.15, decay: 0.03 }); // debris
-    // ears: muffle + ring when close
-    if (w.dist < 25 * size) this.deafen(Math.min(1, (25 * size - w.dist) / (18 * size)), w.delay);
+    if (!this.ctx) return; const w = this.where(p), d = w.dist, band = d < 85 ? 1 : d < 330 ? 2 : 3, k = size > 1.1 ? 'big' : size < 0.45 ? 'small' : 'mid', g = band === 1 ? 1.15 / (1 + d / 45) : band === 2 ? 0.75 / (1 + (d - 85) / 170) : 0.5 / (1 + (d - 330) / 380);
+    this.play(this.bank.get('boom', k, band), { gain: g * Math.min(1.15, 0.6 + size * 0.45), pan: w.pan * 0.8, at: this.t + w.delay, rate: 0.93 + Math.random() * 0.12, wet: 0.35 }); if (size > 0.4 && d < 25 * size) this.deafen(Math.min(1, (25 * size - d) / (18 * size)), w.delay);
+  }
+  step(p, mat, g = 0.16) { if (!this.ctx) return; const w = p ? this.where(p) : { pan: (Math.random() - 0.5) * 0.24, dist: 0 }; this.play(this.bank.get('step', mat), { gain: g / (1 + w.dist * 0.35), pan: w.pan, rate: 0.9 + Math.random() * 0.2 }); }
+  gear(k, g = 0.5) { if (this.ctx) this.play(this.bank.get('gear', k), { gain: g, pan: 0.12, rate: 0.96 + Math.random() * 0.08, wet: 0.04 }); }
+  // a soldier shouting. who: number that decides his voice; p: where he stands, or null when he talks over the radio
+  say(team, who, key, p = null) {
+    if (!this.voices) return false; const n = team === 0 ? 4 : 3, id = (team === 0 ? 'f' : 'e') + who % n + key, q = VOICE_AT[id]; if (!q) return false; const t = this.t; this.talk = this.talk.filter(e => e.end > t); if (this.talk.length > 2 || this.talk.some(e => e.id[0] === id[0] && e.id[1] === id[1])) return false;
+    const w = p ? this.where(p) : { pan: 0, dist: 0, delay: 0 }, rate = 0.96 + (Math.floor(who / n) % 4) * 0.028, at = t + w.delay + (p ? 0 : 0.09); let s; // a few shades of each voice
+    if (p) s = this.play(this.voices, { gain: 1.0 / (1 + w.dist / 9), pan: w.pan * 0.9, at, rate, off: q[0], len: q[1], wet: 0.3, lp: w.dist > 12 ? Math.max(1300, 9000 - w.dist * 110) : 0 });
+    else { const c = this.ctx, h = c.createBiquadFilter(), l = c.createBiquadFilter(), g = this.out(0.5, 0.1, 0, at); h.type = 'highpass'; h.frequency.value = 480; l.type = 'lowpass'; l.frequency.value = 2900; l.Q.value = 1.4; s = c.createBufferSource(); s.buffer = this.voices; s.playbackRate.value = rate; s.connect(h); h.connect(l); l.connect(g); s.start(at, q[0], q[1]); s.onended = () => g.disconnect(); this.nburst(this.out(0.05, 0.1, 0, t), t, { dur: q[1] / rate + 0.12, freq: 2100, q: 0.8, gain: 1, decay: 0.03 }); this.nburst(this.out(0.12, 0.1, 0, t), t + q[1] / rate + 0.14, { dur: 0.05, freq: 1900, q: 1, gain: 1, decay: 0.03 }); } // key-down hiss and the click when he lets go
+    if (!s) return false; this.talk.push({ id, end: at + q[1] / rate }); return true;
   }
   deafen(a, delay = 0) {
     if (!this.ctx || a <= 0) return;
@@ -202,14 +188,14 @@ export class Audio {
   // ---------- UI-ish one-shots ----------
   burst(o) { if (!this.ctx) return; const at = this.t; this.nburst(this.out(o.gain || 0.4, o.pan || 0, 0, at), at, Object.assign({}, o, { gain: 1, decay: o.decay || 0.06 })); }
   thump(freq = 60, gain = 0.6, dur = 0.25) { if (!this.ctx) return; const at = this.t; this.osc(this.out(gain, 0, 0, at), at, { f0: freq * 2, f1: freq * 0.5, dur, gain: 1 }); }
-  launchAt(p, mine) { if (!this.ctx) return; const w = mine ? { delay: 0, pan: 0, dist: 0 } : this.where(p), at = this.t + w.delay, o = this.out(mine ? 0.9 : Math.min(0.9, 12 / (10 + w.dist)), w.pan, 0.6, at); this.nburst(o, at, { dur: 0.5, freq: 1800, q: 0.4, gain: 1, attack: 0.01, decay: 0.5, sweepTo: 400 }); this.osc(o, at, { f0: 120, f1: 40, dur: 0.2, gain: 0.8 }); }
+  launchAt(p, mine) { if (!this.ctx) return; const w = mine ? { delay: 0, pan: 0, dist: 0 } : this.where(p); this.play(this.bank.get('rocket', 0), { gain: mine ? 1 : 0.95 / (1 + w.dist / 30), pan: w.pan, at: this.t + w.delay, rate: 0.95 + Math.random() * 0.1, wet: 0.35, lp: w.dist > 40 ? Math.max(700, 7000 - w.dist * 30) : 0 }); }
   launch() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.5, 0, 0.5, at), at, { dur: 0.7, freq: 2400, q: 0.3, type: 'highpass', gain: 1, attack: 0.03, decay: 0.8, sweepTo: 700 }); }
   flare() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.3, 0, 0.1, at), at, { dur: 0.04, freq: 3200, q: 1, gain: 1, decay: 0.12 }); }
   hit() { this.beep(1900, 0.035, 0.11, 'triangle'); }
   radio() { if (!this.ctx) return; const at = this.t, o = this.out(0.18, 0, 0, at); this.nburst(o, at, { dur: 0.05, freq: 2200, q: 1.5, gain: 1, decay: 0.03 }); this.osc(o, at + 0.06, { f0: 1400, f1: 1400, dur: 0.04, gain: 0.5, type: 'square' }); }
   hurt() { if (!this.ctx) return; const at = this.t, o = this.out(0.7, 0, 0, at); this.osc(o, at, { f0: 110, f1: 40, dur: 0.18, gain: 1 }); this.nburst(o, at, { dur: 0.02, freq: 400, q: 0.8, gain: 0.6, decay: 0.15, type: 'lowpass' }); }
   click() { this.beep(700, 0.025, 0.12, 'square'); }
-  mag(out) { if (!this.ctx) return; const at = this.t, o = this.out(0.5, 0.15, 0.05, at); this.nburst(o, at, { dur: 0.01, freq: out ? 1300 : 2200, q: 3, gain: 1, decay: 0.05 }); this.nburst(o, at + 0.05, { dur: 0.008, freq: out ? 900 : 3000, q: 4, gain: 0.7, decay: 0.04 }); }
+  mag(out) { this.gear(out ? 'out' : 'in'); }
   beep(freq, dur, gain = 0.15, type = 'sine') {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();

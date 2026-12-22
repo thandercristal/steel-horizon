@@ -32,18 +32,18 @@ export function merge(list) {
   for (const { g, c, k } of L) { if (!g.attributes.normal) g.computeVertexNormals(); const m = g.attributes.position.count; P.set(g.attributes.position.array, o * 3); N.set(g.attributes.normal.array, o * 3); for (let i = 0; i < m; i++) { C[(o + i) * 3] = c.r; C[(o + i) * 3 + 1] = c.g; C[(o + i) * 3 + 2] = c.b; K[o + i] = k; } o += m; }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('cam', new THREE.BufferAttribute(K, 1)); return g;
 }
-export function paint(second, third, dust, y = 0, scale = 1, dusty = 1) {
-  const m = new THREE.MeshLambertMaterial({ vertexColors: true }), hex = c => { const q = new THREE.Color(c); return `vec3(${q.r.toFixed(4)},${q.g.toFixed(4)},${q.b.toFixed(4)})`; };
+export function paint(second, third, dust, y = 0, scale = 1, dusty = 1, shiny = null) {
+  const m = shiny ? new THREE.MeshPhongMaterial(Object.assign({ vertexColors: true }, shiny)) : new THREE.MeshLambertMaterial({ vertexColors: true }), hex = c => { const q = new THREE.Color(c); return `vec3(${q.r.toFixed(4)},${q.g.toFixed(4)},${q.b.toFixed(4)})`; };
   m.onBeforeCompile = s => {
     s.uniforms.dtx = { value: detailTexture() };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float cam; varying float vCam; varying vec3 vO;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCam = cam; vO = position + vec3(0.0, ' + y.toFixed(2) + ', 0.0);');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
       varying float vCam; varying vec3 vO; uniform sampler2D dtx; float n3(vec3 p){ return clamp((texture2D(dtx, (p.yz + p.x * vec2(0.63, 0.41)) * 0.0625).r - 0.5) * 1.75 + 0.5, 0.0, 1.0); }`).replace('#include <color_fragment>', `#include <color_fragment>
-      { vec3 vS = vO * ${scale.toFixed(2)}; float a = n3(vS * vec3(1.5, 1.7, 1.05) + 3.1) + 0.28 * n3(vS * 4.3), b = n3(vS * vec3(1.3, 1.6, 0.95) + 11.7) + 0.28 * n3(vS * 4.1 + 5.0), g = n3(vS * 17.0);
-        if (vCam > 0.5) { diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(second)} * (0.55 + 0.45 * length(diffuseColor.rgb) / ${(new THREE.Color(second).r + new THREE.Color(second).g + new THREE.Color(second).b).toFixed(3)} * 1.7), smoothstep(0.70, 0.735, a)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(third)}, smoothstep(0.80, 0.83, b) * 0.9); }
+      { vec3 vS = vO * ${scale.toFixed(2)}; float g = n3(vS * 17.0);
+        if (vCam > 0.5) { float a = n3(vS * vec3(1.5, 1.7, 1.05) + 3.1) + 0.28 * n3(vS * 4.3), b = n3(vS * vec3(1.3, 1.6, 0.95) + 11.7) + 0.28 * n3(vS * 4.1 + 5.0); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(second)} * (0.55 + 0.45 * length(diffuseColor.rgb) / ${(new THREE.Color(second).r + new THREE.Color(second).g + new THREE.Color(second).b).toFixed(3)} * 1.7), smoothstep(0.70, 0.735, a)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(third)}, smoothstep(0.80, 0.83, b) * 0.9); }
         diffuseColor.rgb *= 0.9 + 0.2 * g; float d = smoothstep(1.25, 0.25, vO.y + 0.35 * n3(vO * 3.0)); diffuseColor.rgb = mix(diffuseColor.rgb, ${hex(dust)}, d * ${(0.5 * dusty).toFixed(2)}); }`);
   };
-  m.customProgramCacheKey = () => 'veh' + [second, third, dust, y, scale, dusty]; return m;
+  m.customProgramCacheKey = () => (shiny ? 'gun' : 'veh') + [second, third, dust, y, scale, dusty]; return m;
 }
 
 // charred metal: soot, patches of rust, and embers that glow in the cracks while it is hot. Returns a new one per wreck; .heat 1..0

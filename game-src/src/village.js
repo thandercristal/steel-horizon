@@ -60,7 +60,7 @@ export function buildVillage(scene, hq) {
       if (spots.some(s => Math.abs(s.x - x) < (s.w + w) / 2 + 1 && Math.abs(s.z - z) < (s.d + d) / 2 + 1)) return;
       const { y } = addBox(x, z, w, d, h);
       const g = new THREE.BoxGeometry(w, h + 1, d); g.translate(x, y + (h - 1) / 2, z);
-      props.push({ geo: g, color });
+      W.boxes[W.boxes.length - 1].m = { 0xa89d86: 'stone', 0x7a5c38: 'wood', 0x8b8160: 'sand', 0x3d3f3a: 'metal' }[color] || 'plaster'; props.push({ geo: g, color });
     };
     for (let i = 0; i < 26; i++) { const a = rng() * 6.28, r = 8 + rng() * 85; const horiz = rng() < 0.5; prop(Math.cos(a) * r, Math.sin(a) * r, horiz ? 5 + rng() * 4 : 0.5, horiz ? 0.5 : 5 + rng() * 4, 1.1, 0xa89d86); }
     for (let i = 0; i < 18; i++) { const a = rng() * 6.28, r = 10 + rng() * 110; prop(Math.cos(a) * r, Math.sin(a) * r, 1.2, 1.2, 1.2, 0x7a5c38); }

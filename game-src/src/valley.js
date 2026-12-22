@@ -4,7 +4,9 @@ import * as THREE from 'three';
 import { Terrain } from './world.js';
 import { makeNoise, mulberry } from './noise.js';
 import { BoxWorld } from './boxworld.js';
-import { Builder, withDetail, chunked, lodUpdate } from './build.js';
+import { Builder, withDetail, wallDetail, chunked, lodUpdate } from './build.js';
+import { NearLeaves } from './leaves.js';
+import { dress } from './housedress.js';
 import { split } from './cheapshade.js';
 
 const S = 1200, H2 = S / 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -56,13 +58,15 @@ export function buildValley(scene, hq) {
   terrain.mesh.material.dispose(); terrain.mesh.material = withDetail(new THREE.MeshLambertMaterial({ map: tex }), 0.42, 0.42); terrain.mesh.renderOrder = 5; scene.add(split(terrain.mesh, 300)); // the ground is drawn last, so nothing is painted under houses and people
 
   // ---------- builders ----------
-  const B = new Builder(), roofB = new Builder(), solid = (x0, x1, y0, y1, z0, z1, o) => W.add(Object.assign({ x0, x1, y0, y1, z0, z1 }, o));
+  const B = new Builder(), roofB = new Builder(), near = new Builder(), fine = new Builder(), KIND = { plaster: 1, stone: 2, wood: 3 }, solid = (x0, x1, y0, y1, z0, z1, o) => W.add(Object.assign({ x0, x1, y0, y1, z0, z1, m: o && o.walk ? 'wood' : MT }, o)); let MT = 'plaster'; // MT: what the things being built are made of, for bullet strikes
   const shade = (c, f) => '#' + new THREE.Color(c).multiplyScalar(f).getHexString();
   // local → world for a building turned by quarter turns (front: 0 south, 1 east, 2 north, 3 west)
   const frame = (cx, cz, base, f) => {
     const T = (x, z) => f === 0 ? [cx + x, cz + z] : f === 1 ? [cx + z, cz - x] : f === 2 ? [cx - x, cz - z] : [cx - z, cz + x];
-    const bx = (x0, x1, y0, y1, z0, z1, col, o) => { const a = T(x0, z0), b = T(x1, z1), X0 = Math.min(a[0], b[0]), X1 = Math.max(a[0], b[0]), Z0 = Math.min(a[1], b[1]), Z1 = Math.max(a[1], b[1]); if (col) B.box(X0, X1, base + y0, base + y1, Z0, Z1, col, y0 > 1); if (o) solid(X0, X1, base + y0, base + y1, Z0, Z1, o === true ? null : o); };
-    return { T, bx, v: (x, y, z) => { const a = T(x, z); return [a[0], base + y, a[1]]; } };
+    const bx = (x0, x1, y0, y1, z0, z1, col, o) => { const a = T(x0, z0), b = T(x1, z1), X0 = Math.min(a[0], b[0]), X1 = Math.max(a[0], b[0]), Z0 = Math.min(a[1], b[1]), Z1 = Math.max(a[1], b[1]); B.kind = o ? (o.walk ? 3 : KIND[MT] || 0) : 0; if (col) B.box(X0, X1, base + y0, base + y1, Z0, Z1, col, y0 > 1); B.kind = 0; if (o) solid(X0, X1, base + y0, base + y1, Z0, Z1, o === true ? null : o); };
+    // small parts that are only drawn when you are close
+    const part = G => (x0, x1, y0, y1, z0, z1, col, k = 0) => { const a = T(x0, z0), b = T(x1, z1); G.kind = k; G.box(Math.min(a[0], b[0]), Math.max(a[0], b[0]), base + y0, base + y1, Math.min(a[1], b[1]), Math.max(a[1], b[1]), col, true); G.kind = 0; }, nb = part(near), nf = part(fine);
+    return { nb, nf, T, bx, v: (x, y, z) => { const a = T(x, z); return [a[0], base + y, a[1]]; } };
   };
   // one wall along x or z with openings [{c, w, y0, y1}] cut out of it
   const wall = (F, axis, from, to, at0, at1, y, h, col, ops, trim, out) => {
@@ -77,7 +81,7 @@ export function buildValley(scene, hq) {
   const gable = (F, w, d, y, rh, col, wallC, ov = 0.45) => { // ridge along local x
     const a = w / 2, b = d / 2, e = ov * rh / b, q = roofB, U = v => v / 2.4; const p = [[-a - ov, y - e, b + ov], [a + ov, y - e, b + ov], [a + ov, y + rh, 0], [-a - ov, y + rh, 0]].map(v => F.v(...v)), n = [[a + ov, y - e, -b - ov], [-a - ov, y - e, -b - ov], [-a - ov, y + rh, 0], [a + ov, y + rh, 0]].map(v => F.v(...v)), L = Math.hypot(b, rh), uv = [[0, 0], [U(w), 0], [U(w), U(L)], [0, U(L)]];
     q.quad(...p, col, uv); q.quad(...n, col, uv); const lo = v => [v[0], v[1] - 0.12, v[2]]; q.quad(...p.map(lo).reverse(), shade(col, 0.5), uv); q.quad(...n.map(lo).reverse(), shade(col, 0.5), uv);
-    B.tri(F.v(-a, y, -b), F.v(-a, y, b), F.v(-a, y + rh - 0.1, 0), wallC); B.tri(F.v(a, y, b), F.v(a, y, -b), F.v(a, y + rh - 0.1, 0), wallC); F.bx(-a, a, y, y + rh * 0.55, -b * 0.5, b * 0.5, null, true);
+    B.kind = KIND[MT] || 0; B.tri(F.v(-a, y, -b), F.v(-a, y, b), F.v(-a, y + rh - 0.1, 0), wallC); B.tri(F.v(a, y, b), F.v(a, y, -b), F.v(a, y + rh - 0.1, 0), wallC); B.kind = 0; F.bx(-a, a, y, y + rh * 0.55, -b * 0.5, b * 0.5, null, true);
   };
   const FH = 3.05, T = 0.3;
   const win = (c, w = 1.1) => ({ c, w, y0: 0.95, y1: 2.2 }), door = c => ({ c, w: 1.6, y0: 0, y1: 2.25 });
@@ -95,6 +99,7 @@ export function buildValley(scene, hq) {
 
   // w and d must be even, cx and cz whole numbers (keeps doors lined up with the path grid)
   function house(cx, cz, f, w, d, fl, st) {
+    MT = st.flat ? 'stone' : 'plaster';
     const F = frame(cx, cz, gy(cx, cz) + 0.02, f), a = w / 2, b = d / 2, two = fl > 1, top = 0.12 + fl * FH, trim = { c: st.trim, sh: st.sh }; print(F, w, d); corners(F, w, d);
     F.bx(-a, a, -1.2, 0.12, -b, b, st.floor || '#7d6248', { walk: true }); F.bx(-a - 0.06, a + 0.06, -1.2, 0.5, b, b + 0.06, st.base); F.bx(-a - 0.06, a + 0.06, -1.2, 0.5, -b - 0.06, -b, st.base); F.bx(-a - 0.06, -a, -1.2, 0.5, -b, b, st.base); F.bx(a, a + 0.06, -1.2, 0.5, -b, b, st.base);
     let H; const dc = -a + 2.5 + Math.floor(rng() * (w - 5)), xs = []; for (let x = -a + 1.6; x <= a - 1.5; x += 2.4) xs.push(x); const back = 0.5 * (rng() < 0.5 ? -1 : 1), sx = -a + T + 1.2, sz = -b + T;
@@ -114,25 +119,27 @@ export function buildValley(scene, hq) {
     // a little furniture
     { const x = a - 1.7, z = b - 1.9; if (Math.abs(x - dc) > 2.2) { F.bx(x - 0.7, x + 0.7, 0.84, 0.92, z - 0.45, z + 0.45, '#6e5034'); for (const [i, j] of [[-0.6, -0.36], [0.54, -0.36], [-0.6, 0.3], [0.54, 0.3]]) F.bx(x + i, x + i + 0.07, 0.12, 0.84, z + j, z + j + 0.07, '#5b412a'); F.bx(x - 0.7, x + 0.7, 0.12, 0.92, z - 0.45, z + 0.45, null, true); } }
     if (st.flat) { F.bx(-a - 0.2, a + 0.2, top, top + 0.25, -b - 0.2, b + 0.2, shade(st.wall, 0.8), { walk: true }); } else { gable(F, w, d, top, d * 0.42, st.roof, st.wall); const c = a * 0.55; F.bx(c - 0.35, c + 0.35, top, top + d * 0.42 + 0.7, -b * 0.35 - 0.35, -b * 0.35 + 0.35, '#8a5a44'); }
+    dress(F, { a, b, fl, FH, top, st, xs, dc, back: two ? a - 2.5 + (a % 1) : back, two, sx, rng: mulberry(Math.round(cx * 31 + cz * 517) + 9001), near, chim: st.flat ? null : a * 0.55, rise: d * 0.42 });
   }
   function barn(cx, cz, f, w = 12, d = 18) {
+    MT = 'wood';
     const F = frame(cx, cz, gy(cx, cz) + 0.02, f), a = w / 2, b = d / 2, c = '#7c4a34', big = { c: 0.5, w: 4, y0: 0, y1: 3.4 }; print(F, w, d); corners(F, w, d); F.bx(-a, a, -1.2, 0.08, -b, b, '#8b7a58', { walk: true });
     for (const [p, q, o] of [[b - T, b, 1], [-b, -b + T, -1]]) wall(F, 'x', -a, a, p, q, 0.08, 4.2, c, [big], { c: '#d8d2c2' }, o); for (const [p, q, o] of [[-a, -a + T, -1], [a - T, a, 1]]) wall(F, 'z', -b + T, b - T, p, q, 0.08, 4.2, c, [win(-4), win(4)], { c: '#d8d2c2' }, o);
     { const H = enter(F, w, d, F.v(0, 0.08, 0)[1], 1, [[big.c, 1], [big.c, -1]]); for (const D of H.doors) D.side = D.side.map((q, i) => { const k = [-2.7, 2.7, -3.8, 3.8][i], p = F.T(big.c + k, (D === H.doors[0] ? 1 : -1) * (b + 0.75)); return { x: p[0], z: p[1] }; }); for (const q of [-1, 1]) for (const z of [-4, 4]) if (![[-1, -4], [1, 4]].some(e => e[0] === q && e[1] === z)) H.window(q * (a - T - 0.7), z, q, 0, 0); }
     const R = frame(cx, cz, gy(cx, cz) + 0.02, (f + 1) % 4); gable(R, d, w, 4.28, 3.6, '#6d5a52', c);
     for (const [x, z] of [[-a + 1.6, -4], [-a + 1.6, -2.5], [a - 1.6, 3], [a - 1.6, 4.6]]) F.bx(x - 0.9, x + 0.9, 0.08, 1.2, z - 0.7, z + 0.7, '#c2a255', true); { const p = F.T(-a + 1.6, -1); cov(p[0], p[1], 1.2); const q = F.T(a - 1.6, 1.6); cov(q[0], q[1], 1.2); }
   }
-  const lowWall = (x0, z0, x1, z1, h = 1.05, c = '#8f897b', t = 0.45) => { const v = x0 === x1, L = Math.abs(v ? z1 - z0 : x1 - x0), n = Math.max(1, Math.round(L / 4)), s = Math.sign(v ? z1 - z0 : x1 - x0) * L / n;
-    for (let i = 0; i < n; i++) { const p = (v ? z0 : x0) + s * i, q = p + s, a = Math.min(p, q), b = Math.max(p, q), m = (a + b) / 2, X = v ? x0 : m, Z = v ? m : z0; if (roadD(X, Z) < 1.2 || clash(X, Z, v ? 1 : 4, v ? 4 : 1, 0, 0)) continue; const y = gy(X, Z), bb = v ? [x0 - t / 2, x0 + t / 2, a, b] : [a, b, z0 - t / 2, z0 + t / 2]; B.box(bb[0], bb[1], y - 0.8, y + h, bb[2], bb[3], c); B.box(bb[0] - 0.05, bb[1] + 0.05, y + h, y + h + 0.09, bb[2] - 0.05, bb[3] + 0.05, shade(c, 0.82)); solid(bb[0], bb[1], y - 1, y + h + 0.05, bb[2], bb[3]); for (const q of [-1, 1]) cov(v ? x0 + q * 0.85 : m, v ? m : z0 + q * 0.85, h); } };
-  const prop = (x, z, w, d, h, c) => { if (clash(x, z, w, d, 0, 0.3)) return; const y = gy(x, z); B.box(x - w / 2, x + w / 2, y - 0.5, y + h, z - d / 2, z + d / 2, c); solid(x - w / 2, x + w / 2, y - 1, y + h, z - d / 2, z + d / 2); for (const [i, j] of [[w / 2 + 0.7, 0], [-w / 2 - 0.7, 0], [0, d / 2 + 0.7], [0, -d / 2 - 0.7]]) cov(x + i, z + j, h); return y; };
-  const sandbags = (x, z, v) => { const L = 3.4; for (let r = 0; r < 4; r++) for (let i = 0; i < 6 - r % 2; i++) { const o = -L / 2 + (i + (r % 2) * 0.5) * (L / 6), y = gy(x, z) + r * 0.25; v ? B.box(x - 0.28, x + 0.28, y, y + 0.24, z + o + 0.02, z + o + L / 6 - 0.02, i % 2 ? '#a3946c' : '#958660') : B.box(x + o + 0.02, x + o + L / 6 - 0.02, y, y + 0.24, z - 0.28, z + 0.28, i % 2 ? '#a3946c' : '#958660'); } const y = gy(x, z); v ? solid(x - 0.3, x + 0.3, y - 1, y + 1, z - L / 2, z + L / 2) : solid(x - L / 2, x + L / 2, y - 1, y + 1, z - 0.3, z + 0.3); for (const q of [-1, 1]) cov(v ? x + q : x, v ? z : z + q, 1); };
-  const car = (x, z, v, c) => { if (clash(x, z, v ? 2 : 4.4, v ? 4.4 : 2, 0, 0.4)) return; const F = frame(x, z, gy(x, z), v ? 0 : 1); F.bx(-0.9, 0.9, 0.35, 0.95, -2.1, 2.1, c); F.bx(-0.78, 0.78, 0.95, 1.45, -1.1, 1, '#22262a'); F.bx(-0.8, 0.8, 1.42, 1.5, -0.95, 0.85, c); for (const i of [-0.86, 0.66]) for (const j of [-1.5, 1.05]) F.bx(i, i + 0.2, 0, 0.62, j, j + 0.62, '#1b1b1b'); F.bx(-0.9, 0.9, -0.5, 1.4, -2.1, 2.1, null, true); for (const [i, j] of [[1.6, 0], [-1.6, 0], [0, 2.8], [0, -2.8]]) { const p = F.T(i, j); cov(p[0], p[1], 1.3); } };
+  const lowWall = (x0, z0, x1, z1, h = 1.05, c = '#8f897b', t = 0.45) => { MT = 'stone'; const v = x0 === x1, L = Math.abs(v ? z1 - z0 : x1 - x0), n = Math.max(1, Math.round(L / 4)), s = Math.sign(v ? z1 - z0 : x1 - x0) * L / n;
+    for (let i = 0; i < n; i++) { const p = (v ? z0 : x0) + s * i, q = p + s, a = Math.min(p, q), b = Math.max(p, q), m = (a + b) / 2, X = v ? x0 : m, Z = v ? m : z0; if (roadD(X, Z) < 1.2 || clash(X, Z, v ? 1 : 4, v ? 4 : 1, 0, 0)) continue; const y = gy(X, Z), bb = v ? [x0 - t / 2, x0 + t / 2, a, b] : [a, b, z0 - t / 2, z0 + t / 2]; B.kind = 2; B.box(bb[0], bb[1], y - 0.8, y + h, bb[2], bb[3], c); B.kind = 0; B.box(bb[0] - 0.05, bb[1] + 0.05, y + h, y + h + 0.09, bb[2] - 0.05, bb[3] + 0.05, shade(c, 0.82)); solid(bb[0], bb[1], y - 1, y + h + 0.05, bb[2], bb[3]); for (const q of [-1, 1]) cov(v ? x0 + q * 0.85 : m, v ? m : z0 + q * 0.85, h); } };
+  const prop = (x, z, w, d, h, c) => { MT = c === '#a8a294' ? 'stone' : c === '#b99a50' ? 'hay' : c === '#5c6a4c' ? 'metal' : 'wood'; if (clash(x, z, w, d, 0, 0.3)) return; const y = gy(x, z); B.box(x - w / 2, x + w / 2, y - 0.5, y + h, z - d / 2, z + d / 2, c); solid(x - w / 2, x + w / 2, y - 1, y + h, z - d / 2, z + d / 2); for (const [i, j] of [[w / 2 + 0.7, 0], [-w / 2 - 0.7, 0], [0, d / 2 + 0.7], [0, -d / 2 - 0.7]]) cov(x + i, z + j, h); return y; };
+  const sandbags = (x, z, v) => { MT = 'sand'; const L = 3.4; for (let r = 0; r < 4; r++) for (let i = 0; i < 6 - r % 2; i++) { const o = -L / 2 + (i + (r % 2) * 0.5) * (L / 6), y = gy(x, z) + r * 0.25; v ? B.box(x - 0.28, x + 0.28, y, y + 0.24, z + o + 0.02, z + o + L / 6 - 0.02, i % 2 ? '#a3946c' : '#958660') : B.box(x + o + 0.02, x + o + L / 6 - 0.02, y, y + 0.24, z - 0.28, z + 0.28, i % 2 ? '#a3946c' : '#958660'); } const y = gy(x, z); v ? solid(x - 0.3, x + 0.3, y - 1, y + 1, z - L / 2, z + L / 2) : solid(x - L / 2, x + L / 2, y - 1, y + 1, z - 0.3, z + 0.3); for (const q of [-1, 1]) cov(v ? x + q : x, v ? z : z + q, 1); };
+  const car = (x, z, v, c) => { MT = 'metal'; if (clash(x, z, v ? 2 : 4.4, v ? 4.4 : 2, 0, 0.4)) return; const F = frame(x, z, gy(x, z), v ? 0 : 1); F.bx(-0.9, 0.9, 0.35, 0.95, -2.1, 2.1, c); F.bx(-0.78, 0.78, 0.95, 1.45, -1.1, 1, '#22262a'); F.bx(-0.8, 0.8, 1.42, 1.5, -0.95, 0.85, c); for (const i of [-0.86, 0.66]) for (const j of [-1.5, 1.05]) F.bx(i, i + 0.2, 0, 0.62, j, j + 0.62, '#1b1b1b'); F.bx(-0.9, 0.9, -0.5, 1.4, -2.1, 2.1, null, true); for (const [i, j] of [[1.6, 0], [-1.6, 0], [0, 2.8], [0, -2.8]]) { const p = F.T(i, j); cov(p[0], p[1], 1.3); } };
 
   // ---------- town ----------
   const walls = ['#d9cdb4', '#cdbb98', '#d3c6bb', '#c6a58a', '#bfc3b8', '#dcd6c8'], roofs = ['#9a6450', '#8d5c4a', '#85604f', '#6a6b6e'], shs = ['#4d6b58', '#4b5f77', '#7a3d33', '#5b4a3a', null], pick = a => a[Math.floor(rng() * a.length)];
   const style = () => ({ wall: pick(walls), roof: pick(roofs), trim: '#e9e4d6', sh: pick(shs), base: '#857d70' });
   const row = (along, from, to, off, f, skip) => { let p = from; while (p < to) { const w = pick([8, 8, 10, 10, 12]), c = Math.round(p + w / 2), cx = along === 'x' ? c : off, cz = along === 'x' ? off : c, d = 8; if (c + w / 2 > to) break; if (skip.some(([a, b]) => c + w / 2 > a && c - w / 2 < b)) { p += 2; continue; } if (!clash(cx, cz, w, d, f)) house(cx, cz, f, w, d, rng() < 0.6 ? 2 : 1, style()); p = c + w / 2 + pick([2, 3, 4]); } };
-  { const F = frame(0, -38, gy(0, -38) + 0.02, 0), st = '#b9b1a0'; print(F, 12, 22); corners(F, 12, 22); F.bx(-6, 6, -1.2, 0.12, -11, 11, '#8b8578', { walk: true }); // church
+  { MT = 'stone'; const F = frame(0, -38, gy(0, -38) + 0.02, 0), st = '#b9b1a0'; print(F, 12, 22); corners(F, 12, 22); F.bx(-6, 6, -1.2, 0.12, -11, 11, '#8b8578', { walk: true }); // church
     const tall = c => ({ c, w: 1.2, y0: 1.5, y1: 5 }), tr = { c: '#d8d2c2' }; wall(F, 'x', -6, 6, 11 - T, 11, 0.12, 7, st, [{ c: 0.5, w: 2.4, y0: 0, y1: 3.2 }], tr, 1); wall(F, 'x', -6, 6, -11, -11 + T, 0.12, 7, st, [door(3.5)], tr, -1); for (const [p, q, o] of [[-6, -6 + T, -1], [6 - T, 6, 1]]) wall(F, 'z', -11 + T, 11 - T, p, q, 0.12, 7, st, [-7, -2.5, 2, 6.5].map(tall), tr, o);
     gable(frame(0, -38, gy(0, -38) + 0.02, 1), 22, 12, 7.12, 5.6, '#5a5b60', st); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) F.bx(s * 3 - 1.5, s * 3 + 1.5, 0.12, 0.95, -6 + i * 2.6, -5.6 + i * 2.6, '#6a4c32', true); F.bx(-1.3, 1.3, 0.12, 1.1, -9.2, -8.4, '#cfc8b8', true);
     const Q = frame(-9, -30, gy(0, -38), 0); print(Q, 6, 6); corners(Q, 6, 6); Q.bx(-3, 3, -1, 19, -3, 3, st, true); Q.bx(-3.2, 3.2, 12, 12.4, -3.2, 3.2, '#d8d2c2'); Q.bx(-3.3, 3.3, 19, 19.5, -3.3, 3.3, '#d8d2c2'); for (const s of [-1, 1]) { Q.bx(-0.8, 0.8, 14, 17.4, s * 3 - 0.03, s * 3 + 0.03, '#26282b'); Q.bx(s * 3 - 0.03, s * 3 + 0.03, 14, 17.4, -0.8, 0.8, '#26282b'); }
@@ -154,11 +161,12 @@ export function buildValley(scene, hq) {
   // hay bales out in the cut fields
   for (const f of FIELDS) if (f[4] === 'barley' || f[4] === 'pasture') for (let i = 0; i < 7; i++) { const x = Math.round(f[0] + (rng() - 0.5) * (f[2] - 16)), z = Math.round(f[1] + (rng() - 0.5) * (f[3] - 16)); if (siteD(x, z) > 4 && roadD(x, z) > 3) prop(x, z, 1.5, 1.3, 1.25, '#b99a50'); }
 
-  const rock = []; const loose = (x, z) => { if (siteD(x, z) < 6 || roadD(x, z) < 3 || clash(x, z, 4, 4, 0)) return; const y = gy(x, z), t = rng();
+  const rock = []; const loose = (x, z) => { MT = 'stone'; if (siteD(x, z) < 6 || roadD(x, z) < 3 || clash(x, z, 4, 4, 0)) return; const y = gy(x, z), t = rng();
     if (t < 0.55) { const s = 0.8 + rng() * 0.55; rock.push({ x, y: y + 0.25, z, s, sy: s * 0.95, r: rng() * 6, c: pick(['#8d897e', '#7f7c73', '#979183']) }); solid(x - s, x + s, y - 1, y + s * 1.05, z - s, z + s); for (const [i, j] of [[s + 0.7, 0], [-s - 0.7, 0], [0, s + 0.7], [0, -s - 0.7]]) cov(x + i, z + j, 1); }
-    else { const v = rng() < 0.5, L = 2.4 + rng(), h = t < 0.8 ? 0.75 : 1, c = t < 0.8 ? '#6d5941' : '#7d7050', w = t < 0.8 ? 0.35 : 0.7; const q = v ? [x - w, x + w, z - L, z + L] : [x - L, x + L, z - w, z + w]; B.box(q[0], q[1], y - 0.4, y + h, q[2], q[3], c); solid(q[0], q[1], y - 1, y + Math.max(h, 0.85), q[2], q[3]); for (const s of [-1, 1]) for (const k of [-1.3, 0, 1.3]) cov(v ? x + s * (w + 0.7) : x + k, v ? z + k : z + s * (w + 0.7), 1); } };
+    else { MT = t < 0.8 ? 'wood' : 'dirt'; const v = rng() < 0.5, L = 2.4 + rng(), h = t < 0.8 ? 0.75 : 1, c = t < 0.8 ? '#6d5941' : '#7d7050', w = t < 0.8 ? 0.35 : 0.7; const q = v ? [x - w, x + w, z - L, z + L] : [x - L, x + L, z - w, z + w]; B.box(q[0], q[1], y - 0.4, y + h, q[2], q[3], c); solid(q[0], q[1], y - 1, y + Math.max(h, 0.85), q[2], q[3]); for (const s of [-1, 1]) for (const k of [-1.3, 0, 1.3]) cov(v ? x + s * (w + 0.7) : x + k, v ? z + k : z + s * (w + 0.7), 1); } };
   for (let i = 0; i < 330; i++) loose((rng() - 0.5) * 1060, (rng() - 0.5) * 1060); for (const s of SITES.slice(1)) for (let i = 0; i < 26; i++) { const a = rng() * 6.283, r = s.r + 8 + rng() * 95; loose(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r); } for (let i = 0; i < 46; i++) { const a = rng() * 6.283, r = 128 + rng() * 80; loose(Math.cos(a) * r, Math.sin(a) * r); }
   // ---------- hedgerows, trees ----------
+  MT = 'leaf';
   const bush = [], oak = [], pine = [], veg = new Uint8Array(120 * 120), greens = ['#6b7d46', '#77874c', '#637542', '#828c52'], darks = ['#4c6446', '#465d42', '#556c4a'];
   const tree = (l, x, z, s, c) => { if (siteD(x, z) < 2 && l !== oak || roadD(x, z) < 2.2 || clash(x, z, 2, 2, 0, 1)) return; l.push({ x, y: gy(x, z) - 0.15, z, s, sy: s * (0.88 + rng() * 0.3), r: rng() * 6.3, c }); trees.push({ x, z, r: 0.34 * s }); };
   for (const [x, z, w, d] of FIELDS) for (const [ax, az, bx, bz] of [[x - w / 2, z - d / 2, x + w / 2, z - d / 2], [x - w / 2, z + d / 2, x + w / 2, z + d / 2], [x - w / 2, z - d / 2, x - w / 2, z + d / 2], [x + w / 2, z - d / 2, x + w / 2, z + d / 2]]) {
@@ -179,7 +187,10 @@ export function buildValley(scene, hq) {
   // roof tiles: rows drawn into a small repeating picture
   const rt = document.createElement('canvas'); rt.width = rt.height = 128; const r = rt.getContext('2d'); r.fillStyle = '#d9d9d9'; r.fillRect(0, 0, 128, 128); for (let j = 0; j < 8; j++) for (let i = -1; i < 8; i++) { const x = i * 16 + (j % 2) * 8, y = j * 16, v = 196 + Math.floor(rng() * 60); r.fillStyle = `rgb(${v},${v},${v})`; r.fillRect(x + 0.5, y, 15, 15); r.fillStyle = 'rgba(0,0,0,.42)'; r.fillRect(x, y + 13.5, 16, 2.5); r.fillStyle = 'rgba(0,0,0,.2)'; r.fillRect(x, y, 1, 16); }
   const rtx = new THREE.CanvasTexture(rt); rtx.wrapS = rtx.wrapT = THREE.RepeatWrapping; rtx.colorSpace = THREE.SRGBColorSpace; rtx.anisotropy = 4;
-  scene.add(split(B.mesh(withDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 0.26)), 110), split(roofB.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: rtx })), 100));
+  scene.add(split(B.mesh(wallDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 0.26)), 110), split(roofB.mesh(new THREE.MeshLambertMaterial({ vertexColors: true, map: rtx })), 100));
+
+  const pm = wallDetail(new THREE.MeshLambertMaterial({ vertexColors: true }), 0.5, 0.26), parts = [[near, 48, 50], [fine, 24, 27]].map(([G, cell, far]) => { fine.k[0] = near.k[0] = 1; const g = split(G.mesh(pm), cell); g.far = far * (hq ? 1 : 0.7); for (const m of g.children) m.castShadow = false; scene.add(g); return g; }); const leaves = new NearLeaves(scene, { oak, pine, bush }, hq);
+  const nearUpdate = (p, dir, t) => { leaves.time.value = t; leaves.update(p, dir); for (const g of parts) for (const m of g.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < g.far + s.radius * 0.6; } };
 
   // ---------- grass and crops around the player ----------
   const colAt = (x, z) => { const i = (clamp(Math.floor(px(z)), 0, K - 1) * K + clamp(Math.floor(px(x)), 0, K - 1)) * 4; return [pix[i], pix[i + 1], pix[i + 2]]; };
@@ -199,5 +210,6 @@ export function buildValley(scene, hq) {
   }
   scene.add(new THREE.AmbientLight(0xfff6e8, 0.75)); // keeps rooms readable
   W.buildNav();
-  return { lod: p => lodUpdate(lods, p), roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75] };
+  const ground = (x, z) => { if (roadD(x, z) < 0) return 'road'; const c = colAt(x, z); return c[0] - c[2] < 24 ? 'road' : c[1] > c[0] - 4 ? 'grass' : 'dirt'; };
+  return { ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => lodUpdate(lods, p), roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75] };
 }

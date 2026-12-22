@@ -96,7 +96,7 @@ const POSES = { stand: [0, 0, 0, 0, 0, 1, 0], run: [1.2, 1, 0.1, 0, 0, 0.4, 0], 
 export class FarSoldiers {
   constructor(scene, max = 64) {
     warmSoldiers(); this.set = {}; this.m = new THREE.Matrix4(); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const t of [0, 1]) for (const k in POSES) { const s = buildSoldier(t ? 'red' : 'blue', 'rifleman'); s.userData.fall = 'back'; poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
+    for (const t of [0, 1]) for (const k in POSES) { const s = buildSoldier(t ? 'red' : 'blue', 'rifleman'); poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
       const im = this.set[t + k] = new THREE.InstancedMesh(mergeGeometries(l), mat, max); im.count = 0; im.frustumCulled = false; scene.add(im); s.traverse(o => o.geometry && o.geometry.dispose()); }
     this.max = max;
   }

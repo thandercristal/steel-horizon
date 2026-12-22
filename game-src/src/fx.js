@@ -92,6 +92,13 @@ class Tracers {
   }
 }
 
+const SHAPE = {}, CASE = new THREE.Vector3(0.8, 0.8, 3.3), ZAX = new THREE.Vector3(0, 0, 1), ROCK = new THREE.Color(0x3a3530), COL = {}, col = h => COL[h] || (COL[h] = new THREE.Color(h));
+// what flies off when a bullet strikes: d = dust color, n = how much, chips: [color, shape, how many], s = sparks
+const HIT = {
+  plaster: { d: [0.86, 0.81, 0.72], n: 7, chips: [0xc9bda2, [1, 0.45, 0.8], 4] }, stone: { d: [0.66, 0.64, 0.6], n: 6, chips: [0x8a857a, [1, 0.7, 0.8], 4], s: 3 }, road: { d: [0.5, 0.49, 0.47], n: 5, chips: [0x55534f, [1, 0.7, 0.9], 3], s: 3 },
+  wood: { d: [0.55, 0.44, 0.31], n: 3, chips: [0xb08a58, [0.35, 0.22, 2.4], 7] }, bark: { d: [0.4, 0.32, 0.23], n: 3, chips: [0x6b543a, [0.5, 0.25, 1.9], 6] }, metal: { d: [0.45, 0.45, 0.45], n: 1, s: 9 },
+  sand: { d: [0.68, 0.58, 0.41], n: 9 }, hay: { d: [0.78, 0.66, 0.38], n: 4, chips: [0xd8b862, [0.15, 0.15, 3.2], 7] }, leaf: { d: [0.35, 0.42, 0.22], n: 1, chips: [0x66803a, [1.2, 0.12, 1.5], 7] },
+  grass: { d: [0.41, 0.33, 0.22], n: 7, chips: [0x4d3b25, [1, 0.8, 1], 5], up: 1 }, dirt: { d: [0.55, 0.45, 0.32], n: 10, chips: [0x6b5438, [1, 0.8, 1], 4], up: 1 } };
 export class FX {
   constructor(scene) {
     const tex = dotTexture();
@@ -101,10 +108,12 @@ export class FX {
     this.tmp = new THREE.Vector3(); this.c = new THREE.Color();
     this.shake = 0;
     // debris chunks
-    this.debMax = 180; this.deb = [];
-    this.debMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x3a3530 }), this.debMax);
+    this.debMax = 220; this.deb = [];
+    this.debMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial(), this.debMax);
     this.debMesh.count = 0; this.debMesh.frustumCulled = false; scene.add(this.debMesh);
     this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.sv = new THREE.Vector3();
+    { const N = 64, cv = document.createElement('canvas'); cv.width = cv.height = N; const h = cv.getContext('2d'), q = h.createRadialGradient(32, 32, 0, 32, 32, 31); q.addColorStop(0, 'rgba(18,15,12,1)'); q.addColorStop(0.16, 'rgba(24,20,16,1)'); q.addColorStop(0.24, 'rgba(120,108,92,.95)'); q.addColorStop(0.5, 'rgba(150,138,120,.75)'); q.addColorStop(0.62, 'rgba(110,98,84,.35)'); q.addColorStop(1, 'rgba(90,80,70,0)'); h.fillStyle = q; h.beginPath(); for (let i = 0; i <= 22; i++) { const a = i / 22 * 6.283, r = 20 + ((i * 7919) % 12); h[i ? 'lineTo' : 'moveTo'](32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } h.fill();
+      this.holes = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }), 96); this.holes.count = 0; this.holes.frustumCulled = false; this.holes.renderOrder = 5.5; scene.add(this.holes); }
     // shockwave rings
     const ringGeo = new THREE.RingGeometry(0.82, 1, 40); ringGeo.rotateX(-Math.PI / 2);
     this.rings = [];
@@ -140,10 +149,10 @@ export class FX {
     }
     for (const d of this.deb) {
       if (k >= this.debMax) break;
-      this.e.set(d.rot.x, d.rot.y, 0); this.q.setFromEuler(this.e); this.sv.setScalar(d.s * Math.min(1, d.life * 2));
-      this.m4.compose(d.pos, this.q, this.sv); this.debMesh.setMatrixAt(k++, this.m4);
+      this.e.set(d.rot.x, d.rot.y, 0); this.q.setFromEuler(this.e); this.sv.setScalar(d.s * Math.min(1, d.life * 2)); if (d.f) this.sv.multiply(d.f);
+      this.debMesh.setColorAt(k, d.c || ROCK); this.m4.compose(d.pos, this.q, this.sv); this.debMesh.setMatrixAt(k++, this.m4);
     }
-    this.debMesh.count = k; this.debMesh.instanceMatrix.needsUpdate = true;
+    this.debMesh.count = k; if (k) { this.debMesh.instanceMatrix.needsUpdate = true; if (this.debMesh.instanceColor) this.debMesh.instanceColor.needsUpdate = true; } if (this.holeN) { this.holes.instanceMatrix.needsUpdate = true; this.holeN = 0; }
     // shockwaves
     for (const r of this.rings) {
       if (r.t >= r.max) { r.m.visible = false; continue; }
@@ -219,8 +228,22 @@ export class FX {
     for (let i = 0; i < 6; i++) { this.rand(v, 3 * size); v.y = Math.abs(v.y) * 1.8; this.c.setRGB(col[0], col[1], col[2]); this.smoke.emit(p, v, 0.7 + Math.random() * 0.5, 0.2 * size, 1.0 * size, this.c, 0.65, 3, -2); }
     for (let i = 0; i < 3; i++) { this.rand(v, 6 * size); v.y = Math.abs(v.y) * 2 + 2; this.c.setRGB(col[0] * 0.7, col[1] * 0.7, col[2] * 0.7); this.fire.points && this.smoke.emit(p, v, 0.5, 0.08 * size, 0.08 * size, this.c, 1, 0.5, -9.8); }
   }
+  // n: which way the surface faces, dir: where the bullet was going. Far strikes are drawn with less
+  impact(p, n, dir, mat, dist = 0) {
+    const H = HIT[mat] || HIT.plaster, v = this.tmp, q = dist < 45 ? 1 : dist < 110 ? 0.55 : 0.3, r = dir.dot(n) * 2, bx = dir.x - n.x * r, by = dir.y - n.y * r, bz = dir.z - n.z * r, big = dist > 60 ? 1.5 : 1, up = H.up ? 1.6 : 0; // bx..: ricochet direction
+    for (let i = 0, m = Math.ceil(H.n * q); i < m; i++) { const s = 0.8 + Math.random() * 3.2; v.set(n.x * s + (Math.random() - 0.5) * 1.4 + bx * 0.5, n.y * s + (Math.random() - 0.5) * 1.4 + up * Math.random() * 1.7, n.z * s + (Math.random() - 0.5) * 1.4 + bz * 0.5); const k = 0.85 + Math.random() * 0.25; this.c.setRGB(H.d[0] * k, H.d[1] * k, H.d[2] * k); this.smoke.emit(p, v, 0.55 + Math.random() * 0.7, 0.16 * big, (0.75 + Math.random() * 0.6) * big, this.c, 0.62, 3.4, H.up ? -1.6 : -0.25); }
+    if (H.chips && dist < 60) { const [c, f, m] = H.chips; for (let i = 0; i < m * q && this.deb.length < this.debMax; i++) { const s = 1.4 + Math.random() * 3.4; this.deb.push({ pos: p.clone().addScaledVector(n, 0.03), vel: new THREE.Vector3(n.x * s + (Math.random() - 0.5) * 2.6 + bx, n.y * s + Math.random() * 2.2 + up, n.z * s + (Math.random() - 0.5) * 2.6 + bz), rot: new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0), spin: this.rand(new THREE.Vector3(), 34), s: 0.018 + Math.random() * 0.026, life: 0.7 + Math.random() * 0.9, c: col(c), f: SHAPE[mat] || (SHAPE[mat] = new THREE.Vector3(...f)) }); } }
+    if (H.s) for (let i = 0; i < H.s * q; i++) { v.set(bx * 9 + (Math.random() - 0.5) * 9, by * 9 + (Math.random() - 0.3) * 8, bz * 9 + (Math.random() - 0.5) * 9); this.c.setRGB(1, 0.72 + Math.random() * 0.2, 0.35); this.fire.emit(p, v, 0.12 + Math.random() * 0.22, 0.09 * big, 0.03, this.c, 1, 1.5, -9); }
+    if (H.s > 5) { this.c.setRGB(1, 0.9, 0.65); this.fire.emit(p, v.set(0, 0, 0), 0.05, 0.4 * big, 0.2, this.c, 1, 0); }
+  }
+  // a bullet hole in a wall. The oldest one goes when there are too many
+  hole(p, n, mat) {
+    if (!this.holes) return; this.q.setFromUnitVectors(ZAX, n); this.sv.setScalar((mat === 'plaster' ? 0.13 : 0.075) * (0.75 + Math.random() * 0.6)); const o = this.tmp.copy(p).addScaledVector(n, 0.012 + Math.random() * 0.006); this.m4.compose(o, this.q, this.sv); const i = this.holeI = ((this.holeI === undefined ? -1 : this.holeI) + 1) % 96; this.holes.setMatrixAt(i, this.m4); this.holes.count = Math.max(this.holes.count, i + 1); this.holeN = 1;
+  }
+  // a spent case spinning out to the right. right: that direction
+  casing(p, right, big = 1) { if (this.deb.length >= this.debMax) return; this.deb.push({ pos: p.clone(), vel: new THREE.Vector3(right.x * (2 + Math.random()), 1.3 + Math.random() * 0.9, right.z * (2 + Math.random())), rot: new THREE.Vector3(0, Math.random() * 6, 0), spin: new THREE.Vector3(12 + Math.random() * 22, 16, 0), s: 0.011 * big, life: 1.6, c: col(0xd0a548), f: CASE }); }
   spark(p) { for (let i = 0; i < 4; i++) { this.rand(this.tmp, 8); this.c.setRGB(1, 0.8, 0.4); this.fire.emit(p, this.tmp, 0.15, 0.25, 0.1, this.c, 1, 2); } }
-  blood(p) { for (let i = 0; i < 5; i++) { this.rand(this.tmp, 2.5); this.c.setRGB(0.45, 0.04, 0.03); this.smoke.emit(p, this.tmp, 0.5, 0.15, 0.5, this.c, 0.9, 3, -6); } }
+  blood(p, dir) { for (let i = 0; i < 7; i++) { this.rand(this.tmp, 1.8); if (dir) this.tmp.addScaledVector(dir, 1 + Math.random() * 3); const k = 0.7 + Math.random() * 0.4; this.c.setRGB(0.42 * k, 0.05 * k, 0.04 * k); this.smoke.emit(p, this.tmp, 0.35 + Math.random() * 0.35, 0.08, 0.42, this.c, 0.8, 4, -5); } }
   muzzle(p, size = 1, dir = null, smoke = true) {
     this.c.setRGB(1, 0.78, 0.4); this.fire.emit(p, this.tmp.set(0, 0, 0), 0.045, 0.55 * size, 0.9 * size, this.c, 1, 0);
     if (dir) { this.c.setRGB(1, 0.6, 0.25); this.fire.emit(p, this.tmp.copy(dir).multiplyScalar(6), 0.04, 0.35 * size, 0.5 * size, this.c, 1, 0); }

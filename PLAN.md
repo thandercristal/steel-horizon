@@ -17,5 +17,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v0.8.1 squad enemy markers, rocket impact marker
 - [x] v0.8.2 open-air sound, wind after pause, more ammo
 - [x] v0.9 vehicles: transport truck/jeep with gun, then an armored vehicle
+- [x] v0.9.1 both vehicles at your spawn, detailed vehicle models
+- [x] v0.9.2 detailed soldiers
+- [x] v0.9.3 vehicle explosions, wrecks, smoke columns
+- [x] v0.9.4 runs cooler: 40 FPS default, map drawn in squares, simple far trees
+- [x] v0.9.5 up close: new guns, hands and reloads; hit reactions and falls; impacts by surface; ammunition points; burning wrecks hurt; orders to one man, squad smoke; new battle sounds and shouts; detailed houses and leaves near you
 - [ ] v1.0 combined arms: jets in the battle, airfield, ground attack, walk up and fly
 - [ ] later: night, rain, more maps, more jets, battle editor

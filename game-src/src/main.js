@@ -1,4 +1,6 @@
 import { aiUpdate as squadBrain } from './squadai.js';
+import { poseFall, flinch, chooseFall } from './falls.js';
+import { Bank } from './soundbank.js';
 import * as THREE from 'three';
 import './cheapshade.js';
 import { makeSoldier, poseSoldier, soldierDetail } from './models.js';
@@ -32,7 +34,7 @@ class Game {
     window.onAndroidBack = () => { if (this.mode) { this.paused ? this.quit() : this.pause(); return true; } return false; };
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t));
-    window.__game = this; window.__ai = squadBrain; window.__mk = makeSoldier; window.__pose = poseSoldier; window.__det = soldierDetail;
+    window.__game = this; window.__ai = squadBrain; window.__mk = makeSoldier; window.__pose = poseSoldier; window.__det = soldierDetail; window.__fall = poseFall; window.__fl = flinch; window.__cf = chooseFall; window.__Bank = Bank;
   }
   saveSettings() {
     localStorage.setItem('sh-settings', JSON.stringify(this.settings));

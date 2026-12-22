@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeColored } from './world.js';
 import { buildSoldier as buildDetailed } from './soldiermodel.js';
+import { poseFall, resetFall } from './falls.js';
 
 const V = (x, y) => new THREE.Vector2(x, y);
 
@@ -121,7 +122,7 @@ export function makeSoldier(team, role = 'rifleman') {
   const look = Math.floor(Math.random() * 6), key = team + role + look, src = TPL[key] || (TPL[key] = buildDetailed(team, role, look)), M = new Map();
   const copy = o => { const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : o.type === 'Group' ? new THREE.Group() : new THREE.Object3D(); c.position.copy(o.position); c.rotation.copy(o.rotation); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; M.set(o, c); for (const k of o.children) c.add(copy(k)); return c; };
   const g = copy(src), P = src.userData.parts, f = o => M.get(o); g.userData.muzzle = f(src.userData.muzzle);
-  g.userData.parts = { hips: f(P.hips), torso: f(P.torso), head: f(P.head), aim: f(P.aim), legs: P.legs.map(l => ({ leg: f(l.leg), shin: f(l.shin) })) };
+  g.userData.parts = { hips: f(P.hips), torso: f(P.torso), head: f(P.head), aim: f(P.aim), rifle: f(P.rifle), legs: P.legs.map(l => ({ leg: f(l.leg), shin: f(l.shin) })) };
   g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right';
   // the same bones carry the detailed or the simple body, whichever suits the distance
   const lk = team + role, low = LOW[lk] || (LOW[lk] = buildSoldier(team, role)), H = [], L = []; g.traverse(o => o.isMesh && H.push(o)); low.traverse(o => o.isMesh && L.push(o)); g.userData.lod = { on: true, m: H.map((m, i) => ({ m, hi: [m.geometry, m.material], lo: [L[i].geometry, L[i].material] })) }; return g;
@@ -201,7 +202,7 @@ export function buildSoldier(team, role) {
     ], shin);
     legs.push({ leg, shin });
   }
-  g.userData.parts = { hips, torso, head, aim, legs };
+  g.userData.parts = { hips, torso, head, aim, legs, rifle };
   g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right';
   return g;
 }
@@ -219,60 +220,15 @@ export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 
   P.torso.rotation.y = -Math.sin(stride) * 0.1 * amt;
   P.aim.rotation.x = aimPitch * ready + (1 - ready) * -0.55 + crouch * 0.28 + amt * 0.12;
   P.head.rotation.x = aimPitch * 0.5 + crouch * 0.2;
-  if (dead > 0) {
-    const k = Math.min(1, dead), e = k * k * (3 - 2 * k), f = s.userData.fall;
-    s.rotation.x = f === 'back' ? -e * 1.5 : -e * 0.2; s.rotation.z = f === 'left' ? e * 1.45 : f === 'right' ? -e * 1.45 : 0;
-    P.hips.position.y = 0.95 - e * 0.8; P.aim.rotation.x = -e * 0.9; P.legs[0].shin.rotation.x = e * 0.6;
-  } else {
+  if (s.userData.fell) resetFall(s);
+  if (dead > 0) poseFall(s, dead / 2.5, { lie: 'back1', kind: 'stiff', T: 0.8 });
+  else {
     s.rotation.x = 0; s.rotation.z = 0;
     if (prone > 0.01) { // flat on the belly, propped on the elbows, rifle forward
       const e = prone; s.rotation.order = 'YXZ'; s.rotation.x = -e * 1.5; P.aim.rotation.x += e * (1.28 - P.aim.rotation.x + aimPitch); P.head.rotation.x += e * 1.05; P.torso.rotation.x += e * 0.22; P.hips.position.y -= e * 0.05;
       const c = Math.sin(stride * 1.6) * 0.35 * Math.min(1, amt * 6) * e; P.legs[0].leg.rotation.x = c * 0.4; P.legs[1].leg.rotation.x = -c * 0.4; P.legs[0].leg.rotation.z = e * 0.22; P.legs[1].leg.rotation.z = -e * 0.22;
     } else { P.legs[0].leg.rotation.z = P.legs[1].leg.rotation.z = 0; }
   }
-}
-
-// ---------- First-person rifle (with hands) ----------
-export function makeViewRifle() {
-  const g = new THREE.Group();
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2c30 });
-  const mesh = (list, parent = g) => { const m = new THREE.Mesh(mergeColored(list), mat); parent.add(m); return m; };
-  const metal = 0x585c62, poly = 0x6a6e5e, dark = 0x34373c;
-  mesh([
-    { geo: bx(0.05, 0.07, 0.3, 0, 0, -0.02), color: metal },            // upper receiver
-    { geo: bx(0.046, 0.05, 0.2, 0, -0.05, 0.02), color: metal },        // lower
-    { geo: bx(0.028, 0.012, 0.42, 0, 0.041, -0.08), color: dark },      // top rail
-    { geo: bx(0.056, 0.06, 0.3, 0, 0.002, -0.31), color: poly },        // handguard
-    { geo: bx(0.06, 0.012, 0.28, 0, -0.03, -0.31), color: dark },       // handguard slots line
-    { geo: bx(0.022, 0.022, 0.2, 0, 0.004, -0.55), color: dark },       // barrel
-    { geo: bx(0.032, 0.032, 0.06, 0, 0.004, -0.66), color: dark },     // muzzle brake
-    { geo: bx(0.032, 0.085, 0.045, 0, -0.1, 0.07, -0.35), color: dark }, // pistol grip
-    { geo: bx(0.034, 0.025, 0.07, 0, -0.07, -0.0), color: dark },       // trigger guard
-    { geo: bx(0.03, 0.05, 0.16, 0, -0.01, 0.21), color: poly },         // stock tube
-    { geo: bx(0.042, 0.09, 0.08, 0, -0.02, 0.3), color: poly },         // stock
-    { geo: bx(0.012, 0.02, 0.05, 0.03, 0.02, 0.06), color: dark },      // charging handle
-  ]);
-  // magazine (separate, animated on reload)
-  const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.09); g.add(mag);
-  mesh([{ geo: bx(0.03, 0.1, 0.06, 0, -0.04, 0, 0.12), color: dark }, { geo: bx(0.031, 0.04, 0.062, 0, -0.1, 0.012, 0.25), color: dark }], mag);
-  // reflex sight: open tube so you can see through it
-  const sight = new THREE.Group(); sight.position.set(0, 0.075, -0.04); g.add(sight);
-  const tube = new THREE.CylinderGeometry(0.024, 0.024, 0.05, 16, 1, true); tube.rotateX(Math.PI / 2);
-  const ring = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: 0x1c1d20, side: THREE.DoubleSide })); sight.add(ring);
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, 0.05), new THREE.MeshLambertMaterial({ color: 0x1c1d20 })); base.position.y = -0.028; sight.add(base);
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.022, 16), new THREE.MeshBasicMaterial({ color: 0x7fb0ff, transparent: true, opacity: 0.08, depthWrite: false })); lens.position.z = -0.02; sight.add(lens);
-  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 10), new THREE.MeshBasicMaterial({ color: 0xff2a20, depthTest: false })); dot.position.z = -0.024; dot.renderOrder = 5; sight.add(dot);
-  // hands & sleeves
-  const glove = 0x3a352e, sleeve = 0x55603f;
-  mesh([
-    { geo: limb(P3(0.09, -0.16, 0.36), P3(0.02, -0.11, 0.1), 0.04), color: sleeve },   // right forearm
-    { geo: new THREE.SphereGeometry(0.036, 8, 6).scale(1, 0.9, 1.3).translate(0.005, -0.095, 0.07), color: glove },
-    { geo: limb(P3(-0.13, -0.2, 0.05), P3(-0.02, -0.05, -0.3), 0.042), color: sleeve }, // left forearm
-    { geo: new THREE.SphereGeometry(0.038, 8, 6).scale(1.1, 0.9, 1.4).translate(-0.012, -0.04, -0.33), color: glove },
-  ]);
-  g.userData.muzzle = new THREE.Object3D(); g.userData.muzzle.position.set(0, 0.004, -0.7); g.add(g.userData.muzzle);
-  g.userData.mag = mag; g.userData.sight = sight; g.userData.sightY = 0.075;
-  return g;
 }
 
 // ---------- Simple building ----------
