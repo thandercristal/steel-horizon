@@ -54,8 +54,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b141d; fon
   text-shadow: 0 2px 14px rgba(0,0,0,.7); opacity: 0; transition: opacity .25s, transform .25s; pointer-events: none; white-space: nowrap; }
 .msg.show { opacity: 1; transform: translate(-50%, 0); }
 .msg.good { color: var(--mint); } .msg.bad { color: #ff6a5a; }
-.feed { position: fixed; top: 64px; left: 16px; z-index: 20; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
-.kf { font-size: 13px; padding: 4px 10px; border-radius: 8px; background: rgba(0,0,0,.4); animation: kf 4s forwards; }
+.feed { position: fixed; bottom: 92px; left: 50%; transform: translateX(-50%); align-items: center; flex-direction: column-reverse !important; z-index: 20; display: flex; flex-direction: column; gap: 4px; pointer-events: none; }
+.kf { font-size: 12px; padding: 3px 10px; white-space: nowrap; border-radius: 8px; background: rgba(0,0,0,.4); animation: kf 4s forwards; }
 @keyframes kf { 0% { opacity: 0; transform: translateX(-10px); } 8% { opacity: 1; transform: none; } 85% { opacity: 1; } 100% { opacity: 0; } }
 .hitmark { position: fixed; left: 50%; top: 50%; width: 0; height: 0; z-index: 21; opacity: 0; pointer-events: none; }
 .hitmark.show { opacity: 1; }
@@ -103,6 +103,33 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b141d; fon
 .ground .crouch { right: 140px; bottom: 124px; width: 62px; height: 62px; font-size: 10px; }
 .ground .nade { right: 236px; bottom: 30px; width: 56px; height: 56px; font-size: 11px; }
 .ground .pause { left: 12px; top: 12px; }
+.ground .squad { left: 64px; top: 12px; }
+.ground .order { display: none; width: 74px; height: 46px; border-radius: 12px; font-size: 12px; flex-direction: column; line-height: 1.1; }
+.ground .order small { font-size: 9px; opacity: .7; font-weight: 600; }
+.ground.sqopen .order { display: flex; }
+.ground .o1 { left: calc(50% - 124px); top: 50px; } .ground .o2 { left: calc(50% - 37px); top: 50px; } .ground .o3 { left: calc(50% + 50px); top: 50px; }
+.ground .revive2 { display: none; right: 40px; bottom: 260px; width: 84px; height: 84px; font-size: 11px; text-align: center; border-color: rgba(125,255,178,.8); line-height: 1.15; }
+.ground.canrevive .revive2 { display: flex; }
+.ground .giveup { display: none; right: 24px; bottom: 175px; }
+.ground.downed .giveup { display: flex; }
+.ground.downed .btn:not(.giveup):not(.pause) { opacity: .25; pointer-events: none; }
+.kf.radio { background: rgba(20,60,40,.55); border-left: 3px solid var(--mint); }
+.roster { position: absolute; left: 12px; top: 74px; font-size: 11px; color: #fff; display: flex; flex-direction: column; gap: 3px; opacity: .9; }
+.roster .ord { font-weight: 800; letter-spacing: .1em; color: var(--mint); font-size: 10px; }
+.roster .rm i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #7dd3ff; margin-right: 6px; }
+.roster .rm.down { color: #ffb36b; } .roster .rm.down i { background: #ff8a3d; animation: blink .8s steps(2) infinite; }
+.roster .rm.medic i { background: #7dffb2; }
+.downbox { position: absolute; left: 50%; top: 38%; transform: translateX(-50%); text-align: center; color: #fff; }
+.downbox b { display: block; font-size: 26px; letter-spacing: .3em; color: #ff6a5a; }
+.downbox span { font-size: 14px; opacity: .9; }
+.revbar { position: absolute; left: 50%; top: 62%; width: 180px; height: 8px; transform: translateX(-50%); background: rgba(255,255,255,.15); border-radius: 6px; overflow: hidden; }
+.revbar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--mint); }
+.revbar span { position: absolute; top: 12px; left: 0; right: 0; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: .2em; color: var(--mint); }
+.cmk { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.cmk::before { content: ""; position: absolute; left: -7px; top: -7px; width: 12px; height: 12px; border: 2px solid #ff5a4a; transform: rotate(45deg); }
+.cmk span { position: absolute; left: -20px; top: -24px; width: 40px; text-align: center; font-size: 10px; font-weight: 800; color: #ff8a7a; }
+.cmk.ord::before { border-color: var(--mint); border-radius: 50%; transform: none; }
+.cmk.ord span { color: var(--mint); }
 
 /* ---------- HUD (shared) ---------- */
 .hud { position: fixed; inset: 0; z-index: 9; pointer-events: none; color: var(--hud); text-shadow: 0 0 6px rgba(0,0,0,.6); }

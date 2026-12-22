@@ -104,6 +104,12 @@ export class Input {
       crouch: new Button(G, 'crouch', 'CROUCH'),
       nade: new Button(G, 'nade', 'NADE'),
       pause: new Button(G, 'pause small', '❚❚'),
+      squad: new Button(G, 'squad small', 'SQUAD'),
+      oFollow: new Button(G, 'order o1', 'FOLLOW'),
+      oHold: new Button(G, 'order o2', 'HOLD'),
+      oMove: new Button(G, 'order o3', 'MOVE<br><small>to aim</small>'),
+      revive: new Button(G, 'revive2', 'HOLD TO<br>REVIVE'),
+      giveup: new Button(G, 'giveup small', 'Give up & respawn'),
     };
 
     // ---- keyboard (desktop testing)

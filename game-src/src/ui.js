@@ -69,7 +69,10 @@ export class UI {
       <p><b>CAM</b> switches chase / cockpit / far view. <b>TGT</b> picks the next target. In tilt mode, <b>LEVEL</b> sets the current phone angle as straight-and-level.</p>
       <h3>Ground</h3>
       <p><b>Left stick</b> moves (push it all the way forward to sprint). <b>Drag the right side</b> to look. <b>FIRE</b> shoots (there's a second fire button on the left), <b>AIM</b> aims down the sights, <b>R</b> reloads, <b>NADE</b> throws a grenade.</p>
-      <p>Enemies take cover, flank and throw grenades. Stay low behind walls, let your squad help, and watch the minimap: red dots are enemies your squad has spotted.</p>`);
+      <p>Enemies move as squads: one team covers while the other advances, they flank stalled fights and throw grenades. Stay low behind walls and listen — you hear distant shots late, and close rounds crack past you.</p>
+      <h3>Your squad</h3>
+      <p>Tap <b>SQUAD</b> for orders: <b>FOLLOW</b> (stay with you), <b>HOLD</b> (dig in where you're standing) or <b>MOVE</b> (go where you're aiming). They call out contacts with direction and distance, and spotted enemies get a red marker.</p>
+      <p><b>Wounded:</b> a soldier can go down instead of dying. Squadmates run over and patch each other — and you — up. Kneel next to a wounded squadmate and hold <b>REVIVE</b>. If you're down, wait for a medic or tap <b>Give up</b> to respawn.</p>`);
     el('div', 'mbtn wide', m, 'Back').onclick = back;
   }
 
@@ -86,7 +89,8 @@ export class UI {
 
   // ---------- transient ----------
   message(text, dur = 2, kind = '') { this.msg.textContent = text; this.msg.className = 'msg show ' + kind; this.msgT = dur; }
-  killfeed(text) { const e = el('div', 'kf', this.feed, text); setTimeout(() => e.remove(), 4000); while (this.feed.children.length > 4) this.feed.firstChild.remove(); }
+  callout(text) { const e = el('div', 'kf radio', this.feed, text); setTimeout(() => e.remove(), 4500); while (this.feed.children.length > 3) this.feed.firstChild.remove(); }
+  killfeed(text) { const e = el('div', 'kf', this.feed, text); setTimeout(() => e.remove(), 4000); while (this.feed.children.length > 3) this.feed.firstChild.remove(); }
   hitmark(head) { this.hit.className = 'hitmark show' + (head ? ' head' : ''); clearTimeout(this._ht); this._ht = setTimeout(() => this.hit.className = 'hitmark', 120); }
   damageDir(dir, yaw) {
     const a = Math.atan2(dir.x, dir.z) - yaw; // direction the bullet travelled
@@ -184,9 +188,12 @@ export class UI {
       <div class="ghp"><div class="ghpfill" data-k="hp"></div></div>
       <div class="score" data-k="score"></div>
       <div class="reload" data-k="reload">RELOADING</div>
+      <div class="roster" data-k="roster"></div>
+      <div class="downbox" data-k="down"><b>WOUNDED</b><span data-k="downtxt"></span></div>
+      <div class="revbar" data-k="rev"><i data-k="revfill"></i><span>REVIVING</span></div>
       <div class="vignette" data-k="vig"></div><div class="suppfx" data-k="supp"></div>`;
     const q = k => h.querySelector(`[data-k="${k}"]`);
-    const SUP = q('supp'), X = q('x'), strip = q('strip'), ammo = q('ammo'), res = q('res'), nades = q('nades'), hp = q('hp'), score = q('score'), rel = q('reload'), vig = q('vig');
+    const ROS = q('roster'), DOWN = q('down'), DTXT = q('downtxt'), REV = q('rev'), REVF = q('revfill'), mpool = [], SUP = q('supp'), X = q('x'), strip = q('strip'), ammo = q('ammo'), res = q('res'), nades = q('nades'), hp = q('hp'), score = q('score'), rel = q('reload'), vig = q('vig');
     // compass strip
     let sh = ''; for (let d = -360; d <= 720; d += 15) { const n = ((d % 360) + 360) % 360; const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n]; sh += `<span class="${lab ? 'cdl' : n % 45 === 0 ? 'mid' : ''}">${lab || (n % 45 === 0 ? n : '·')}</span>`; }
     strip.innerHTML = sh;
@@ -195,7 +202,7 @@ export class UI {
     return {
       set: s => {
         const sp = Math.min(60, s.spread);
-        X.style.setProperty('--s', sp + 'px'); X.style.opacity = s.ads ? 0 : 1; X.style.display = s.dead ? 'none' : '';
+        X.style.setProperty('--s', sp + 'px'); X.style.opacity = s.ads ? 0 : 1; X.style.display = s.dead || s.downed ? 'none' : '';
         strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
         setText(ammo, s.ammo); setText(res, '/ ' + s.reserve); ammo.classList.toggle('low', s.ammo <= 6);
         setText(nades, '● '.repeat(s.nades).trim());
@@ -204,8 +211,22 @@ export class UI {
         rel.style.opacity = s.reloading ? 1 : 0;
         vig.style.opacity = s.dead ? 0.85 : Math.max(0, (60 - s.hp) / 60) * 0.8;
         SUP.style.opacity = Math.min(0.9, s.supp * 1.1);
+        DOWN.style.display = s.downed ? '' : 'none';
+        if (s.downed) setText(DTXT, s.beingRevived ? 'Being patched up…' : `Bleeding out — ${s.bleed}s. Hang on, help is coming.`);
+        if (s.downed) vig.style.opacity = 0.75;
+        REV.style.display = s.revProg > 0 ? '' : 'none'; REVF.style.width = Math.round(s.revProg * 100) + '%';
+        const rh = `<div class="ord">SQUAD · ${s.order.toUpperCase()}</div>` + s.roster.map(r => `<div class="rm ${r.state}"><i></i>${r.name}${r.state === 'down' ? ' — WOUNDED' : r.state === 'medic' ? ' — medic' : ''}</div>`).join('');
+        if (ROS._h !== rh) { ROS._h = rh; ROS.innerHTML = rh; }
       },
       radar: (blips, yaw) => radar(blips, yaw, ['#7dd3ff', '#ff5a5a', '#ffd166']),
+      markers: list => {
+        while (mpool.length < list.length) mpool.push(el('div', 'cmk', h, '<span></span>'));
+        mpool.forEach((m, i) => {
+          const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; }
+          m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : '');
+          m.style.transform = `translate(${t.x}px,${t.y}px)`; const tx = t.d + 'm'; if (m.firstChild._v !== tx) { m.firstChild._v = tx; m.firstChild.textContent = tx; }
+        });
+      },
       remove: () => h.remove(),
     };
   }

@@ -187,6 +187,7 @@ export class Audio {
   launch() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.5, 0, 0.5, at), at, { dur: 0.7, freq: 2400, q: 0.3, type: 'highpass', gain: 1, attack: 0.03, decay: 0.8, sweepTo: 700 }); }
   flare() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.3, 0, 0.1, at), at, { dur: 0.04, freq: 3200, q: 1, gain: 1, decay: 0.12 }); }
   hit() { this.beep(1900, 0.035, 0.11, 'triangle'); }
+  radio() { if (!this.ctx) return; const at = this.t, o = this.out(0.18, 0, 0, at); this.nburst(o, at, { dur: 0.05, freq: 2200, q: 1.5, gain: 1, decay: 0.03 }); this.osc(o, at + 0.06, { f0: 1400, f1: 1400, dur: 0.04, gain: 0.5, type: 'square' }); }
   hurt() { if (!this.ctx) return; const at = this.t, o = this.out(0.7, 0, 0, at); this.osc(o, at, { f0: 110, f1: 40, dur: 0.18, gain: 1 }); this.nburst(o, at, { dur: 0.02, freq: 400, q: 0.8, gain: 0.6, decay: 0.15, type: 'lowpass' }); }
   click() { this.beep(700, 0.025, 0.12, 'square'); }
   mag(out) { if (!this.ctx) return; const at = this.t, o = this.out(0.5, 0.15, 0.05, at); this.nburst(o, at, { dur: 0.01, freq: out ? 1300 : 2200, q: 3, gain: 1, decay: 0.05 }); this.nburst(o, at + 0.05, { dur: 0.008, freq: out ? 900 : 3000, q: 4, gain: 0.7, decay: 0.04 }); }
