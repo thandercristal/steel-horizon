@@ -9,8 +9,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const CONQUEST = {
   valley: { view: 455, base: [[-30, 385], [-45, -405]], points: [['A', 'West farm', -330, 160, 36, 0], ['B', 'Hamlet', -268, -258, 36, 1], ['C', 'Town', 0, 10, 38, -1], ['D', 'East farm', 300, 230, 36, 0], ['E', 'Outpost', 200, -288, 34, 1]],
     links: ['0A', '0D', 'AB', 'AC', 'DC', 'DE', 'CB', 'CE', 'B1', 'E1'] }, // which places touch: only places next to land you hold can be taken
-  alps: { view: 2048, base: [[-1640, 262], [1828, -112]], points: [['A', 'Lower farms', -1010, 374, 40, 0], ['B', 'Sawmill', -990, -346, 40, 0], ['C', 'West bridge', -770, 86, 38, 0], ['D', 'Chapel hill', -440, 264, 34, 0], ['E', 'Quarry', -236, -598, 38, 0], ['F', 'The village', 60, -196, 44, -1], ['G', 'Castle ruin', 352, -262, 34, 1], ['H', 'Forest camp', 625, 392, 40, 1], ['I', 'East bridge', 860, 21, 38, 1], ['J', 'Alpine farms', 1190, -276, 42, 1], ['K', 'Timber yard', 1440, 302, 40, 1]],
-    links: ['0A', 'AC', 'AD', 'BC', 'BE', 'CD', 'CF', 'DF', 'EF', 'DH', 'EG', 'FG', 'FH', 'FI', 'GJ', 'GI', 'HI', 'HK', 'IJ', 'IK', 'J1', 'K1'] },
+  alps: { view: 625, base: [[-472, 172], [596, -120]], points: [['A', 'Sawmill', -430, -132, 38, 0], ['B', 'West bridge', -225, 95, 36, 0], ['C', 'The village', 0, 12, 38, -1], ['D', 'Castle ruin', 243, 92, 32, -1], ['E', 'Forest camp', 480, 235, 38, 1], ['F', 'Alpine farms', 405, -186, 38, 1]],
+    links: ['0A', '0B', 'AB', 'AC', 'BC', 'CD', 'CF', 'DE', 'DF', 'EF', 'E1', 'F1'] },
   town: { view: 235, base: [[-25, 200], [45, -200]], points: [['A', 'West end', -80, -2, 28, -1], ['B', 'Square', 0, 10, 28, -1], ['C', 'East end', 80, 0, 28, -1]] },
 };
 

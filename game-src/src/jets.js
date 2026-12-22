@@ -85,7 +85,7 @@ export class AirWar {
     // what the flight code asks of its world
     this.dragK = 2.15e-4; this.floor = 170; this.range = 2900; this.ceiling = 2400; this.bullets = []; this.missiles = []; this.flares = []; this.planes = []; this.pilots = []; this.bombs = []; this.queue = []; this.kills = 0;
     this.strip = M.map.strip; this.valley = !!M.map.far; if (this.valley) { this.range = 3300; this.ceiling = 3000; } this.outer = M.map.far || this.land(M.map.hf); const inT = M.terrain, outT = this.outer; this.terrain = this.valley ? M.map.far : { height: (x, z) => Math.abs(x) <= H2 && Math.abs(z) <= H2 ? inT.height(x, z) : outT.height(x, z) };
-    this.tracers = new Tracers(140, 0xffd27a, 0.16); this.scene.add(this.tracers.mesh); this.camPos = V(); this.camMode = 0; this.ac = null; this.lockT = 0; this.lockTarget = null; this.selTarget = null; this.alt = 0; this.fogK = 0; this.fog0 = [this.scene.fog.near, this.scene.fog.far]; this.fogFar = this.valley && M.setup.time !== 'fog' ? 9500 : M.setup.time === 'fog' ? 1700 : M.setup.time === 'sunset' ? 5200 : 6400;
+    this.tracers = new Tracers(140, 0xffd27a, 0.16); this.scene.add(this.tracers.mesh); this.camPos = V(); this.camMode = 0; this.ac = null; this.lockT = 0; this.lockTarget = null; this.selTarget = null; this.alt = 0; this.fogK = 0; this.fog0 = [this.scene.fog.near, this.scene.fog.far]; this.fogFar = this.valley && M.setup.time !== 'fog' ? M.map.airFog : M.setup.time === 'fog' ? 1700 : M.setup.time === 'sunset' ? 5200 : 6400;
     for (const z of [-7.8, 7.8]) this.park(M.map.park, this.strip.rz + z); const S = { easy: 0.1, normal: 0.35, hard: 0.65 }[M.setup.skill]; this.many = M.setup.jets === 2; this.quiet = M.setup.jets === 3; this.next = this.quiet ? Infinity : this.many ? rnd(35, 60) : rnd(70, 110); this.radioAt = 0; this.calls = []; this.skill = [0.45, S];
   }
   get camera() { return this.M.camera; }
@@ -113,7 +113,7 @@ export class AirWar {
   }
 
   // ---------- your jets on the runway ----------
-  park(x, z) { const a = new Aircraft(this, 'player', false, 0); a.place(V(x, this.terrain.height(x, z) + 1.76, z), -Math.PI / 2, 0); a.grounded = true; a.parked = true; a.home = [x, z]; a.inp.throttle = 0; a.mesh.userData.gear.visible = true; a.seat = { jet: true, ac: a, vehicle: true, name: 'Jet', team: 0, seats: {} }; this.planes.push(a); return a; }
+  park(x, z) { const a = new Aircraft(this, 'player', false, 0); a.place(V(x, this.terrain.height(x, z) + 1.76, z), this.M.map.parkYaw ?? -Math.PI / 2, 0); a.grounded = true; a.parked = true; a.home = [x, z]; a.inp.throttle = 0; a.mesh.userData.gear.visible = true; a.seat = { jet: true, ac: a, vehicle: true, name: 'Jet', team: 0, seats: {} }; this.planes.push(a); return a; }
   near(p) { let b = null, bd = 5.2; for (const a of this.planes) if (a.parked && !a.dead) { const d = Math.min(flat(a.pos, p), Math.hypot(a.pos.x + a.fwd.x * 4 - p.x, a.pos.z + a.fwd.z * 4 - p.z)); if (d < bd && Math.abs(a.pos.y - p.y) < 4) { bd = d; b = a; } } return b && b.seat; }
   shove(p, r) { for (const a of this.planes) if (a.parked && (a.pos.x - p.x) ** 2 + (a.pos.z - p.z) ** 2 < 90) for (const k of [5, 3, 1, -1, -3, -5, -7]) { const dx = p.x - a.pos.x - a.fwd.x * k, dz = p.z - a.pos.z - a.fwd.z * k, d = Math.hypot(dx, dz), m = 0.95 + r; if (d < m && d > 1e-4 && p.y < a.pos.y + 1) { p.x += dx / d * (m - d); p.z += dz / d * (m - d); } } }
   enter(s) {

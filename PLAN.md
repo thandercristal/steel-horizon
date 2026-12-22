@@ -35,3 +35,7 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - `hider.js`: leaves out houses and forest squares nobody can see, on both big maps. Far soldiers think in bigger steps.
 - `kit.js`: houses, airfield and grass shared by both big maps. Short battles: Forest and Alps.
 - Waiting for a yes from the player: Israeli army as a choice, night and rain, more jets, battle editor.
+
+## v1.3.1 Mountain pass (38): done
+- The 4 km valley heated the phone. `alps.js` is now a 1.4 x 1 km pass with two wooded spurs that close the view: 6 places, about 19,000 trees, simple mountains behind. Draws about a third less than Farm country.
+- River banks: nobody stands in deep water any more.

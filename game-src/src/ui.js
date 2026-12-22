@@ -26,7 +26,7 @@ export class UI {
     const S = this.game.settings, g = S.groundSetup, a = S.airSetup, p = this.plate();
     el('div', 'title', p, 'Steel<br>Horizon');
     const mode = (name, desc, fn) => { el('div', 'mode', p, `<b>${name}</b><span>${desc}</span>`).onclick = fn; };
-    mode('Ground battle', g.type === 'conquest' ? `Conquest, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${g.cmap === 'town' ? 'town' : g.cmap === 'alps' ? 'Austrian valley' : 'farm country'}` : `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
+    mode('Ground battle', g.type === 'conquest' ? `Conquest, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${g.cmap === 'town' ? 'town' : g.cmap === 'alps' ? 'mountain pass' : 'farm country'}` : `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
     mode('Air battle', `${a.wingmen + 1} against ${a.enemies}${a.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('air'));
     mode('Free flight', 'Take off and go anywhere', () => this.game.start('free'));
     const l = el('div', 'links', p), home = () => this.mainMenu();
@@ -59,7 +59,7 @@ export class UI {
     const fill = () => {
       box.innerHTML = '';
       const cq = ground && S.type === 'conquest'; if (ground) row('Battle type', 'type', [['conquest', 'Conquest'], ['battle', 'One battle'], ['waves', 'Waves']]);
-      if (cq) { row('Where', 'cmap', [['alps', 'Austrian valley'], ['valley', 'Farm country'], ['town', 'Town']]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
+      if (cq) { row('Where', 'cmap', [['alps', 'Mountain pass'], ['valley', 'Farm country'], ['town', 'Town']]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
       if (ground && !cq) row('Where', 'map', [['town', 'Town'], ['farms', 'Farms'], ['ridge', 'Ridge'], ['pines', 'Forest'], ['alpvillage', 'Alps'], ['village', 'Desert']]);
       if (!ground) row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
       if (cq) { /* rows above */ } else if (ground) {
@@ -224,8 +224,8 @@ export class UI {
   // ---------- map screen ----------
   // o: {map, view, spawn, state() → {points, base, me, units, tickets, wait}, done(id)}
   mapScreen(o) {
-    const h = el('div', 'mapscr', this.root), box = el('div', 'mapbox', h), c = el('canvas', '', box), g = c.getContext('2d'), side = el('div', 'mapside', h), wide = o.map.sizeZ && o.map.sizeZ < o.map.size, N = c.width = wide ? 1700 : 760, vz = wide ? 780 : o.view, k = N / (2 * o.view), NZ = c.height = Math.round(2 * vz * k), X = v => (v + o.view) * k, Z = v => (v + vz) * k; document.body.classList.add('mapopen'); if (wide) h.classList.add('wide');
-    const head = el('div', 'maph', side, o.spawn ? 'Where do you go in?' : 'Battle map'); const list = el('div', 'maplist', side), foot = el('div', 'mapfoot', side), go = el('div', 'cta', foot, o.spawn ? 'Go' : 'Back to the fight'), rows = {}, pins = {}, col = ['#8cc8f5', '#ff8068', '#eef1ee']; let sel = null, last = 0;
+    const h = el('div', 'mapscr', this.root), box = el('div', 'mapbox', h), c = el('canvas', '', box), g = c.getContext('2d'), side = el('div', 'mapside', h), vz = Math.min(o.view, (o.map.sizeZ || o.map.size) / 2 - 12), flat = vz < o.view, N = c.width = flat ? 920 : 760, k = N / (2 * o.view), NZ = c.height = Math.round(2 * vz * k), X = v => (v + o.view) * k, Z = v => (v + vz) * k; document.body.classList.add('mapopen'); if (flat) { h.classList.add('flat'); box.style.width = 100 * o.view / vz + 'vh'; }
+    el('div', 'maph', side, o.spawn ? 'Where do you go in?' : 'Battle map'); const list = el('div', 'maplist', side), foot = el('div', 'mapfoot', side), go = el('div', 'cta', foot, o.spawn ? 'Go' : 'Back to the fight'), rows = {}, pins = {}, col = ['#8cc8f5', '#ff8068', '#eef1ee']; let sel = null, last = 0;
     const s0 = o.state(), pick = id => { if (!o.spawn) return; const q = s0.points.find(p => p.id === id); if (q && !o.state().points.find(p => p.id === id).ok) return; sel = id; draw(true); };
     const all = o.spawn ? [{ id: 'base', name: 'Base', x: s0.base.x, z: s0.base.z }, ...(s0.air ? [{ id: 'air', name: 'Airfield, jets', x: s0.air.x, z: s0.air.z }] : []), ...s0.points] : s0.points;
     for (const q of all) { const r = rows[q.id] = el('div', 'maprow', list, `<b>${q.id === 'base' || q.id === 'air' ? '' : q.id}</b><span>${q.name}</span><em></em>`); r.onclick = () => pick(q.id); const p = pins[q.id] = el('div', 'pin', box, q.id === 'base' ? 'Base' : q.id === 'air' ? 'Jets' : q.id); p.style.left = X(q.x) / N * 100 + '%'; p.style.top = Z(q.z) / NZ * 100 + '%'; p.onclick = () => pick(q.id); }
@@ -233,13 +233,12 @@ export class UI {
     go.onclick = () => o.done(sel);
     const bg = document.createElement('canvas'); bg.width = N; bg.height = NZ; { const b = bg.getContext('2d'), im = o.map.img, q = im.width / o.map.size; b.drawImage(im, (o.map.size / 2 - o.view) * q, ((o.map.sizeZ || o.map.size) / 2 - vz) * q, 2 * o.view * q, 2 * vz * q, 0, 0, N, NZ); b.fillStyle = 'rgba(238,241,238,.9)'; for (const w of o.map.prints) b.fillRect(X(w.x0), Z(w.z0), Math.max(1.5, (w.x1 - w.x0) * k), Math.max(1.5, (w.z1 - w.z0) * k)); }
     const draw = force => {
-      const now = performance.now(); if (!force && now - last < 200) return; last = now; const s = o.state(); g.drawImage(bg, 0, 0); if (o.front) { o.front.land(g, X, Z, k); o.front.line(g, X, Z, wide ? 4.5 : 3.2); }
+      const now = performance.now(); if (!force && now - last < 200) return; last = now; const s = o.state(); g.drawImage(bg, 0, 0); if (o.front) { o.front.land(g, X, Z, k); o.front.line(g, X, Z, 3.2); }
       for (const q of s.points) { g.lineWidth = 4; g.strokeStyle = col[q.owner < 0 ? 2 : q.owner]; g.beginPath(); g.arc(X(q.x), Z(q.z), q.r * k, 0, 7); g.stroke(); g.globalAlpha = 0.22; g.fillStyle = g.strokeStyle; g.fill(); g.globalAlpha = 1; }
       for (const u of s.units) { g.fillStyle = col[u.team]; g.strokeStyle = '#182024'; g.lineWidth = 1.5; g.beginPath(); if (u.v) g.rect(X(u.x) - 9, Z(u.z) - 6, 18, 12); else g.arc(X(u.x), Z(u.z), 5.5, 0, 7); g.fill(); g.stroke(); }
-      if (s.me) { g.save(); g.translate(X(s.me.x), Z(s.me.z)); g.rotate(-s.me.yaw); if (wide) g.scale(1.5, 1.5); g.fillStyle = '#f6b91a'; g.strokeStyle = '#182024'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -15); g.lineTo(-10, 11); g.lineTo(0, 6); g.lineTo(10, 11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
-      if (o.spawn && (!sel || (sel !== 'base' && sel !== 'air' && !s.points.find(p => p.id === sel).ok))) { const ok = s.points.filter(p => p.ok); sel = ok.length ? ok.sort((a, b) => wide ? b.x - a.x : Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0].id : 'base'; }
-      for (const q of all) { const p = s.points.find(v => v.id === q.id), ow = p ? p.owner : 0, st = !p ? 'Always free' : p.fight ? 'Fighting' : p.lock && !o.spawn ? 'Behind their line' : p.owner === 0 ? (o.spawn && !p.ok ? 'Enemies near' : 'Ours') : p.owner === 1 ? 'Enemy' : 'Nobody'; const cls = ' o' + ow + (o.spawn && sel === q.id ? ' sel' : '') + (o.spawn && p && !p.ok ? ' no' : '') + (p && p.lock ? ' lk' : ''); rows[q.id].className = 'maprow' + cls; setText(rows[q.id].lastChild, st); pins[q.id].className = 'pin' + cls; if (wide && sel === q.id) setText(head, q.name); }
-      if (wide && !o.spawn) setText(head, `You hold ${s.points.filter(p => p.owner === 0).length}, they hold ${s.points.filter(p => p.owner === 1).length}`);
+      if (s.me) { g.save(); g.translate(X(s.me.x), Z(s.me.z)); g.rotate(-s.me.yaw); g.fillStyle = '#f6b91a'; g.strokeStyle = '#182024'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -15); g.lineTo(-10, 11); g.lineTo(0, 6); g.lineTo(10, 11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+      if (o.spawn && (!sel || (sel !== 'base' && sel !== 'air' && !s.points.find(p => p.id === sel).ok))) { const ok = s.points.filter(p => p.ok); sel = ok.length ? ok.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0].id : 'base'; }
+      for (const q of all) { const p = s.points.find(v => v.id === q.id), ow = p ? p.owner : 0, st = !p ? 'Always free' : p.fight ? 'Fighting' : p.lock && !o.spawn ? 'Behind their line' : p.owner === 0 ? (o.spawn && !p.ok ? 'Enemies near' : 'Ours') : p.owner === 1 ? 'Enemy' : 'Nobody'; const cls = ' o' + ow + (o.spawn && sel === q.id ? ' sel' : '') + (o.spawn && p && !p.ok ? ' no' : '') + (p && p.lock ? ' lk' : ''); rows[q.id].className = 'maprow' + cls; setText(rows[q.id].lastChild, st); pins[q.id].className = 'pin' + cls; }
       if (o.spawn) { setText(go, s.wait > 0 ? 'Go in ' + Math.ceil(s.wait) : 'Go'); go.classList.toggle('wait', s.wait > 0); }
     };
     draw(true); return { tick: () => draw(false), remove: () => { document.body.classList.remove('mapopen'); h.remove(); } };
