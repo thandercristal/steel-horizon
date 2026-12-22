@@ -22,5 +22,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v0.9.3 vehicle explosions, wrecks, smoke columns
 - [x] v0.9.4 runs cooler: 40 FPS default, map drawn in squares, simple far trees
 - [x] v0.9.5 up close: new guns, hands and reloads; hit reactions and falls; impacts by surface; ammunition points; burning wrecks hurt; orders to one man, squad smoke; new battle sounds and shouts; detailed houses and leaves near you
+- [x] v0.9.6-0.9.9 old sounds back (no bolt clack), soft footsteps, bullets follow the sight, heavy vehicle guns, stock out of view when aiming
+- [ ] v0.10 bodycam feel, from the soldier's EYES (not the chest): gun moves before the view, weight when turning/stopping, steps, landing, breathing, hits. Setting: Off / Light / Full
 - [ ] v1.0 combined arms: jets in the battle, airfield, ground attack, walk up and fly
+- [ ] small: better parked cars
 - [ ] later: night, rain, more maps, more jets, battle editor
