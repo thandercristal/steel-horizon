@@ -51,6 +51,31 @@ class Strike extends Pilot {
   leave() { this.st = 'out'; this.t = 9; this.n = 0; this.last = 1e9; if (Math.random() < 0.6) this.ac.dropFlares(); }
 }
 Strike.prototype.n = 0; Strike.prototype.last = 1e9;
+// a jet called over the radio: straight in along the line you drew, once, and home
+export const RADIO = { delay: 5, away: 2250, wait: 150, waitMany: 90, bombs: 4, bombLen: 54, gunLen: 80 };
+class OnCall extends Strike {
+  constructor(ac, war, call) { super(ac, 0.9, war); this.call = call; this.st = 'call'; this.shot = 0; this.k = 0; this.stay = 200; }
+  plan(dt, W, want) {
+    if (this.st === 'home') return super.plan(dt, W, want); const a = this.ac, C = this.call, T = C.pos, d = C.dir; this.low = true; this.t -= dt;
+    if (this.st === 'out') { want.set(a.fwd.x, 0.55, a.fwd.z).normalize(); if (this.t <= 0) this.st = 'home'; return { throttle: 1 }; }
+    const rx = T.x - a.pos.x, rz = T.z - a.pos.z, along = rx * d.x + rz * d.z, side = rx * d.z - rz * d.x; // how far to go, and how far off the line
+    if (along < -150) { this.done(C.kind === 'bomb' ? this.shot > 0 : this.k > 0); return { throttle: 1 }; }
+    if (C.kind === 'bomb') {
+      const s = clamp(side / 420, -0.5, 0.5); want.set(d.x + d.z * s, clamp((T.y + 185 - a.pos.y) / 420, -0.3, 0.25), d.z - d.x * s).normalize(); const h = this.war.fall(a); this.drop -= dt;
+      if (h) { const l = (T.x - h.x) * d.x + (T.z - h.z) * d.z, at = RADIO.bombLen / 2 - this.shot * RADIO.bombLen / (RADIO.bombs - 1); if (l <= at && this.drop <= 0) { if (!this.shot) this.war.say('Bombs away!'); this.drop = 0.05; this.war.release(a); this.aimBomb(this.war.bombs[this.war.bombs.length - 1], this.shot); if (++this.shot >= RADIO.bombs) this.done(true); } }
+      return { throttle: a.speed > 160 ? 0.4 : 0.75 };
+    }
+    const u = (this.k - 0.5) * RADIO.gunLen, x = T.x + d.x * u, z = T.z + d.z * u, D = Math.hypot(x - a.pos.x, z - a.pos.z), y = this.war.terrain.height(x, z); if (D > 1150) { const s = clamp(side / 420, -0.5, 0.5); want.set(d.x + d.z * s, clamp((T.y + 330 - a.pos.y) / 420, -0.3, 0.25), d.z - d.x * s).normalize(); return { throttle: 0.6 }; }
+    want.set(x - a.pos.x, y + 0.5 + D * D * 3.7e-6 - a.pos.y, z - a.pos.z).normalize(); const on = this.k > 0 || (D < 960 && a.fwd.angleTo(want) < 0.016); if (on) { if (!this.k) this.war.say('Guns, guns, guns!'); this.k += dt / 2; if (this.k >= 1 || a.pos.y - y < 95) { this.done(true); return { throttle: 1 }; } } return { throttle: a.speed > 150 ? 0.3 : 0.6, fire: on };
+  }
+  // his hands are better than the autopilot's: every bomb and burst goes where the mark says, give or take a few metres
+  update(dt, W) {
+    const a = this.ac, B = this.war.bullets, n = B.length, C = this.call; super.update(dt, W); if (C.kind !== 'gun' || B.length === n) return; const b = B[n]; B.push(Object.assign({}, b, { pos: b.pos.clone(), prev: b.prev.clone(), vel: b.vel.clone(), tracer: false }));
+    for (let i = n; i < B.length; i++) { const u = (this.k - 0.5) * RADIO.gunLen + rnd(-5, 5), q = rnd(-1, 1) * rnd(1, 6), x = C.pos.x + C.dir.x * u + C.dir.z * q, z = C.pos.z + C.dir.z * u - C.dir.x * q, v = B[i].vel, d = _a.set(x, this.war.terrain.height(x, z), z).sub(B[i].pos), t = d.length() / v.length(); d.y += G * t * t / 2; v.copy(d.normalize().multiplyScalar(v.length())); }
+  }
+  aimBomb(b, i) { const C = this.call, W = this.war.terrain, u = -RADIO.bombLen / 2 + i * RADIO.bombLen / (RADIO.bombs - 1) + rnd(-3, 3), q = rnd(-3.5, 3.5), x = C.pos.x + C.dir.x * u + C.dir.z * q, z = C.pos.z + C.dir.z * u - C.dir.x * q, h = b.pos.y - W.height(x, z), t = (b.vel.y + Math.sqrt(b.vel.y ** 2 + 2 * G * h)) / G; b.vel.x = (x - b.pos.x) / t; b.vel.z = (z - b.pos.z) / t; }
+  done(ok) { this.st = 'out'; this.t = 5; this.ac.dropFlares(); this.call.over = this.war.M.time; if (ok) this.call.good = true; }
+}
 
 export class AirWar {
   constructor(M) {
@@ -59,7 +84,7 @@ export class AirWar {
     this.dragK = 2.15e-4; this.floor = 170; this.range = 2900; this.ceiling = 2400; this.bullets = []; this.missiles = []; this.flares = []; this.planes = []; this.pilots = []; this.bombs = []; this.queue = []; this.kills = 0;
     this.outer = this.land(M.map.hf); const inT = M.terrain, outT = this.outer; this.terrain = { height: (x, z) => Math.abs(x) <= H2 && Math.abs(z) <= H2 ? inT.height(x, z) : outT.height(x, z) };
     this.tracers = new Tracers(140, 0xffd27a, 0.16); this.scene.add(this.tracers.mesh); this.camPos = V(); this.camMode = 0; this.ac = null; this.lockT = 0; this.lockTarget = null; this.selTarget = null; this.alt = 0; this.fogK = 0; this.fog0 = [this.scene.fog.near, this.scene.fog.far]; this.fogFar = M.setup.time === 'fog' ? 1700 : M.setup.time === 'sunset' ? 5200 : 6400;
-    for (const z of [-7.8, 7.8]) this.park(-70, STRIP.rz + z); const S = { easy: 0.1, normal: 0.35, hard: 0.65 }[M.setup.skill]; this.many = M.setup.jets > 1; this.next = this.many ? rnd(35, 60) : rnd(70, 110); this.skill = [0.45, S];
+    for (const z of [-7.8, 7.8]) this.park(-70, STRIP.rz + z); const S = { easy: 0.1, normal: 0.35, hard: 0.65 }[M.setup.skill]; this.many = M.setup.jets === 2; this.quiet = M.setup.jets === 3; this.next = this.quiet ? Infinity : this.many ? rnd(35, 60) : rnd(70, 110); this.radioAt = 0; this.calls = []; this.skill = [0.45, S];
   }
   get camera() { return this.M.camera; }
   get player() { return this.ac; }
@@ -137,14 +162,14 @@ export class AirWar {
   // where a bomb dropped now would land
   fall(a) { const p = _a.copy(a.pos), v = _b.copy(a.vel).addScaledVector(a.up, -3), h = 0.08; for (let t = 0; t < 14; t += h) { p.addScaledVector(v, h); p.y -= G * h * h / 2; v.y -= G * h; if (p.y < this.terrain.height(p.x, p.z)) return p; } return null; }
   blast(p, a) {
-    const M = this.M, by = a.team === 0 && a.mine ? M.player : null, R = 17, C = this.camera.position, g = p.clone(); g.y = this.terrain.height(p.x, p.z) + 0.3; M.fx.explosion(g, 1.55, null, { ground: true, cam: C }); for (let i = 0; i < 26; i++) { const k = i / 26, v = 0.2 + Math.random() * 0.14; M.fx.c.setRGB(v * 1.1, v * 0.95, v * 0.78); M.fx.smoke.emit(g, _a.set((Math.random() - 0.5) * 12, 14 + k * 46, (Math.random() - 0.5) * 12), 5 + Math.random() * 5, 5, 15 + Math.random() * 9, M.fx.c, 0.85, 1.25, 0.3); } M.fx.explosion(g.clone().setY(g.y + 2), 0.5, V(0, 12, 0), { cam: C }); for (let i = 0; i < 16; i++) { const an = i / 16 * 6.283; M.fx.c.setRGB(0.36, 0.3, 0.22); M.fx.smoke.emit(g, _a.set(Math.cos(an) * 11, 3 + Math.random() * 5, Math.sin(an) * 11), 3.5 + Math.random() * 3, 2, 9, M.fx.c, 0.7, 1.3, 0.4); } this.audio.bomb(g, 1, !!this.ac && this.camMode === 1);
+    const M = this.M, by = a.team === 0 && (a.mine || a.called) ? M.player : null, R = 17, C = this.camera.position, g = p.clone(); g.y = this.terrain.height(p.x, p.z) + 0.3; M.fx.explosion(g, 1.55, null, { ground: true, cam: C }); for (let i = 0; i < 26; i++) { const k = i / 26, v = 0.2 + Math.random() * 0.14; M.fx.c.setRGB(v * 1.1, v * 0.95, v * 0.78); M.fx.smoke.emit(g, _a.set((Math.random() - 0.5) * 12, 14 + k * 46, (Math.random() - 0.5) * 12), 5 + Math.random() * 5, 5, 15 + Math.random() * 9, M.fx.c, 0.85, 1.25, 0.3); } M.fx.explosion(g.clone().setY(g.y + 2), 0.5, V(0, 12, 0), { cam: C }); for (let i = 0; i < 16; i++) { const an = i / 16 * 6.283; M.fx.c.setRGB(0.36, 0.3, 0.22); M.fx.smoke.emit(g, _a.set(Math.cos(an) * 11, 3 + Math.random() * 5, Math.sin(an) * 11), 3.5 + Math.random() * 3, 2, 9, M.fx.c, 0.7, 1.3, 0.4); } this.audio.bomb(g, 1, !!this.ac && this.camMode === 1);
     const dc = g.distanceTo(C); if (dc < 70 && !this.ac) { M.feel.blast(M.player, _a.copy(C).sub(g).normalize(), 1.7 * (1 - dc / 70)); window.buzz && window.buzz(dc < 35 ? 180 : 50); } M.seeSmoke = true;
-    for (const u of M.units.concat(M.player.vehicle ? [] : [M.player])) { if (u.dead || (u.team === a.team && !by)) continue; const d = flat(u.pos, g) + Math.max(0, Math.abs(u.pos.y - g.y) - 3); if (d < R && (d < 6 || M.los(_a.copy(g).setY(g.y + 1.4), u.chest(_b)))) u.damage(Math.round(260 * (1 - d / R) ** 1.15), by, _c.copy(u.pos).sub(g).setY(0).normalize(), false, 'blast', 1.7 * (1.05 - d / R)); else if (d < 40) u.supp = 1; } M.seeSmoke = false;
-    for (const v of M.vehicles) if (!v.dead && (v.team !== a.team || by)) { const d = v.dist(g); if (d < 9) v.damage(1500 * (1 - d / 9), by, null, false, true); }
+    for (const u of M.units.concat(M.player.vehicle ? [] : [M.player])) { if (u.dead || (u.team === a.team && (!by || (a.called && u !== M.player)))) continue; const d = flat(u.pos, g) + Math.max(0, Math.abs(u.pos.y - g.y) - 3); if (d < R && (d < 8 || M.los(_a.copy(g).setY(g.y + 1.4), u.chest(_b)))) u.damage(Math.round(260 * (1 - d / R) ** 1.15), by, _c.copy(u.pos).sub(g).setY(0).normalize(), false, 'blast', 1.7 * (1.05 - d / R)); else if (d < 40) u.supp = 1; } M.seeSmoke = false;
+    for (const v of M.vehicles) if (!v.dead && (v.team !== a.team || (by && !a.called))) { const d = v.dist(g); if (d < 9) v.damage(1500 * (1 - d / 9), by, null, false, true); }
   }
   gunHit(b) {
-    const M = this.M, by = b.owner.team === 0 && b.owner.mine ? M.player : null, p = b.pos, d = p.distanceTo(this.camera.position); if (d < 1300) { M.fx.dust(p, this.ac ? 5 : 2.6); if (d < 260) M.fx.impact(p, _a.set(0, 1, 0), _b.copy(b.vel).normalize(), M.map.ground && Math.abs(p.x) < H2 && Math.abs(p.z) < H2 ? M.map.ground(p.x, p.z) : 'grass', d); this.audio.impact(p, 'ground'); }
-    for (const u of M.units.concat(M.player.vehicle ? [] : [M.player])) if (!u.dead && u.team !== b.owner.team) { const e = Math.hypot(u.pos.x - p.x, u.pos.y - p.y, u.pos.z - p.z); if (e < 2.7) { u.damage(Math.round((u.ai ? 78 : 42) * (1 - e / 3.4)), by, _c.copy(b.vel).setY(0).normalize(), false, e < 1 ? 'chest' : 'blast', 0.5); if (by && b.owner === this.ac) { this.audio.hit(); M.game.ui.hitmark(false); } } else if (e < 9) u.supp = Math.min(1, u.supp + 0.3); }
+    const M = this.M, call = b.owner.called, by = b.owner.team === 0 && (b.owner.mine || call) ? M.player : null, R = call ? 4.6 : 2.7, p = b.pos, d = p.distanceTo(this.camera.position); if (d < 1300) { M.fx.dust(p, this.ac ? 5 : 2.6); if (d < 260) M.fx.impact(p, _a.set(0, 1, 0), _b.copy(b.vel).normalize(), M.map.ground && Math.abs(p.x) < H2 && Math.abs(p.z) < H2 ? M.map.ground(p.x, p.z) : 'grass', d); this.audio.impact(p, 'ground'); }
+    for (const u of M.units.concat(M.player.vehicle ? [] : [M.player])) if (!u.dead && (u.team !== b.owner.team || (call && u === M.player))) { const e = Math.hypot(u.pos.x - p.x, u.pos.y - p.y, u.pos.z - p.z); if (e < R) { u.damage(Math.round((call ? 105 : u.ai ? 78 : 42) * (1 - e / (R * 1.26))), by, _c.copy(b.vel).setY(0).normalize(), false, e < 1 ? 'chest' : 'blast', 0.5); if (by && b.owner === this.ac) { this.audio.hit(); M.game.ui.hitmark(false); } } else if (e < 9) u.supp = Math.min(1, u.supp + 0.3); }
     for (const v of M.vehicles) if (!v.dead && v.team !== b.owner.team && Math.abs(v.pos.y - p.y) < 4 && v.dist(p) < 1.3) { v.damage(v.kind === 'apc' ? 11 : 22, by, null, false, true); M.fx.spark(p); if (by && b.owner === this.ac) M.game.ui.hitmark(false); }
   }
 
@@ -161,16 +186,30 @@ export class AirWar {
       if (Math.random() < 0.085 * (1 - bd / 760) * (T.speed < 110 ? 1.5 : 1)) { T.damage(T.isPlayer ? 5 : 7, null); this.fx.spark(T.pos); if (T === this.ac) { this.audio.impact(this.camera.position, 'wall'); M.fx.shake = Math.min(0.5, M.fx.shake + 0.2); } } }
   }
 
+  // ---------- the radio: you pick the spot and the direction, a jet does the rest ----------
+  get radioWait() { return Math.max(0, Math.ceil(this.radioAt - this.M.time)); }
+  say(t) { this.audio.radio(); this.M.game.ui.callout('Viper: ' + t); }
+  request(kind, x, z, dx, dz) {
+    const M = this.M; if (this.radioWait > 0) return false; const l = Math.hypot(dx, dz) || 1, C = { kind, pos: V(x, this.terrain.height(x, z), z), dir: V(dx / l, 0, dz / l), at: M.time + RADIO.delay, eta: M.time + RADIO.delay + (RADIO.away - (kind === 'gun' ? 850 : 0)) / 152 + (kind === 'gun' ? 0.8 : 0) }; this.calls.push(C); this.radioAt = M.time + (this.many ? RADIO.waitMany : RADIO.wait); this.ready = false; this.say(`Copy, ${kind === 'bomb' ? 'bombs' : 'gun run'} on your mark in ${Math.round(C.eta - M.time)} seconds.`); return true;
+  }
+  radio() {
+    const T = this.M.time; if (this.ready === false && T >= this.radioAt) { this.ready = true; this.say('Back on station, ready for your call.'); }
+    for (const C of this.calls) { if (!C.ac && T >= C.at) { const a = C.ac = new Aircraft(this, 'player', false, 0), x = C.pos.x - C.dir.x * RADIO.away, z = C.pos.z - C.dir.z * RADIO.away; a.place(V(x, C.pos.y + (C.kind === 'bomb' ? 185 : 330), z), Math.atan2(-C.dir.x, -C.dir.z), 150); a.inp.throttle = 0.6; a.mesh.userData.gear.visible = false; a.called = true; this.planes.push(a); this.pilots.push(new OnCall(a, this, C)); } if (C.ac && !C.over && (C.ac.dead || !C.ac.alive)) { C.over = T; this.say('Viper is hit, going down!'); } }
+    this.calls = this.calls.filter(C => !C.over || T - C.over < 7);
+  }
+  // for the marker over the spot
+  mark() { const T = this.M.time, C = this.calls.find(c => !c.over); return C && { pos: C.pos, t: Math.max(0, Math.ceil(C.eta - T)) }; }
+
   // jets are an event: a visit of about a minute, then the sky is quiet again for minutes. When you are flying somebody comes for you sooner
   visits() {
-    const M = this.M, T = M.time, fly = this.ac && !this.ac.grounded && !this.ac.dead, up = this.planes.some(a => !a.parked && a !== this.ac && !a.dead); if (up) { this.next = Math.max(this.next, T + 1); this.busy = true; return; } if (this.busy) { this.busy = false; this.next = T + (this.many ? rnd(60, 100) : rnd(150, 240)); this.fnext = T + (this.many ? rnd(12, 25) : rnd(30, 50)); }
-    if (fly && !this.wasFly) this.fnext = Math.max(this.fnext || 0, T + (this.many ? 12 : 25)); this.wasFly = fly; if (T < (fly ? Math.min(this.next, this.fnext) : this.next)) return; const k = Math.random(), n = this.many && Math.random() < 0.6 ? 2 : 1, foe = fly || k > 0.32, own = fly ? this.many && k < 0.5 : k < 0.32 || k > 0.78; for (let i = 0; i < n; i++) { if (foe) this.spawn(1); if (own) this.spawn(0); } this.next = T + 5;
+    const M = this.M, T = M.time, fly = this.ac && !this.ac.grounded && !this.ac.dead, up = this.planes.some(a => !a.parked && a !== this.ac && !a.dead); if (up) { this.busy = true; return; } if (this.busy) { this.busy = false; this.next = this.quiet ? Infinity : T + (this.many ? rnd(60, 100) : rnd(150, 240)); this.fnext = T + (this.many ? rnd(12, 25) : rnd(30, 50)); }
+    if (fly && !this.wasFly) this.fnext = Math.max(this.fnext || 0, T + (this.many ? 12 : 25)); this.wasFly = fly; if (T < (fly ? Math.min(this.next, this.fnext) : this.next)) return; const k = Math.random(), n = this.many && Math.random() < 0.6 ? 2 : 1, foe = fly || k > 0.32, own = fly ? this.many && k < 0.5 : k < 0.32 || k > 0.78; for (let i = 0; i < n; i++) { if (foe) this.spawn(1); if (own) this.spawn(0); } this.next = this.quiet ? Infinity : T + 5;
   }
   spawn(t) {
     const M = this.M, a = new Aircraft(this, t ? 'enemy' : 'player', false, t), x = rnd(-900, 900), z = t ? -2900 : 2900; a.place(V(x, this.terrain.height(x, z) + 520, z), t ? Math.PI : 0, 170); a.mesh.userData.gear.visible = false; this.planes.push(a); this.pilots.push(new Strike(a, clamp(this.skill[t] + rnd(0, 0.2), 0, 1), this)); if (this.ac) M.game.ui.killfeed(t ? 'Enemy jet coming in from the north' : 'A friendly jet joins you');
   }
   update(dt) {
-    const M = this.M; this.time = M.time; this.queue = this.queue.filter(q => { if (q.at > M.time) return true; if (q.home) { if (this.planes.some(a => a.grounded && flat(a.pos, { x: q.home[0], z: q.home[1] }) < 14)) { q.at = M.time + 10; return true; } this.park(...q.home); M.game.ui.killfeed('A new jet is ready on the runway'); return false; } return false; }); this.visits();
+    const M = this.M; this.time = M.time; this.queue = this.queue.filter(q => { if (q.at > M.time) return true; if (q.home) { if (this.planes.some(a => a.grounded && flat(a.pos, { x: q.home[0], z: q.home[1] }) < 14)) { q.at = M.time + 10; return true; } this.park(...q.home); M.game.ui.killfeed('A new jet is ready on the runway'); return false; } return false; }); this.radio(); this.visits();
     for (const p of this.pilots) p.update(dt, this); if (this.ac) this.ac.mine = true;
     for (const a of this.planes) { a.flareT -= dt; if (a.parked) continue; if (a.alive) { a.physics(dt); if (a.alive && !a.grounded && a.pos.y - this.terrain.height(a.pos.x, a.pos.z) < 36 && M.world.inside(a.pos) ) a.crash(); } const h = a.pos.y - this.terrain.height(a.pos.x, a.pos.z); if (a.mesh.userData.gear) a.mesh.userData.gear.visible = a.grounded || (h < 60 && a.speed < 115 && this.onStrip(clamp(a.pos.x, -580, 580), a.pos.z)); }
     for (let i = this.bullets.length - 1; i >= 0; i--) { const b = this.bullets[i]; b.prev.copy(b.pos); b.vel.y -= G * dt; b.pos.addScaledVector(b.vel, dt); b.life -= dt; let hit = b.life <= 0; if (!hit && !b.owner.flak) { for (const a of this.planes) { if (a === b.owner || !a.alive || a.team === b.owner.team || a.parked) continue; const ab = _a.copy(b.pos).sub(b.prev), t = clamp(_b.copy(a.pos).sub(b.prev).dot(ab) / Math.max(ab.lengthSq(), 1e-6), 0, 1); if (_c.copy(b.prev).addScaledVector(ab, t).distanceToSquared(a.pos) < 49) { a.damage(7, b.owner); hit = true; this.fx.spark(_c); if (b.owner === this.ac) { this.audio.hit(); M.game.ui.hitmark(); } break; } }

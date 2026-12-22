@@ -25,5 +25,6 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v0.9.6-0.9.9 old sounds back (no bolt clack), soft footsteps, bullets follow the sight, heavy vehicle guns, stock out of view when aiming
 - [x] v1.0 bodycam feel, from the soldier's EYES (not the chest): gun moves before the view, weight when turning/stopping, steps, landing, breathing, hits. Setting: Off / Light / Full
 - [x] v1.1 combined arms: jets in the battle, airfield, ground attack, walk up and fly
+- [x] v1.2 radio: call an air strike on the map (bombs or gun run), jets only visit now and then
 - [ ] small: better parked cars
 - [ ] later: night, rain, more maps, more jets, battle editor

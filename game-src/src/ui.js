@@ -72,7 +72,7 @@ export class UI {
       }
       if (ground) row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]);
       if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Vehicles', 'veh', [[0, 'None'], [1, 'Some'], [2, 'Many']]);
-      if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Jets', 'jets', [[0, 'None'], [1, 'Some'], [2, 'Many']]);
+      if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Jets', 'jets', [[0, 'None'], [3, 'On call'], [1, 'Some'], [2, 'Many']]);
       row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
       if (ground) row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
     };
@@ -124,6 +124,7 @@ export class UI {
       <h3>Ammunition</h3><p>Stand next to the ammunition boxes or one of your vehicles to fill up bullets, rockets and grenades. There are boxes at your base and at every point you hold: the yellow dots on the small map. Stay away from burning wrecks, the fire hurts. Once it is out they make good cover.</p>
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
       <h3>Jets</h3><p>Two jets stand on the runway south of your base. In Conquest you can go in right there: choose Airfield. Walk up, tap Get in, push the throttle all the way up and pull up gently when you are fast.</p>${li('bomb', 'Drop a bomb. The circle on the ground shows where it lands, and turns red over enemies.')}${li('gun', 'Cannon. The cross shows where it hits.')}${li('msl', 'Missile, for jets and vehicles. Keep one in the ring until it is locked.')}${li('flr', 'Flares, when a missile is after you.')}${li('cam', 'Change between the view from behind and from the seat.')}<p>Watch out for low flying near enemy vehicles, they shoot at you. To rearm and repair, land on the runway and stop. Eject any time and float down into the battle.</p>
+      ${li('radio', 'Radio: call in a jet. Tap the spot on the map, drag to turn its direction, then choose bombs or a gun run. It arrives in about 20 seconds. Your own men are safe, you are not. Ready again after two and a half minutes.')}
       <h3>Vehicles</h3>${li('veh', 'Push. Aim at a place and tap: the nearest vehicle drives there at walking pace, its gun shoots, and you and your squad walk behind it as moving cover. It waits when you fall behind. Tap again to stop it.')}<p>A Humvee and an armored vehicle of your own stay near you. The push button sends the one closest to you. Stand next to a vehicle to get in: you start on the gun and can change to driving. Bullets hardly hurt a Humvee and do nothing to an armored vehicle, so use rockets.</p>
       <h3>In the air</h3>
       <p>The left stick (or tilting) steers. The slider on the right is the throttle, and past the yellow line is afterburner.</p>
@@ -238,6 +239,33 @@ export class UI {
       if (o.spawn) { setText(go, s.wait > 0 ? 'Go in ' + Math.ceil(s.wait) : 'Go'); go.classList.toggle('wait', s.wait > 0); }
     };
     draw(true); return { tick: () => draw(false), remove: () => { document.body.classList.remove('mapopen'); h.remove(); } };
+  }
+
+  // ---------- radio: where and how the jet should hit ----------
+  // o: {map, me(), units(), points(), kind, size: {bomb: [length, width], gun: ...}, done({kind, x, z, dx, dz} | null)}
+  strikeMap(o) {
+    const h = el('div', 'mapscr strike', this.root), box = el('div', 'mapbox', h), c = el('canvas', '', box), g = c.getContext('2d'), side = el('div', 'mapside', h), N = c.width = c.height = 760, col = ['#8cc8f5', '#ff8068', '#eef1ee'], half = o.map.size / 2; document.body.classList.add('mapopen');
+    el('div', 'maph', side, 'Air strike'); const kinds = el('div', 'skinds', side), K = { bomb: ['bomb', 'Bombs', 'Four in a row. For houses, groups and vehicles.'], gun: ['gun', 'Gun run', 'A long burst along a line. For men in the open.'] }, kb = {}, note = el('div', 'snote', side), foot = el('div', 'mapfoot', side), go = el('div', 'cta', foot, 'Call it in'), zoom = el('div', 'cta quiet', foot, 'Whole map'), no = el('div', 'cta quiet', foot, 'Cancel');
+    let kind = o.kind, wide = false, T = null, dir = null, set = false, last = 0, cx, cz, v, k; const m0 = o.me();
+    const frame = () => { v = wide ? half : Math.min(half, 210); const a = T || { x: m0.x - Math.sin(m0.yaw) * 90, z: m0.z - Math.cos(m0.yaw) * 90 }, l = half - v; cx = Math.max(-l, Math.min(l, a.x)); cz = Math.max(-l, Math.min(l, a.z)); k = N / (2 * v); bgDraw(); };
+    const X = x => (x - cx + v) * k, Z = z => (z - cz + v) * k, bg = document.createElement('canvas'); bg.width = bg.height = N; const b = bg.getContext('2d');
+    const bgDraw = () => { const im = o.map.img, q = im.width / o.map.size; b.drawImage(im, (half + cx - v) * q, (half + cz - v) * q, 2 * v * q, 2 * v * q, 0, 0, N, N); b.fillStyle = 'rgba(238,241,238,.9)'; for (const w of o.map.prints) b.fillRect(X(w.x0), Z(w.z0), Math.max(1.5, (w.x1 - w.x0) * k), Math.max(1.5, (w.z1 - w.z0) * k)); };
+    for (const n in K) { const e = kb[n] = el('div', '', kinds, `<i>${ICON[K[n][0]]}</i><div><b>${K[n][1]}</b><span>${K[n][2]}</span></div>`); e.onclick = () => { kind = n; draw(true); }; }
+    zoom.onclick = () => { wide = !wide; setText(zoom, wide ? 'Closer' : 'Whole map'); frame(); draw(true); }; no.onclick = () => o.done(null); go.onclick = () => { if (T) o.done({ kind, x: T.x, z: T.z, dx: dir.x, dz: dir.z }); };
+    let d0 = null; const at = e => { const r = c.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * 2 * v + cx - v, z: (e.clientY - r.top) / r.height * 2 * v + cz - v, px: e.clientX, py: e.clientY }; };
+    c.addEventListener('pointerdown', e => { if (d0) return; d0 = at(e); d0.id = e.pointerId; try { c.setPointerCapture(e.pointerId); } catch (x) { } T = { x: Math.max(-half + 5, Math.min(half - 5, d0.x)), z: Math.max(-half + 5, Math.min(half - 5, d0.z)) }; if (!set) { const m = o.me(), x = T.x - m.x, z = T.z - m.z, l = Math.hypot(x, z) || 1; dir = { x: z / l, z: -x / l }; } draw(true); }); // to begin with: across your view, so nothing falls short on you
+    c.addEventListener('pointermove', e => { if (!d0 || e.pointerId !== d0.id) return; const p = at(e), l = Math.hypot(p.px - d0.px, p.py - d0.py); if (l > 16) { set = true; const x = p.x - d0.x, z = p.z - d0.z, q = Math.hypot(x, z); dir = { x: x / q, z: z / q }; draw(true); } }); const up = e => { if (d0 && e.pointerId === d0.id) d0 = null; }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    // metres from the edge of the stretch that is hit
+    const away = (p, s) => { const x = p.x - T.x, z = p.z - T.z, a = Math.abs(x * dir.x + z * dir.z) - s[0] / 2, q = Math.abs(x * dir.z - z * dir.x) - s[1] / 2; return Math.hypot(Math.max(0, a), Math.max(0, q)); };
+    const draw = force => {
+      const now = performance.now(); if (!force && now - last < 200) return; last = now; g.drawImage(bg, 0, 0); const m = o.me(), U = o.units(), s = o.size[kind];
+      for (const q of o.points()) { g.lineWidth = 3; g.strokeStyle = col[q.owner < 0 ? 2 : q.owner]; g.beginPath(); g.arc(X(q.x), Z(q.z), q.r * k, 0, 7); g.stroke(); g.font = '800 30px "Barlow Condensed"'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = g.strokeStyle; g.fillText(q.id, X(q.x), Z(q.z) - q.r * k + 22); }
+      if (T) { g.save(); g.translate(X(T.x), Z(T.z)); g.rotate(Math.atan2(dir.z, dir.x)); const L = s[0] * k, W = Math.max(14, s[1] * k); g.fillStyle = 'rgba(246,185,26,.38)'; g.strokeStyle = '#f6b91a'; g.lineWidth = 3; g.fillRect(-L / 2, -W / 2, L, W); g.strokeRect(-L / 2, -W / 2, L, W); g.setLineDash([12, 9]); g.beginPath(); g.moveTo(-L / 2 - 170, 0); g.lineTo(-L / 2, 0); g.stroke(); g.setLineDash([]); g.beginPath(); g.moveTo(L / 2 + 8, -17); g.lineTo(L / 2 + 36, 0); g.lineTo(L / 2 + 8, 17); g.closePath(); g.fillStyle = '#f6b91a'; g.fill(); g.restore(); }
+      for (const u of U) { g.fillStyle = col[u.team]; g.strokeStyle = '#182024'; g.lineWidth = 1.5; g.beginPath(); if (u.v) g.rect(X(u.x) - 10, Z(u.z) - 7, 20, 14); else g.arc(X(u.x), Z(u.z), 7, 0, 7); g.fill(); g.stroke(); }
+      g.save(); g.translate(X(m.x), Z(m.z)); g.rotate(-m.yaw); g.fillStyle = '#f6b91a'; g.strokeStyle = '#182024'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -17); g.lineTo(-11, 12); g.lineTo(0, 6); g.lineTo(11, 12); g.closePath(); g.fill(); g.stroke(); g.restore();
+      for (const n in kb) kb[n].className = n === kind ? 'on' : ''; go.classList.toggle('wait', !T); let t = 'Tap the spot to hit. Drag to turn the direction the jet flies.', bad = false; if (T) { const d = Math.round(away(m, s)), n = U.filter(u => u.team === 1 && away(u, s) < 4).length; bad = d < 28; t = bad ? `Danger close! You are ${d < 1 ? 'inside it' : d + ' m from it'}.` : `${Math.round(Math.hypot(T.x - m.x, T.z - m.z))} m from you. ${n ? n + (n === 1 ? ' known enemy' : ' known enemies') + ' there.' : 'No known enemies there.'}`; } setText(note, t); note.className = 'snote' + (bad ? ' bad' : '');
+    };
+    frame(); draw(true); return { tick: () => draw(false), remove: () => { document.body.classList.remove('mapopen'); h.remove(); } };
   }
 
   // ---------- jet HUD ----------

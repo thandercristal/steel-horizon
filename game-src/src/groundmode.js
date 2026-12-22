@@ -6,7 +6,7 @@ import { makeSoldier } from './models.js';
 import { chooseFall } from './falls.js';
 import { Supplies } from './supplies.js';
 import { Feel } from './feel.js';
-import { AirWar } from './jets.js';
+import { AirWar, RADIO } from './jets.js';
 import { makeViewGun, poseGun, flashTex } from './viewguns.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES } from './weapons.js';
@@ -150,6 +150,12 @@ export class GroundMode {
     this.mapUi = this.game.ui.mapScreen({ map: this.map, view: this.air && this.cq.view > 300 ? 590 : this.air ? 560 : this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], air: this.air && { x: -70, z: 536 }, tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }),
       cls: { list: CLASSES, get: () => this.setup.cls, set: k => { this.setup.cls = this.game.settings.groundSetup.cls = k; this.game.saveSettings(); } },
       done: id => { if (spawn && this.respawnT > 0) return; this.closeMap(); if (spawn) this.cq.deploy(id === 'air' ? 'air' : this.cq.points.find(q => q.id === id) || null); } });
+  }
+  // the radio: the same map, closer, to place an air strike
+  openRadio() {
+    if (this.mapUi || !this.air) return; const A = this.air, p = this.player; if (A.radioWait > 0) { this.audio.radio(); this.game.ui.callout(`Viper: Rearming, ready in ${A.radioWait} seconds.`); return; } this.audio.radio(); this.input.setLayout('none');
+    this.mapUi = this.game.ui.strikeMap({ map: this.map, me: () => ({ x: p.pos.x, z: p.pos.z, yaw: p.yaw }), kind: this.lastCall || 'bomb', points: () => this.cq ? this.cq.points : [], units: () => this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })), size: { bomb: [RADIO.bombLen + 26, 34], gun: [RADIO.gunLen + 8, 12] },
+      done: r => { this.closeMap(); if (r && !p.dead && !p.downed) { this.lastCall = r.kind; A.request(r.kind, r.x, r.z, r.dx, r.dz); } } }); this.mapUi.radio = true;
   }
   closeMap() { if (!this.mapUi) return; this.mapUi.remove(); this.mapUi = null; if (!this.game.paused) this.input.setLayout(this.air && this.air.flying ? 'jet' : 'ground'); }
   spawnPlayer(at = null) {
@@ -515,7 +521,7 @@ export class GroundMode {
       this.respawnT -= dt; if (this.respawnT <= 0) { if (this.setup.type === 'battle') this.ticketsLeft[0]--; this.spawnPlayer(); }
       return;
     }
-    const L = inp.layouts.ground; if (this.cq && (B.map.pressed || inp.key('KeyM'))) this.openMap();
+    const L = inp.layouts.ground; if (this.cq && (B.map.pressed || inp.key('KeyM'))) this.openMap(); if (this.air) { if (B.radio.pressed || (inp.key('KeyN') && !this._kn)) this.openRadio(); this._kn = inp.key('KeyN'); const w = this.air.radioWait; B.radio.wait(w); } L.classList.toggle('hasair', !!this.air);
     // squad orders
     const F = this.friends, lead = F.alive()[0];
     const one = this.pickSoldier(B); if (one) { /* that order was for one man */ } else {
@@ -760,7 +766,7 @@ export class GroundMode {
     return this.units.concat(this.vehicles).filter(u => !u.dead && (u.team === 0 || spotted.has(u) || this.friends.contacts.has(u) || (!p.dead && (u.pos.x - p.pos.x) ** 2 + (u.pos.z - p.pos.z) ** 2 < 22500 && this.los(this.camera.position, u.chest(_v)))));
   }
   drawHud(enemies) {
-    const p = this.player, cq = this.cq; if (this.mapUi) { this.mapUi.tick(); return; } if (this.air && this.air.flying) { this.air.draw(); return; }
+    const p = this.player, cq = this.cq; if (this.mapUi && this.mapUi.radio && (p.dead || p.downed)) this.closeMap(); if (this.mapUi) { this.mapUi.tick(); return; } if (this.air && this.air.flying) { this.air.draw(); return; }
     const moving = Math.hypot(p.vel.x, p.vel.z);
     const car = p.vehicle && !p.dead ? p.vehicle : null;
     this.hud.set({
@@ -786,6 +792,7 @@ export class GroundMode {
       _v.copy(m.pos).setY(m.pos.y + (m.order ? 0.5 : 1.9)).project(this.camera);
       o.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(m.pos.distanceTo(p.pos)), a: Math.min(1, m.t), order: m.order });
     }
+    { const q = this.air && !p.dead && this.air.mark(); if (q) { _v.set(q.pos.x, q.pos.y + 3, q.pos.z).project(this.camera); o.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(q.pos.distanceTo(p.pos)), a: 0.95, order: true, n: q.t > 0 ? 'Strike in ' + q.t + ' s,' : 'Strike' }); } }
     { const q = p.dead || p.downed || p.vehicle ? null : this.supplies.marker(); if (q) { _v.set(q.x, q.y + 1.3, q.z).project(this.camera); o.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(q.distanceTo(p.pos)), a: 0.9, order: true, n: 'Ammo' }); } const u = this.picked; if (u) { _v.set(u.pos.x, u.pos.y + 2.1, u.pos.z).project(this.camera); o.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(u.pos.distanceTo(p.pos)), a: 1, order: true, n: u.name }); } }
     // every enemy your squad can see carries a marker that moves with him. Once they lose him it stays where he was last seen and fades
     if (!p.dead) { const l = []; for (const [u, c] of this.friends.contacts) { const age = this.time - (c.los || -99); if (!active(u) || age > 7) continue; const at = age < 0.7 ? u.pos : c.pos, h = age < 0.7 ? 2 - u.crouch * 0.5 - u.prone * 1.2 : 1.7; _v.copy(at).setY(at.y + h).project(this.camera); if (_v.z > 1) continue; l.push({ x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, n: u.vehicle ? u.name : '', d: Math.round(at.distanceTo(p.pos)), a: age < 0.7 ? 1 : Math.max(0.15, 0.8 - age / 9), old: age >= 0.7 }); }

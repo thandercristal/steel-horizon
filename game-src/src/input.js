@@ -47,6 +47,8 @@ class Button {
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.e.addEventListener(n, up);
   }
   icon(n) { if (this._i !== n) { this._i = n; const v = this.e.querySelector('svg'); if (v) v.outerHTML = ICON[n]; } }
+  // seconds left until it can be used again, 0 = ready
+  wait(n) { if (this._w === n) return; this._w = n; if (!this.em) this.em = el('em', '', this.e); this.em.textContent = n; this.em.style.display = n ? '' : 'none'; this.e.classList.toggle('empty', n > 0); }
   count(n) { if (this._n === n) return; this._n = n; if (!this.em) this.em = el('em', '', this.e); this.em.textContent = n; this.e.classList.toggle('empty', n <= 0); }
 }
 
@@ -108,7 +110,7 @@ export class Input {
     this.gb = {
       fire: gb('fire', 'fire big', 'fire', 'Fire', this.look), fire2: gb('fire2', 'fire2', 'fire', 'Left fire', this.look), ads: gb('ads', 'ads', 'aim', 'Aim', this.look),
       reload: gb('reload', 'reload', 'reload', 'Reload'), swap: gb('swap', 'swap', 'swap', 'Change gun'), crouch: gb('crouch', 'crouch', 'crouch', 'Crouch'), nade: gb('nade', 'nade', 'nade', 'Grenade'),
-      pause: gb('pause', 'pause sq', 'pause', 'Pause'), oFollow: gb('o1', 'order sq o1', 'follow', 'Follow me'), oHold: gb('o2', 'order sq o2', 'hold', 'Hold here'), oMove: gb('o3', 'order sq o3', 'move', 'Move there'), push: gb('push', 'order sq o4', 'veh', 'Vehicle push'), oSmoke: gb('o5', 'order sq o5', 'smoke', 'Squad smoke'), enter: gb('enter', 'enter word', 'Get in', 'Get in'), seat: gb('seat', 'seat word', 'Drive', 'Change seat'),
+      pause: gb('pause', 'pause sq', 'pause', 'Pause'), oFollow: gb('o1', 'order sq o1', 'follow', 'Follow me'), oHold: gb('o2', 'order sq o2', 'hold', 'Hold here'), oMove: gb('o3', 'order sq o3', 'move', 'Move there'), push: gb('push', 'order sq o4', 'veh', 'Vehicle push'), oSmoke: gb('o5', 'order sq o5', 'smoke', 'Squad smoke'), radio: gb('radio', 'radio sq', 'radio', 'Radio, air strike'), enter: gb('enter', 'enter word', 'Get in', 'Get in'), seat: gb('seat', 'seat word', 'Drive', 'Change seat'),
       map: new Button(G, 'mapbtn', ''), revive: gb('revive', 'revive2', 'revive', 'Revive'), giveup: gb('giveup', 'giveup word', 'Give up and respawn', 'Give up'),
     };
 
