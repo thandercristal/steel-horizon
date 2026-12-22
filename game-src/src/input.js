@@ -88,9 +88,9 @@ export class Input {
     this.jStick = new Stick(J, 'left');
     this.throttle = new Slider(J, 'throttle');
     this.items = { jet: [{ key: 'stick', name: 'Joystick', e: this.jStick.base, stick: this.jStick }, { key: 'throttle', name: 'Throttle', e: this.throttle.e }], ground: [] };
-    const jb = (key, cls, icon, name) => { const b = new Button(J, cls, ICON[icon]); this.items.jet.push({ key, name, e: b.e }); return b; };
+    const jb = (key, cls, icon, name) => { const b = new Button(J, cls, ICON[icon] || name); this.items.jet.push({ key, name, e: b.e }); return b; };
     this.jb = {
-      gun: jb('gun', 'gun big', 'gun', 'Cannon'), msl: jb('msl', 'msl', 'msl', 'Missile'), flr: jb('flr', 'flr', 'flr', 'Flares'),
+      gun: jb('gun', 'gun big', 'gun', 'Cannon'), msl: jb('msl', 'msl', 'msl', 'Missile'), flr: jb('flr', 'flr', 'flr', 'Flares'), bomb: jb('bomb', 'bomb', 'bomb', 'Bomb'), eject: jb('eject', 'eject word', 'eject', 'Eject'),
       cam: jb('cam', 'cam sq', 'cam', 'Camera'), tgt: jb('tgt', 'tgt sq', 'tgt', 'Next target'), pause: jb('pause', 'pause sq', 'pause', 'Pause'), recal: jb('recal', 'recal sq', 'level', 'Set level'),
     };
 

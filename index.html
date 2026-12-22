@@ -90,6 +90,10 @@ svg { display: block; width: 100%; height: 100%; }
 .slider::after { content: ""; position: absolute; left: 0; right: 0; top: 8%; height: 2px; background: var(--warn); }
 .slider-thumb { position: absolute; left: -5px; right: -5px; height: 26px; border-radius: 3px; background: var(--chalk); } .slider-thumb::after { content: ""; position: absolute; left: 12px; right: 12px; top: 12px; height: 2px; background: var(--ink); }
 .slider-label { position: absolute; top: -23px; left: 0; right: 0; text-align: center; font: 800 18px/1 var(--cond); text-shadow: 0 1px 3px rgba(0,0,0,.7); }
+/* over the ground battle */
+.jet .bomb, .jet .eject { display: none; } .jet.war .bomb { display: flex; right: calc(26px + var(--sr)); bottom: 128px; } .jet.war .eject { display: flex; right: calc(240px + var(--sr)); top: 12px; }
+.ccip { position: absolute; left: 0; top: 0; width: 0; height: 0; will-change: transform; } .ccip::before { content: ""; position: absolute; left: -17px; top: -17px; width: 34px; height: 34px; border: 2.5px solid var(--hud); border-radius: 50%; } .ccip::after { content: ""; position: absolute; left: -2.500px; top: -2.500px; width: 5px; height: 5px; border-radius: 50%; background: var(--hud); } .ccip.foe::before { border-color: var(--them); } .ccip.foe::after { background: var(--them); }
+.spot { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border: 2px solid var(--them); transform-origin: 4px 4px; will-change: transform; } .air .tbox.gnd:not(.lock):not(.locked)::before { border-color: var(--warn); } .warnbox.ok { color: var(--hud); } .air .ptm.rw b { width: auto; padding: 0 5px; background: #eef1ee; }
 /* ground */
 .ground .fire { right: calc(34px + var(--sr)); bottom: 70px; } .ground .fire2 { left: calc(32px + var(--sl)); top: max(106px, 29%); }
 .ground .ads { right: calc(146px + var(--sr)); bottom: 34px; width: 70px; height: 70px; } .ground .crouch { right: calc(146px + var(--sr)); bottom: 122px; }

@@ -12,10 +12,10 @@ const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vecto
 const AX = new THREE.Vector3(1, 0, 0), AY = new THREE.Vector3(0, 1, 0), AZ = new THREE.Vector3(0, 0, 1);
 
 // ======================= Aircraft =======================
-class Aircraft {
+export class Aircraft {
   constructor(mode, scheme, isPlayer, team = isPlayer ? 0 : 1) {
     this.mode = mode; this.isPlayer = isPlayer; this.team = team;
-    this.mesh = makeJet(scheme); mode.scene.add(this.mesh);
+    this.mesh = (mode.makeJet || makeJet)(scheme); mode.scene.add(this.mesh);
     this.pos = new THREE.Vector3(); this.vel = new THREE.Vector3(); this.q = new THREE.Quaternion();
     this.fwd = new THREE.Vector3(); this.up = new THREE.Vector3(); this.right = new THREE.Vector3();
     this.inp = { pitch: 0, roll: 0, yaw: 0, throttle: 0.75 };
@@ -26,7 +26,7 @@ class Aircraft {
     this.missiles = 6; this.flares = 30; this.ammo = 510; this.gunT = 0; this.flareT = 0;
     this.g = 1; this.stall = false; this.spin = new THREE.Vector3();
     this.mesh.visible = true; this.mesh.userData.missiles.forEach(m => m.visible = true);
-    this.lastHitBy = null; this.smokeT = 0;
+    this.lastHitBy = null; this.smokeT = 0; if (this.mode.load) this.mode.load(this);
   }
   place(p, heading, speed) {
     this.pos.copy(p); this.q.setFromAxisAngle(AY, heading);
@@ -69,7 +69,7 @@ class Aircraft {
     // forces
     const ab = I.throttle > 0.92 && !this.dead;
     const thrust = this.dead ? 0 : (Math.min(I.throttle, 0.92) / 0.92) * 6.8 + (ab ? 5.2 : 0);
-    const drag = 7.4e-5 * sp * sp * (this.grounded && I.throttle < 0.05 ? 3 : 1);
+    const drag = (this.mode.dragK || 7.4e-5) * sp * sp * (this.grounded && I.throttle < 0.05 ? 3 : 1);
     const before = _v2.copy(this.vel);
     this.vel.addScaledVector(this.fwd, thrust * dt);
     this.vel.addScaledVector(_v.copy(this.vel).normalize(), -drag * dt);
@@ -114,7 +114,7 @@ class Aircraft {
     // collision with ground / water
     const gh = this.groundAt(this.pos.x, this.pos.z), gear = 1.7;
     if (this.pos.y < gh + gear) {
-      const onRw = Math.abs(this.pos.x - RUNWAY.x) < RUNWAY.wid / 2 + 5 && Math.abs(this.pos.z - RUNWAY.z) < RUNWAY.len / 2;
+      const onRw = this.mode.onStrip ? this.mode.onStrip(this.pos.x, this.pos.z) || (this.grounded && sp < 25) : Math.abs(this.pos.x - RUNWAY.x) < RUNWAY.wid / 2 + 5 && Math.abs(this.pos.z - RUNWAY.z) < RUNWAY.len / 2;
       const e = new THREE.Euler().setFromQuaternion(this.q, 'YXZ');
       if (!this.dead && onRw && this.vel.y > -7 && Math.abs(e.z) < 0.4 && e.x > -0.08 && e.x < 0.4) {
         this.pos.y = gh + gear; if (!this.grounded) this.mode.onLand(this); this.grounded = true; this.vel.y = 0;
@@ -236,14 +236,14 @@ class Missile {
   detonate(T, d) {
     this.mode.fx.explosion(this.pos, 0.6, null, { cam: this.mode.camera.position });
     this.mode.audio.explosion(this.pos, 0.9);
-    if (T && !T.dead) T.damage(d < 10 ? 110 : 75, this.owner);
+    if (T && !T.dead) { if (T.vehicle) T.damage(900, this.owner.mine ? this.mode.M.player : null, null, false, true); else T.damage(d < 10 ? 110 : 75, this.owner); }
     this.mode.scene.remove(this.mesh);
     return false;
   }
 }
 
 // ======================= AI pilot =======================
-class Pilot {
+export class Pilot {
   constructor(ac, skill) { this.d = new THREE.Vector3(); this.t1 = new THREE.Vector3(); this.t2 = new THREE.Vector3(); this.t3 = new THREE.Vector3(); this.ac = ac; this.skill = skill; this.lock = 0; this.mslCd = 6 + Math.random() * 6; this.jinkT = 0; this.jink = 0; this.target = null; this.reTarget = 0; }
   update(dt, mode) {
     const a = this.ac, I = a.inp;
@@ -252,13 +252,13 @@ class Pilot {
     if (!this.target || this.target.dead || this.reTarget <= 0) {
       this.reTarget = 4;
       let best = null, bd = 1e9;
-      for (const o of mode.planes) if (o.team !== a.team && !o.dead) { const d = o.pos.distanceTo(a.pos); if (d < bd) { bd = d; best = o; } }
+      for (const o of mode.planes) if (o.team !== a.team && !o.dead && !o.parked) { const d = o.pos.distanceTo(a.pos); if (d < bd) { bd = d; best = o; } }
       this.target = best;
     }
     const T = this.target, t1 = this.t1, t2 = this.t2, t3 = this.t3;
     const desired = this.d.set(0, 0.15, 0).add(a.fwd).normalize();
-    let throttle = 0.85, wantFire = false;
-    if (T) {
+    let throttle = 0.85, wantFire = false; const pl = this.plan ? this.plan(dt, mode, desired) : null; if (pl) { throttle = pl.throttle; wantFire = !!pl.fire; }
+    if (T && !pl) {
       const toT = t1.copy(T.pos).sub(a.pos), dist = toT.length();
       const tof = dist / (a.speed + 1050);
       const lead = t2.copy(T.pos).addScaledVector(T.vel, tof * 0.95).sub(a.pos);
@@ -283,17 +283,17 @@ class Pilot {
     // someone on my six -> jink
     this.jinkT -= dt;
     if (this.jinkT <= 0) { this.jinkT = 1.5 + Math.random() * 2; this.jink = (Math.random() - 0.5) * 2; }
-    if (T && !threat) {
+    if (T && !threat && !pl) {
       const fromT = t1.copy(a.pos).sub(T.pos);
       if (fromT.length() < 1500 && T.fwd.dot(fromT.normalize()) > 0.9 && a.fwd.dot(T.fwd) > 0.3) { desired.addScaledVector(a.right, this.jink * 0.8).normalize(); throttle = 1; }
     }
     // terrain avoidance
-    const look = t3.copy(a.pos).addScaledVector(a.vel, 5);
+    const fl = this.low ? 85 : mode.floor || 420, look = t3.copy(a.pos).addScaledVector(a.vel, mode.floor ? this.low ? 1.6 : 3 : 5);
     const clear = Math.min(a.pos.y - a.groundAt(a.pos.x, a.pos.z), look.y - a.groundAt(look.x, look.z));
-    if (clear < 420 || a.pos.y < 250) { desired.y = Math.max(desired.y, 0.6 * (1 - clear / 420) + 0.25); desired.normalize(); }
-    if (a.pos.y > 5500) { desired.y = Math.min(desired.y, -0.2); desired.normalize(); }
+    if (clear < fl || (!mode.floor && a.pos.y < 250)) { desired.y = Math.max(desired.y, 0.6 * (1 - clear / fl) + 0.25); desired.normalize(); }
+    if (a.pos.y > (mode.ceiling || 5500)) { desired.y = Math.min(desired.y, -0.2); desired.normalize(); }
     const R = Math.hypot(a.pos.x, a.pos.z);
-    if (R > 6500) { desired.x -= a.pos.x / R; desired.z -= a.pos.z / R; desired.normalize(); }
+    if (R > (mode.range || 6500)) { desired.x -= a.pos.x / R; desired.z -= a.pos.z / R; desired.normalize(); }
 
     // bank-to-turn steering
     _qi.copy(a.q).invert();

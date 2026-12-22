@@ -212,6 +212,12 @@ export class Audio {
     this.explosion(p, 1.7); if (!this.ctx) return; const w = this.where(p), at = this.t + w.delay, g = Math.min(1, 34 / (26 + w.dist)), o = this.out(g, w.pan, 0.5, at); this.osc(o, at + 0.04, { f0: 48, f1: 19, dur: 2.2, gain: 1 }); this.nburst(o, at + 0.1, { dur: 0.5, freq: 320, q: 0.4, gain: 0.9, decay: 2.4, type: 'lowpass', sweepTo: 60 });
     if (w.dist < 140) for (let i = 0; i < 6; i++) { const s = at + 0.9 + Math.random() * 1.9, m = this.out(g * (0.2 + Math.random() * 0.35), Math.max(-0.9, Math.min(0.9, w.pan + (Math.random() - 0.5) * 0.7)), 0.2, s), f = 260 + Math.random() * 700; for (const k of [1, 2.76, 5.4]) this.osc(m, s, { f0: f * k, f1: f * k * 0.97, dur: 0.12 + Math.random() * 0.25 / k, gain: 0.5 / k, type: 'triangle' }); this.nburst(m, s, { dur: 0.004, freq: 2400, q: 1, gain: 0.8, decay: 0.05 }); }
   }
+  // other jets: a tearing roar that carries for a kilometre. list: [{id, p, d, k}]
+  jets(list) {
+    if (!this.ctx) return; const t = this.t, E = this.jt || (this.jt = new Map()); for (const [id, e] of E) if (!list.some(q => q.id === id)) { e.g.gain.setTargetAtTime(0, t, 0.3); const x = e; setTimeout(() => { try { x.n.stop(); x.r.stop(); } catch (r) { } x.g.disconnect(); }, 1500); E.delete(id); }
+    for (const q of list) { let e = E.get(q.id); if (!e) { const c = this.ctx, n = this._noise(true), r = this._noise(true), f = c.createBiquadFilter(), l = c.createBiquadFilter(), g = c.createGain(), pan = c.createStereoPanner(); f.type = 'bandpass'; f.Q.value = 0.5; l.type = 'lowpass'; l.frequency.value = 330; g.gain.value = 0; n.connect(f); f.connect(g); r.connect(l); l.connect(g); g.connect(pan); pan.connect(this.master); n.start(0, Math.random()); r.start(0, Math.random() * 1.5); e = { n, r, f, g, pan }; E.set(q.id, e); }
+      const w = this.where(q.p); e.g.gain.setTargetAtTime((0.35 + q.k * 0.75) * Math.min(1, 95 / (70 + q.d)), t, 0.12); e.f.frequency.setTargetAtTime(Math.max(260, 1900 - q.d * 1.6), t, 0.15); e.pan.pan.setTargetAtTime(w.pan * 0.8, t, 0.1); }
+  }
   engineOff() { if (!this.eng) return; try { this.eng.n.stop(); this.eng.o.stop(); this.eng.rum.stop(); } catch (e) { } this.eng.g.disconnect(); this.eng = null; }
 
   // ---------- ambience ----------
@@ -257,7 +263,7 @@ export class Audio {
     }
   }
   silence() {
-    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff(); if (this.ctx) { this.engines([]); this.fires([]); }
+    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff(); if (this.ctx) { this.engines([]); this.fires([]); this.jets([]); }
     if (this.ctx) { this.ears.frequency.cancelScheduledValues(this.t); this.ears.frequency.value = 20000; this.tinG.gain.cancelScheduledValues(this.t); this.tinG.gain.value = 0; }
   }
 }

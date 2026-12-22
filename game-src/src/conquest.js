@@ -24,7 +24,7 @@ export class Conquest {
   held(team) { return this.points.filter(q => q.owner === team).length; }
   // the nearest place that has to be taken
   front(team, pos) { let b = this.base[1 - team], bd = 1e9; for (const q of this.points) if (q.owner !== team) { const d = flat(q.pos, pos); if (d < bd) { bd = d; b = q.pos; } } return b; }
-  near(team, pos, r) { const M = this.M; let n = 0; for (const u of M.units) if (u.team === team && active(u) && flat(u.pos, pos) < r) n++; if (team === 0 && active(M.player) && flat(M.player.pos, pos) < r) n++; return n; }
+  near(team, pos, r) { const M = this.M; let n = 0; for (const u of M.units) if (u.team === team && active(u) && flat(u.pos, pos) < r) n++; if (team === 0 && active(M.player) && !(M.player.vehicle && M.player.vehicle.jet) && flat(M.player.pos, pos) < r) n++; return n; }
 
   // ---------- where people come in ----------
   canSpawn(team, q) { return q.owner === team && this.near(1 - team, q.pos, q.r + 12) === 0; }
@@ -81,10 +81,10 @@ export class Conquest {
   }
   // you come in at q (null = base), and your squad with you
   deploy(q) {
-    const M = this.M, p = M.player, at = this.spot(0, q && this.canSpawn(0, q) ? q : null); M.spawnPlayer(at); const f = this.front(0, p.pos); p.yaw = Math.atan2(p.pos.x - f.x, p.pos.z - f.z);
+    const M = this.M, p = M.player, at = q === 'air' ? M_place(M, -62 + rnd(-3, 3), 521) : this.spot(0, q && this.canSpawn(0, q) ? q : null); M.spawnPlayer(at); const f = this.front(0, p.pos); p.yaw = Math.atan2(p.pos.x - f.x, p.pos.z - f.z);
     for (const u of M.friends.alive()) if (flat(u.pos, p.pos) > 70) { M.world.place(u.pos.set(at.x + rnd(-6, 6), 0, at.z + rnd(-6, 6))); u.pos.y = M.terrain.height(u.pos.x, u.pos.z); if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = u.route = null; }
     const k = M.alphaSize - M.friends.members.filter(u => !u.dead).length; for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-6, 6), 0, at.z + rnd(-6, 6)), 0.7); this.alphaT = 0;
-    for (const v of M.vehicles) if (v.mine && !v.dead && !v.boss && flat(v.pos, p.pos) > 60 && M.vnav) { const k = v.kind === 'apc' ? -1 : 1, f = M.vnav.pos(M.vnav.free(V(at.x + 10 * k * Math.cos(p.yaw), 0, at.z - 10 * k * Math.sin(p.yaw)))); v.pos.set(f.x, 0, f.z); v.yaw = p.yaw; v.speed = 0; v.path = null; v.goal = null; v.place(1); } // both your vehicles come along, one on each side
+    for (const v of M.vehicles) if (v.mine && !v.dead && !v.boss && flat(v.pos, p.pos) > 60 && M.vnav) { const k = v.kind === 'apc' ? -1 : 1, f = q === 'air' ? { x: 7 + 8 * k, z: 502 } : M.vnav.pos(M.vnav.free(V(at.x + 10 * k * Math.cos(p.yaw), 0, at.z - 10 * k * Math.sin(p.yaw)))); v.pos.set(f.x, 0, f.z); v.yaw = q === 'air' ? 0 : p.yaw; v.speed = 0; v.path = null; v.goal = null; v.place(1); } // both your vehicles come along, one on each side
   }
 }
 const M_place = (M, x, z) => M.world.place(V(x, 0, z));

@@ -1,6 +1,7 @@
 import { aiUpdate as squadBrain } from './squadai.js';
 import { poseFall, flinch, chooseFall } from './falls.js';
 import { Bank } from './soundbank.js';
+import { makeStrikeJet } from './jetmodel.js';
 import * as THREE from 'three';
 import './cheapshade.js';
 import { makeSoldier, poseSoldier, soldierDetail } from './models.js';
@@ -34,14 +35,14 @@ class Game {
     window.onAndroidBack = () => { if (this.mode) { this.paused ? this.quit() : this.pause(); return true; } return false; };
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t));
-    window.__game = this; window.__ai = squadBrain; window.__mk = makeSoldier; window.__pose = poseSoldier; window.__det = soldierDetail; window.__fall = poseFall; window.__fl = flinch; window.__cf = chooseFall; window.__Bank = Bank;
+    window.__game = this; window.__ai = squadBrain; window.__mk = makeSoldier; window.__pose = poseSoldier; window.__det = soldierDetail; window.__fall = poseFall; window.__fl = flinch; window.__cf = chooseFall; window.__Bank = Bank; window.__jet = makeStrikeJet;
   }
   saveSettings() {
     localStorage.setItem('sh-settings', JSON.stringify(this.settings));
     this.audio.setVolume(this.settings.volume);
     document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.applyQuality();
-    if (this.mode instanceof AirMode) this.input.setTilt(this.settings.control === 'tilt');
+    if (this.mode instanceof AirMode || (this.mode && this.mode.air && this.mode.air.flying)) this.input.setTilt(this.settings.control === 'tilt');
   }
   applyQuality() {
     const hq = this.settings.quality === 'high';
@@ -85,7 +86,7 @@ class Game {
   }
   resume() {
     this.ui.clearMenus(); this.paused = false;
-    this.input.setLayout(this.mode instanceof GroundMode ? this.mode.mapUi ? 'none' : 'ground' : 'jet');
+    if (this.mode instanceof GroundMode) this.mode.resume(); else this.input.setLayout('jet');
     if (this.mode instanceof AirMode) this.audio.engineOn(); else this.audio.windOn(0.06);
     this.last = performance.now();
   }

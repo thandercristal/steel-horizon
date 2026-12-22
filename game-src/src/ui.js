@@ -43,7 +43,7 @@ export class UI {
 
   // ---------- battle setup ----------
   setup(kind) {
-    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { veh: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { veh: 1, jets: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
     const p = this.plate('wide'); this.menu.classList.add(kind);
     this.head(p, ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
     const box = el('div', 'opts', p), field = el('div', 'field', this.menu);
@@ -72,6 +72,7 @@ export class UI {
       }
       if (ground) row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]);
       if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Vehicles', 'veh', [[0, 'None'], [1, 'Some'], [2, 'Many']]);
+      if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Jets', 'jets', [[0, 'None'], [1, 'Some'], [2, 'Many']]);
       row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
       if (ground) row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
     };
@@ -122,6 +123,7 @@ export class UI {
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('smoke', 'Two or three of them throw smoke where you are aiming. Ready again after 25 seconds.')}<p>To send one man only, tap his name at the top, aim, and tap Move. He takes cover there and stays. Tap his name and Follow to get him back.</p>${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>Ammunition</h3><p>Stand next to the ammunition boxes or one of your vehicles to fill up bullets, rockets and grenades. There are boxes at your base and at every point you hold: the yellow dots on the small map. Stay away from burning wrecks, the fire hurts. Once it is out they make good cover.</p>
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p>
+      <h3>Jets</h3><p>Two jets stand on the runway south of your base. In Conquest you can go in right there: choose Airfield. Walk up, tap Get in, push the throttle all the way up and pull up gently when you are fast.</p>${li('bomb', 'Drop a bomb. The circle on the ground shows where it lands, and turns red over enemies.')}${li('gun', 'Cannon. The cross shows where it hits.')}${li('msl', 'Missile, for jets and vehicles. Keep one in the ring until it is locked.')}${li('flr', 'Flares, when a missile is after you.')}${li('cam', 'Change between the view from behind and from the seat.')}<p>Watch out for low flying near enemy vehicles, they shoot at you. To rearm and repair, land on the runway and stop. Eject any time and float down into the battle.</p>
       <h3>Vehicles</h3>${li('veh', 'Push. Aim at a place and tap: the nearest vehicle drives there at walking pace, its gun shoots, and you and your squad walk behind it as moving cover. It waits when you fall behind. Tap again to stop it.')}<p>A Humvee and an armored vehicle of your own stay near you. The push button sends the one closest to you. Stand next to a vehicle to get in: you start on the gun and can change to driving. Bullets hardly hurt a Humvee and do nothing to an armored vehicle, so use rockets.</p>
       <h3>In the air</h3>
       <p>The left stick (or tilting) steers. The slider on the right is the throttle, and past the yellow line is afterburner.</p>
@@ -188,7 +190,7 @@ export class UI {
   makeRadar(parent, range) {
     const c = el('canvas', 'radar', parent), N = 280, C = N / 2, R = C - 4; c.width = c.height = N;
     const g = c.getContext('2d'), col = ['#8cc8f5', '#ff8068', '#f6b91a'];
-    return (blips, heading, map, pos, pts) => {
+    return (blips, heading, map, pos, pts, rot, strip) => {
       g.clearRect(0, 0, N, N); g.save(); g.beginPath(); g.arc(C, C, R, 0, 7); g.clip();
       g.fillStyle = 'rgba(16,22,25,0.55)'; g.fillRect(0, 0, N, N);
       const k = R / range;
@@ -205,6 +207,7 @@ export class UI {
         const dx = q.x - pos.x, dz = q.z - pos.z; let x = (dx * co - dz * s) * k, z = (dx * s + dz * co) * k; const d = Math.hypot(x, z), m = R - 17; g.strokeStyle = g.fillStyle = q.owner === 0 ? col[0] : q.owner === 1 ? col[1] : '#eef1ee'; if (d < m + q.r * k) { g.lineWidth = 3; g.beginPath(); g.arc(C + x, C + z, q.r * k, 0, 7); g.stroke(); } if (d > m) { x *= m / d; z *= m / d; }
         g.beginPath(); g.arc(C + x, C + z, 15, 0, 7); g.fill(); g.fillStyle = '#182024'; g.font = '800 24px "Barlow Condensed", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(q.id, C + x, C + z + 1);
       }
+      if (strip) { const x = (strip.x * co - strip.z * s) * k, z = (strip.x * s + strip.z * co) * k, a = 565 * k; g.strokeStyle = '#eef1ee'; g.lineWidth = 7; g.beginPath(); g.moveTo(C + x - co * a, C + z - s * a); g.lineTo(C + x + co * a, C + z + s * a); g.stroke(); }
       for (const b of blips) {
         let x = (b.dx * co - b.dz * s) * k, z = (b.dx * s + b.dz * co) * k; const d = Math.hypot(x, z), m = R - 10; if (d > m) { x *= m / d; z *= m / d; }
         g.fillStyle = col[b.team]; if (b.v) g.fillRect(C + x - 11, C + z - 8, 22, 16); else { g.beginPath(); g.arc(C + x, C + z, b.team === 2 ? 6 : 8, 0, 7); g.fill(); }
@@ -220,8 +223,8 @@ export class UI {
     const h = el('div', 'mapscr', this.root), box = el('div', 'mapbox', h), c = el('canvas', '', box), g = c.getContext('2d'), side = el('div', 'mapside', h), N = c.width = c.height = 760, k = N / (2 * o.view), X = v => (v + o.view) * k; document.body.classList.add('mapopen');
     el('div', 'maph', side, o.spawn ? 'Where do you go in?' : 'Battle map'); const list = el('div', 'maplist', side), foot = el('div', 'mapfoot', side), go = el('div', 'cta', foot, o.spawn ? 'Go' : 'Back to the fight'), rows = {}, pins = {}, col = ['#8cc8f5', '#ff8068', '#eef1ee']; let sel = null, last = 0;
     const s0 = o.state(), pick = id => { if (!o.spawn) return; const q = s0.points.find(p => p.id === id); if (q && !o.state().points.find(p => p.id === id).ok) return; sel = id; draw(true); };
-    const all = o.spawn ? [{ id: 'base', name: 'Base', x: s0.base.x, z: s0.base.z }, ...s0.points] : s0.points;
-    for (const q of all) { const r = rows[q.id] = el('div', 'maprow', list, `<b>${q.id === 'base' ? '' : q.id}</b><span>${q.name}</span><em></em>`); r.onclick = () => pick(q.id); const p = pins[q.id] = el('div', 'pin', box, q.id === 'base' ? 'Base' : q.id); p.style.left = X(q.x) / N * 100 + '%'; p.style.top = X(q.z) / N * 100 + '%'; p.onclick = () => pick(q.id); }
+    const all = o.spawn ? [{ id: 'base', name: 'Base', x: s0.base.x, z: s0.base.z }, ...(s0.air ? [{ id: 'air', name: 'Airfield, jets', x: s0.air.x, z: s0.air.z }] : []), ...s0.points] : s0.points;
+    for (const q of all) { const r = rows[q.id] = el('div', 'maprow', list, `<b>${q.id === 'base' || q.id === 'air' ? '' : q.id}</b><span>${q.name}</span><em></em>`); r.onclick = () => pick(q.id); const p = pins[q.id] = el('div', 'pin', box, q.id === 'base' ? 'Base' : q.id === 'air' ? 'Jets' : q.id); p.style.left = X(q.x) / N * 100 + '%'; p.style.top = X(q.z) / N * 100 + '%'; p.onclick = () => pick(q.id); }
     if (o.spawn && o.cls) { const r = el('div', 'clsrow', foot), b = {}, mark = () => { for (const k in b) b[k].className = o.cls.get() === k ? 'on' : ''; }; for (const k in o.cls.list) { b[k] = el('div', '', r, `<i>${ICON[o.cls.list[k].icon]}</i>${o.cls.list[k].name}`); b[k].onclick = () => { o.cls.set(k); mark(); }; } mark(); }
     go.onclick = () => o.done(sel);
     const bg = document.createElement('canvas'); bg.width = bg.height = N; { const b = bg.getContext('2d'), im = o.map.img, q = im.width / o.map.size; b.drawImage(im, (o.map.size / 2 - o.view) * q, (o.map.size / 2 - o.view) * q, 2 * o.view * q, 2 * o.view * q, 0, 0, N, N); b.fillStyle = 'rgba(238,241,238,.9)'; for (const w of o.map.prints) b.fillRect(X(w.x0), X(w.z0), Math.max(1.5, (w.x1 - w.x0) * k), Math.max(1.5, (w.z1 - w.z0) * k)); }
@@ -230,7 +233,7 @@ export class UI {
       for (const q of s.points) { g.lineWidth = 4; g.strokeStyle = col[q.owner < 0 ? 2 : q.owner]; g.beginPath(); g.arc(X(q.x), X(q.z), q.r * k, 0, 7); g.stroke(); g.globalAlpha = 0.22; g.fillStyle = g.strokeStyle; g.fill(); g.globalAlpha = 1; }
       for (const u of s.units) { g.fillStyle = col[u.team]; g.strokeStyle = '#182024'; g.lineWidth = 1.5; g.beginPath(); if (u.v) g.rect(X(u.x) - 9, X(u.z) - 6, 18, 12); else g.arc(X(u.x), X(u.z), 5.5, 0, 7); g.fill(); g.stroke(); }
       if (s.me) { g.save(); g.translate(X(s.me.x), X(s.me.z)); g.rotate(-s.me.yaw); g.fillStyle = '#f6b91a'; g.strokeStyle = '#182024'; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -15); g.lineTo(-10, 11); g.lineTo(0, 6); g.lineTo(10, 11); g.closePath(); g.fill(); g.stroke(); g.restore(); }
-      if (o.spawn && (!sel || (sel !== 'base' && !s.points.find(p => p.id === sel).ok))) { const ok = s.points.filter(p => p.ok); sel = ok.length ? ok.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0].id : 'base'; }
+      if (o.spawn && (!sel || (sel !== 'base' && sel !== 'air' && !s.points.find(p => p.id === sel).ok))) { const ok = s.points.filter(p => p.ok); sel = ok.length ? ok.sort((a, b) => Math.hypot(a.x, a.z) - Math.hypot(b.x, b.z))[0].id : 'base'; }
       for (const q of all) { const p = s.points.find(v => v.id === q.id), ow = p ? p.owner : 0, st = !p ? 'Always free' : p.fight ? 'Fighting' : p.owner === 0 ? (o.spawn && !p.ok ? 'Enemies near' : 'Ours') : p.owner === 1 ? 'Enemy' : 'Nobody'; const cls = ' o' + ow + (o.spawn && sel === q.id ? ' sel' : '') + (o.spawn && p && !p.ok ? ' no' : ''); rows[q.id].className = 'maprow' + cls; setText(rows[q.id].lastChild, st); pins[q.id].className = 'pin' + cls; }
       if (o.spawn) { setText(go, s.wait > 0 ? 'Go in ' + Math.ceil(s.wait) : 'Go'); go.classList.toggle('wait', s.wait > 0); }
     };
@@ -238,26 +241,30 @@ export class UI {
   }
 
   // ---------- jet HUD ----------
-  airHud() {
+  // war: over the ground battle, with bombs, marks on the ground and the way home
+  airHud(war = false) {
     const h = el('div', 'hud air', this.root); let lad = '<s class="hz" style="top:0"></s>';
     for (let d = 10; d <= 80; d += 10) lad += `<s data-d="${d}" data-y="${-d}"></s><s class="neg" data-d="-${d}" data-y="${d}"></s>`;
     h.innerHTML = `<div class="ladder"><div data-k="lad">${lad}</div></div><div class="seeker"></div>
       <div class="tape left"><b data-k="speed"></b><span>knots</span><span data-k="g"></span></div><div class="tape right"><b data-k="alt"></b><span>metres</span></div>
       <div class="hdg" data-k="hdg"></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div><div class="bandits" data-k="ban"></div><div class="kills" data-k="kills"></div>
-      <div class="warnbox" data-k="warn"></div><div class="pipper" data-k="pip"></div><div class="fpm" data-k="fpm"><i></i></div>`;
+      <div class="warnbox" data-k="warn"></div><div class="pipper" data-k="pip"></div><div class="fpm" data-k="fpm"><i></i></div><div class="ccip" data-k="ccip"></div>`;
     const K = {}; h.querySelectorAll('[data-k]').forEach(e => K[e.dataset.k] = e);
-    const radar = this.makeRadar(h, 6000), pool = [], B = this.game.input.jb, marks = [...K.lad.querySelectorAll('[data-y]')]; let ppd = 0;
+    const radar = this.makeRadar(h, war ? 1500 : 6000), pool = [], spots = [], ptm = [], J = this.game.input.layouts.jet; J.classList.toggle('war', war); const B = this.game.input.jb, marks = [...K.lad.querySelectorAll('[data-y]')]; let ppd = 0;
     const at = (e, o) => { e.style.display = o.behind ? 'none' : ''; e.style.transform = `translate(${o.x}px,${o.y}px)`; };
     return {
       set: s => {
         setText(K.speed, s.speed); setText(K.alt, s.alt); setText(K.hdg, String(s.hdg).padStart(3, '0')); setText(K.g, s.g + ' G');
-        B.gun.count(s.ammo); B.msl.count(s.msl); B.flr.count(s.flr);
-        setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); setText(K.ban, s.wave ? 'Wave ' + s.wave : s.left > 0 ? s.left + (s.left === 1 ? ' bandit left' : ' bandits left') : '');
+        B.gun.count(s.ammo); B.msl.count(s.msl); B.flr.count(s.flr); if (war) B.bomb.count(s.bomb);
+        setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); setText(K.ban, s.wave ? 'Wave ' + s.wave : s.left > 0 ? s.left + (s.left === 1 ? ' bandit left' : ' bandits left') : s.info || '');
         K.hp.style.width = s.hp + '%'; K.hpb.className = 'bar' + (s.hp < 40 ? ' low' : '');
-        const w = s.warn ? 'Missile' : s.pullup ? 'Pull up' : s.stall ? 'Stall' : ''; setText(K.warn, w); K.warn.className = 'warnbox' + (w ? ' on' : '');
+        const w = s.eject ? 'Eject' : s.rearm > 0 ? 'Rearming ' + Math.round(s.rearm * 100) + '%' : s.warn ? 'Missile' : s.pullup ? 'Pull up' : s.stall ? 'Stall' : ''; setText(K.warn, w); K.warn.className = 'warnbox' + (w ? ' on' : '') + (s.rearm > 0 ? ' ok' : '');
       },
       ladder: (roll, pitch, px) => { if (Math.abs(px - ppd) > 0.05) { ppd = px; for (const e of marks) e.style.top = e.dataset.y * px + 'px'; } K.lad.style.transform = `rotate(${roll}rad) translateY(${pitch * px}px)`; },
       pipper: o => at(K.pip, o), fpm: o => at(K.fpm, o),
+      ccip: o => { K.ccip.style.display = !o || o.behind ? 'none' : ''; if (o) { K.ccip.className = 'ccip' + (o.foe ? ' foe' : ''); K.ccip.style.transform = `translate(${o.x}px,${o.y}px)`; } },
+      spots: l => { while (spots.length < l.length) spots.push(el('div', 'spot', h)); spots.forEach((e, i) => { const t = l[i]; e.style.display = t ? '' : 'none'; if (t) e.style.transform = `translate(${t.x}px,${t.y}px)`; }); },
+      points: l => { while (ptm.length < l.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = l[i], hide = !t || t.behind; m.style.display = hide ? 'none' : ''; if (hide) return; m.className = 'ptm o' + t.owner + (t.id === 'R' ? ' rw' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.id === 'R' ? 'Runway' : t.id); setText(m.lastChild, (t.d / 1000).toFixed(1) + ' km'); }); },
       targets: list => {
         while (pool.length < list.length) pool.push(el('div', 'tbox', h, '<span></span>'));
         pool.forEach((b, i) => {
@@ -266,11 +273,11 @@ export class UI {
           if (off) { // ride an oval around the middle, pointing at the target
             let dx = x - W / 2, dy = y - H / 2; if (t.behind) { dx = -dx; dy = -dy; } const a = Math.atan2(dy, dx); x = W / 2 + Math.cos(a) * H * 0.58; y = H / 2 + Math.sin(a) * H * 0.34; b.style.setProperty('--a', a + Math.PI / 2 + 'rad');
           }
-          b.className = 'tbox' + (off ? ' off' : '') + (t.lock === 2 ? ' locked' : t.lock === 1 ? ' seek' : '') + (t.sel ? ' sel' : '') + (t.dead ? ' dead' : '');
-          b.style.transform = `translate(${x}px,${y}px)`; setText(b.firstChild, (t.dist / 1000).toFixed(1) + ' km');
+          if (off && t.ground) { b.style.display = 'none'; return; } b.className = 'tbox' + (t.ground ? ' gnd' : '') + (off ? ' off' : '') + (t.lock === 2 ? ' locked' : t.lock === 1 ? ' seek' : '') + (t.sel ? ' sel' : '') + (t.dead ? ' dead' : '');
+          b.style.transform = `translate(${x}px,${y}px)`; setText(b.firstChild, t.ground && !t.lock ? '' : (t.dist / 1000).toFixed(1) + ' km');
         });
       },
-      radar, remove: () => h.remove(),
+      radar, remove: () => { h.remove(); J.classList.remove('war'); },
     };
   }
 
@@ -309,6 +316,7 @@ export class UI {
         if (s.downed) { setText(K.dt, 'Wounded, ' + s.bleed + ' s'); setText(K.ds, s.beingRevived ? 'You are being patched up' : 'Hold on, a squadmate is coming'); }
         const rh = s.roster.map(r => `<div class="rm ${r.state}${r.on ? ' on' : ''}${r.post ? ' post' : ''}" data-n="${r.name}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
+      show: v => { h.style.display = v ? '' : 'none'; },
       radar,
       impact: o => { K.imp.style.display = o ? '' : 'none'; if (!o) return; K.imp.style.transform = `translate(${o.x}px,${o.y}px)`; K.imp.className = 'imp' + (o.foe ? ' foe' : '') + (o.near ? ' near' : ''); setText(K.impd, o.near ? 'Too close' : o.d + ' m'); },
       points: list => { while (ptm.length < list.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = list[i], hide = !t || t.behind || t.d < 25; m.style.display = hide ? 'none' : ''; if (hide) return; m.className = 'ptm o' + t.owner; m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.id); setText(m.lastChild, t.d + ' m'); }); },
