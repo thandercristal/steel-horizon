@@ -185,7 +185,11 @@ export function aiUpdate(M, u, dt) {
     let dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz);
     if (d > tol) {
       u.navT = (u.navT || 0) - dt;
-      if (u.navT <= 0 || (u.way && flat(u.pos, u.way) < 0.6)) { u.navT = 0.25; u.way = M.detour(u.pos, goal, u.wayV || (u.wayV = new THREE.Vector3())); }
+      // route: straight when it's open, otherwise around walls and through doors (two searches per frame at most, shared)
+      const W = M.world, moved = !u.navGoal || Math.hypot(u.navGoal.x - goal.x, u.navGoal.z - goal.z) > 2.5;
+      if ((u.navT <= 0 || (moved && u.navT < 0.6)) && W.budget > 0) { u.navT = 1.2 + Math.random() * 0.6; u.navGoal = { x: goal.x, z: goal.z }; u.route = W.path(u.pos, goal); if (u.route) W.budget--; }
+      while (u.route && u.route.length && flat(u.pos, u.route[0]) < 0.45) u.route.shift();
+      u.way = u.route && u.route.length ? u.route[0] : null;
       if (u.way) { dx = u.way.x - u.pos.x; dz = u.way.z - u.pos.z; d = Math.hypot(dx, dz) || 1; }
       const sp = run ? 4.9 : 2.7;
       const before = _b.copy(u.pos);
@@ -194,7 +198,7 @@ export function aiUpdate(M, u, dt) {
       const prog = Math.hypot(u.pos.x - before.x, u.pos.z - before.z);
       u.vel.set(u.pos.x - before.x, 0, u.pos.z - before.z).divideScalar(dt);
       moving = prog / dt;
-      if (prog < sp * dt * 0.3) { u.stuckT += dt; if (u.stuckT > 1.2) { u.pos.x += (Math.random() - 0.5) * 0.8; u.pos.z += (Math.random() - 0.5) * 0.8; M.collide(u.pos); if (u.stuckT > 3) { u.stuckT = 0; u.order = null; } } } else u.stuckT = 0;
+      if (prog < sp * dt * 0.3) { u.stuckT += dt; if (u.stuckT > 1.2) { u.pos.x += (Math.random() - 0.5) * 0.8; u.pos.z += (Math.random() - 0.5) * 0.8; M.collide(u.pos); if (u.stuckT > 3) { u.stuckT = 0; u.order = null; u.route = null; u.navT = 0; } } } else u.stuckT = 0;
       if (!(u.target && u.seen > 0 && !run)) u.yaw = turnTo(u.yaw, Math.atan2(-dx, -dz), dt * 6);
     }
   }

@@ -3,6 +3,7 @@ import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
 const pct = v => Math.round(v * 100) + '%';
 const setText = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
+const PLACE = { town: 'town', farms: 'farmland', ridge: 'ridge', village: 'desert village' };
 const TIME = { day: 'daylight', sunset: 'sunset', fog: 'fog' };
 
 export class UI {
@@ -25,7 +26,7 @@ export class UI {
     const S = this.game.settings, g = S.groundSetup, a = S.airSetup, p = this.plate();
     el('div', 'title', p, 'Steel<br>Horizon');
     const mode = (name, desc, fn) => { el('div', 'mode', p, `<b>${name}</b><span>${desc}</span>`).onclick = fn; };
-    mode('Ground battle', `${g.friends + 1} against ${g.enemies}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
+    mode('Ground battle', `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
     mode('Air battle', `${a.wingmen + 1} against ${a.enemies}${a.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('air'));
     mode('Free flight', 'Take off and go anywhere', () => this.game.start('free'));
     const l = el('div', 'links', p), home = () => this.mainMenu();
@@ -56,6 +57,7 @@ export class UI {
     const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type'; S[k] = v; G.saveSettings(); if (t) fill(); draw(); });
     const fill = () => {
       box.innerHTML = '';
+      if (ground) row('Where', 'map', [['town', 'Town'], ['farms', 'Farmland'], ['ridge', 'Ridge'], ['village', 'Desert village']]);
       row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
       if (ground) {
         row('Your side', 'friends', [[0, 'Alone'], [3, '3'], [7, '7'], [11, '11'], [15, '15']]);
@@ -104,7 +106,7 @@ export class UI {
     const p = this.plate('full'); this.head(p, 'How to play', back);
     const li = (i, t) => `<p><i>${ICON[i]}</i><span>${t}</span></p>`;
     el('div', 'help', p, `<h3>On the ground</h3>
-      <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around.</p>
+      <p>Move with the left stick and push it all the way up to sprint. Drag anywhere on the right to look around. Keep walking into a low wall or a window to climb over it. Houses are open: go in, use the stairs, shoot from the windows.</p>
       ${li('fire', 'Shoot. Keep holding and drag down to fight the recoil. There is a second one on the left.')}${li('aim', 'Aim down the sight. Much more accurate than firing from the hip.')}${li('crouch', 'Crouch. Smaller target, steadier gun, and it hides you behind low walls.')}${li('reload', 'Reload.')}${li('nade', 'Throw a grenade.')}
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>In the air</h3>
@@ -172,13 +174,15 @@ export class UI {
   makeRadar(parent, range) {
     const c = el('canvas', 'radar', parent), N = 280, C = N / 2, R = C - 4; c.width = c.height = N;
     const g = c.getContext('2d'), col = ['#8cc8f5', '#ff8068', '#f6b91a'];
-    return (blips, heading, walls, pos) => {
+    return (blips, heading, map, pos) => {
       g.clearRect(0, 0, N, N); g.save(); g.beginPath(); g.arc(C, C, R, 0, 7); g.clip();
       g.fillStyle = 'rgba(16,22,25,0.55)'; g.fillRect(0, 0, N, N);
       const k = R / range;
-      if (walls) {
-        g.save(); g.translate(C, C); g.rotate(heading); g.scale(k, k); g.fillStyle = 'rgba(238,241,238,0.38)';
-        for (const b of walls) { const x = b.x0 - pos.x, z = b.z0 - pos.z; if (Math.abs(x) < range * 1.2 && Math.abs(z) < range * 1.2) g.fillRect(x, z, b.x1 - b.x0, b.z1 - b.z0); }
+      if (map) {
+        g.save(); g.translate(C, C); g.rotate(heading); g.scale(k, k); const w = range * 1.05, im = map.img;
+        if (im) { const q = im.width / map.size; g.globalAlpha = 0.8; g.drawImage(im, (pos.x - w + map.size / 2) * q, (pos.z - w + map.size / 2) * q, 2 * w * q, 2 * w * q, -w, -w, 2 * w, 2 * w); g.globalAlpha = 1; }
+        g.fillStyle = im ? 'rgba(238,241,238,0.88)' : 'rgba(238,241,238,0.38)';
+        for (const b of map.prints) { const x = b.x0 - pos.x, z = b.z0 - pos.z; if (Math.abs(x) < range * 1.2 && Math.abs(z) < range * 1.2) g.fillRect(x, z, b.x1 - b.x0, b.z1 - b.z0); }
         g.restore();
       } else { g.strokeStyle = 'rgba(185,255,206,0.3)'; g.lineWidth = 2; for (const r of [0.33, 0.67]) { g.beginPath(); g.arc(C, C, R * r, 0, 7); g.stroke(); } }
       g.fillStyle = 'rgba(238,241,238,0.1)'; g.beginPath(); g.moveTo(C, C); g.arc(C, C, R, -Math.PI / 2 - 0.62, -Math.PI / 2 + 0.62); g.fill();

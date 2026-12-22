@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { Terrain, makeSky, addLights, makeTrees, mergeColored } from './world.js';
-import { makeNoise, mulberry } from './noise.js';
-import { makeSoldier, poseSoldier, makeViewRifle, makeBuilding } from './models.js';
+import { makeSky, addLights } from './world.js';
+import { buildVillage } from './village.js';
+import { buildValley, PLACES } from './valley.js';
+import { makeSoldier, poseSoldier, makeViewRifle } from './models.js';
 import { FX, Tracers } from './fx.js';
 import { Squad, aiUpdate as squadBrain, active } from './squadai.js';
 const NAMES = ['Cole', 'Ramirez', 'Novak', 'Hayes', 'Brooks', 'Ortiz', 'Kowalski', 'Reyes', 'Mason', 'Silva'];
@@ -10,18 +11,8 @@ const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
 const _v = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _L = new THREE.Vector3();
-const MAP = 640, HALF = MAP / 2, BASE = 12;
 
 // ----- ray helpers -----
-function rayBox(o, d, b, maxT) { // slab test, returns t or -1
-  let t0 = 0, t1 = maxT;
-  for (const [oa, da, mn, mx] of [[o.x, d.x, b.x0, b.x1], [o.y, d.y, b.y0, b.y1], [o.z, d.z, b.z0, b.z1]]) {
-    if (Math.abs(da) < 1e-9) { if (oa < mn || oa > mx) return -1; continue; }
-    let a = (mn - oa) / da, c = (mx - oa) / da; if (a > c) { const t = a; a = c; c = t; }
-    if (a > t0) t0 = a; if (c < t1) t1 = c; if (t0 > t1) return -1;
-  }
-  return t0;
-}
 function raySphere(o, d, c, r, maxT) {
   const ox = o.x - c.x, oy = o.y - c.y, oz = o.z - c.z;
   const b = ox * d.x + oy * d.y + oz * d.z, cc = ox * ox + oy * oy + oz * oz - r * r, disc = b * b - cc;
@@ -74,7 +65,7 @@ const TIMES = {
   fog: { top: 0x9fabb3, hor: 0xb9c1c5, near: 25, far: 230, sun: [0.3, 0.9, 0.2], col: 0xe9eef2, pow: 1.1, amb: 1.5 },
 };
 const SKILL = { easy: 0.12, normal: 0.38, hard: 0.7 };
-export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day' };
+export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets: 1, skill: 'normal', time: 'day', map: 'town' };
 
 export class GroundMode {
   constructor(game, setup) {
@@ -90,82 +81,11 @@ export class GroundMode {
     this.lights.sun.color.set(T.col); this.lights.hemi.intensity = T.amb;
     this.sunDir = sunDir;
 
-    const N = makeNoise(21);
-    const hf = (x, z) => {
-      let h = N.fbm(x / 220, z / 220, 4) * 16 + N.fbm(x / 60, z / 60, 2) * 1.5 + BASE;
-      const r = Math.hypot(x, z);
-      h = BASE + 0.5 + (h - BASE - 0.5) * smooth(70, 120, r); // flat village
-      h += smooth(250, 320, Math.max(Math.abs(x), Math.abs(z))) * 25; // rim hills
-      return h;
-    };
-    const cf = (c, x, y, z, ny) => {
-      const v = N.noise(x / 12, z / 12) * 0.05, dirt = N.fbm(x / 40, z / 40, 2);
-      if (Math.hypot(x, z) < 90 && dirt > -0.1) c.setRGB(0.52 + v, 0.45 + v, 0.33 + v);
-      else if (ny < 0.85) c.setRGB(0.45 + v, 0.42 + v, 0.36 + v);
-      else c.setRGB(0.32 + v + dirt * 0.05, 0.44 + v, 0.2 + v);
-    };
-    this.terrain = new Terrain({ size: MAP, segments: hq ? 220 : 160, heightFn: hf, colorFn: cf });
-    scene.add(this.terrain.mesh);
-
-    // ----- village & cover
-    this.boxes = []; this.coverPts = [];
-    const rng = mulberry(5);
-    const addBox = (cx, cz, w, d, h, rot = 0) => {
-      // only axis-aligned (rot 0 or 90°)
-      if (rot) { const t = w; w = d; d = t; }
-      const y = this.terrain.height(cx, cz);
-      const b = { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, y0: y - 1, y1: y + h };
-      this.boxes.push(b);
-      // cover points around it
-      for (const [px, pz] of [[cx - w / 2 - 0.7, cz], [cx + w / 2 + 0.7, cz], [cx, cz - d / 2 - 0.7], [cx, cz + d / 2 + 0.7],
-        [cx - w / 2 - 0.7, cz - d / 2 + 0.8], [cx + w / 2 + 0.7, cz + d / 2 - 0.8], [cx - w / 2 + 0.8, cz + d / 2 + 0.7], [cx + w / 2 - 0.8, cz - d / 2 - 0.7]])
-        this.coverPts.push({ p: new THREE.Vector3(px, this.terrain.height(px, pz), pz), h, taken: null });
-      return { b, y };
-    };
-    const palette = [[0xd8cbb0, 0x8f6a4c], [0xc9c1b0, 0x6f6f6f], [0xbfae8e, 0x7d4b36], [0xe0d6c2, 0x5d6066]];
-    const spots = [];
-    for (let i = 0; i < 14; i++) {
-      for (let t = 0; t < 30; t++) {
-        const ang = rng() * Math.PI * 2, r = 12 + rng() * 62;
-        const x = Math.round(Math.cos(ang) * r), z = Math.round(Math.sin(ang) * r);
-        const w = 7 + Math.floor(rng() * 6), d = 6 + Math.floor(rng() * 5), h = rng() < 0.3 ? 6.4 : 3.4;
-        if (spots.some(s => Math.abs(s.x - x) < (s.w + w) / 2 + 5 && Math.abs(s.z - z) < (s.d + d) / 2 + 5)) continue;
-        spots.push({ x, z, w, d });
-        const [wall, roof] = palette[Math.floor(rng() * palette.length)];
-        const { y } = addBox(x, z, w, d, h);
-        const m = makeBuilding(w, d, h, wall, roof); m.position.set(x, y - 0.6, z); scene.add(m);
-        break;
-      }
-    }
-    // low walls, sandbags, crates, wrecks
-    const props = [];
-    const prop = (x, z, w, d, h, color) => {
-      if (spots.some(s => Math.abs(s.x - x) < (s.w + w) / 2 + 1 && Math.abs(s.z - z) < (s.d + d) / 2 + 1)) return;
-      const { y } = addBox(x, z, w, d, h);
-      const g = new THREE.BoxGeometry(w, h + 1, d); g.translate(x, y + (h - 1) / 2, z);
-      props.push({ geo: g, color });
-    };
-    for (let i = 0; i < 26; i++) { const a = rng() * 6.28, r = 8 + rng() * 85; const horiz = rng() < 0.5; prop(Math.cos(a) * r, Math.sin(a) * r, horiz ? 5 + rng() * 4 : 0.5, horiz ? 0.5 : 5 + rng() * 4, 1.1, 0xa89d86); }
-    for (let i = 0; i < 18; i++) { const a = rng() * 6.28, r = 10 + rng() * 110; prop(Math.cos(a) * r, Math.sin(a) * r, 1.2, 1.2, 1.2, 0x7a5c38); }
-    for (let i = 0; i < 12; i++) { const a = rng() * 6.28, r = 20 + rng() * 140; const horiz = rng() < 0.5; prop(Math.cos(a) * r, Math.sin(a) * r, horiz ? 3.2 : 0.9, horiz ? 0.9 : 3.2, 0.95, 0x8b8160); }
-    for (let i = 0; i < 5; i++) { const a = rng() * 6.28, r = 20 + rng() * 60; prop(Math.cos(a) * r, Math.sin(a) * r, 2.0, 4.4, 1.5, 0x3d3f3a); }
-    if (props.length) { const pm = new THREE.Mesh(mergeColored(props), new THREE.MeshLambertMaterial({ vertexColors: true })); pm.castShadow = pm.receiveShadow = true; scene.add(pm); }
-    // rocks & trees outside the village
-    const rocks = [];
-    for (let i = 0; i < 40; i++) {
-      const x = (rng() - 0.5) * 560, z = (rng() - 0.5) * 560; if (Math.hypot(x, z) < 110) continue;
-      const s = 0.8 + rng() * 1.6, y = this.terrain.height(x, z);
-      const g = new THREE.DodecahedronGeometry(s, 0); g.scale(1.3, 0.8, 1.1); g.translate(x, y + s * 0.3, z);
-      rocks.push({ geo: g, color: 0x7d7a72 });
-      this.boxes.push({ x0: x - s, x1: x + s, z0: z - s, z1: z + s, y0: y - 1, y1: y + s * 0.9 });
-      this.coverPts.push({ p: new THREE.Vector3(x + s + 0.6, y, z), h: s * 0.9, taken: null });
-    }
-    if (rocks.length) { const rm = new THREE.Mesh(mergeColored(rocks), new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true })); rm.castShadow = true; scene.add(rm); }
-    const trees = makeTrees(hq ? 500 : 300, r => {
-      const x = (r() - 0.5) * 600, z = (r() - 0.5) * 600; if (Math.hypot(x, z) < 110) return null;
-      return { x, y: this.terrain.height(x, z), z };
-    }, rng, [1, 1.8]);
-    scene.add(trees.group); this.trees = trees.spots;
+    // ----- map: a = the map, c = where on it the fighting happens
+    const big = this.setup.map !== 'village', a = this.map = big ? buildValley(scene, hq) : buildVillage(scene, hq);
+    this.c = big ? PLACES[this.setup.map] || PLACES.town : { x: 0, z: 0, r: 105 };
+    this.terrain = a.terrain; this.world = a.world; this.coverPts = a.coverPts; this.trees = a.trees; this.half = a.size / 2;
+    scene.fog.near *= a.fog[0]; scene.fog.far *= a.fog[1];
     this.treeGrid = new Map();
     for (const t of this.trees) { const k = Math.floor(t.x / 20) + ',' + Math.floor(t.z / 20); if (!this.treeGrid.has(k)) this.treeGrid.set(k, []); this.treeGrid.get(k).push(t); }
 
@@ -205,15 +125,15 @@ export class GroundMode {
   spawnPlayer() {
     const p = this.player; p.hp = 100; p.dead = false; p.downed = false; p.crouch = 0; p.bleed = 0; p.reviveT = 0;
     // safest spot on a ring around the village (farthest from living enemies)
-    let best = new THREE.Vector3(0, 0, 100), bd = -1;
+    const C = this.c, ring = C.r; let best = new THREE.Vector3(C.x, 0, C.z + ring), bd = -1;
     const enemies = (this.units || []).filter(u => u.team === 1 && !u.dead);
     for (let i = 0; i < 12; i++) {
-      const a = i / 12 * Math.PI * 2, c = new THREE.Vector3(Math.sin(a) * 105, 0, Math.cos(a) * 105);
+      const a = i / 12 * Math.PI * 2, c = new THREE.Vector3(C.x + Math.sin(a) * ring, 0, C.z + Math.cos(a) * ring);
       const d = enemies.length ? Math.min(...enemies.map(u => u.pos.distanceTo(_v.set(c.x, u.pos.y, c.z)))) : (i === 0 ? 1e9 : 0);
       if (d > bd) { bd = d; best = c; }
     }
-    p.pos.set(best.x, 0, best.z); p.pos.y = this.terrain.height(p.pos.x, p.pos.z);
-    p.yaw = Math.atan2(p.pos.x, p.pos.z); p.pitch = 0; // face the village
+    this.world.place(p.pos.set(best.x, 0, best.z)); p.pos.y = this.terrain.height(p.pos.x, p.pos.z); p.vy = 0; p.vault = null;
+    p.yaw = Math.atan2(p.pos.x - C.x, p.pos.z - C.z); p.pitch = 0; // face the village
     if (this.started) { // squad regroups with you
       const friends = this.friends.members.filter(u => !u.dead).length;
       for (let i = friends; i < (this.setup.type === 'waves' ? Math.min(2, this.alphaSize) : 0); i++) this.spawnUnit(0, _v.set(p.pos.x + (i - 0.5) * 4, 0, p.pos.z + 3), 0.7);
@@ -225,7 +145,7 @@ export class GroundMode {
     const u = new Unit(this, team, true);
     (squad || (team === 0 ? this.friends : null))?.add(u);
     if (team === 0) u.name = NAMES[this.nameI++ % NAMES.length];
-    u.pos.set(at.x, this.terrain.height(at.x, at.z), at.z); u.skill = skill; u.yaw = Math.atan2(-u.pos.x, -u.pos.z);
+    this.world.place(u.pos.set(at.x, 0, at.z)); u.pos.y = this.terrain.height(u.pos.x, u.pos.z); u.skill = skill; u.yaw = Math.atan2(u.pos.x - this.c.x, u.pos.z - this.c.z);
     u.goal.copy(u.pos); this.units.push(u); return u;
   }
   // n soldiers in squads of four, arriving from their side of the map (enemy north, yours south)
@@ -233,10 +153,10 @@ export class GroundMode {
     if (n <= 0) return;
     const skill = team === 0 ? 0.6 : SKILL[this.setup.skill] + this.wave * 0.04, names = ['Bravo', 'Charlie', 'Delta', 'Echo'];
     for (let s = 0; s * 4 < n; s++) {
-      const ang = (team === 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2, r = team === 0 ? 120 : 175;
-      const bx = Math.sin(ang) * r, bz = Math.cos(ang) * r;
+      const ang = (team === 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 2, r = this.c.r + (team === 0 ? 15 : 60);
+      const bx = this.c.x + Math.sin(ang) * r, bz = this.c.z + Math.cos(ang) * r;
       const sq = new Squad(this, team, team === 0 ? names[s % 4] : 'Hostile ' + (s + 1), true); this.squads.push(sq);
-      sq.anchor.set((Math.random() - 0.5) * 60, 0, (Math.random() - 0.5) * 60); sq.replanT = 12;
+      sq.anchor.set(this.c.x + (Math.random() - 0.5) * 60, 0, this.c.z + (Math.random() - 0.5) * 60); sq.replanT = 12;
       for (let i = 0; i < Math.min(4, n - s * 4); i++)
         this.spawnUnit(team, _v.set(bx + (Math.random() - 0.5) * 10, 0, bz + (Math.random() - 0.5) * 10), clamp(skill + Math.random() * 0.2, 0, 0.95), sq);
     }
@@ -255,7 +175,7 @@ export class GroundMode {
         n = Math.min(n, 8); T[team] -= n;
         if (team === 0) { // refill your own squad first
           let k = Math.min(n, this.alphaSize - this.friends.members.filter(u => !u.dead).length); n -= Math.max(0, k);
-          for (; k > 0; k--) this.spawnUnit(0, _v.set(p.pos.x * 0.6 + (Math.random() - 0.5) * 12, 0, 125), 0.7);
+          for (; k > 0; k--) this.spawnUnit(0, _v.set(this.c.x + (Math.random() - 0.5) * 24, 0, this.c.z + this.c.r + 15), 0.7);
         }
         this.spawnForce(team, n);
         this.game.ui.killfeed(team === 0 ? 'Friendly reinforcements arrived' : 'Enemy reinforcements spotted');
@@ -289,7 +209,7 @@ export class GroundMode {
   // first obstacle hit along a ray: returns {t, type, unit, part}
   raycast(o, d, maxT, ignore) {
     let best = { t: maxT, type: null };
-    for (const b of this.boxes) { const t = rayBox(o, d, b, best.t); if (t >= 0 && t < best.t) best = { t, type: 'wall' }; }
+    { const t = this.world.ray(o, d, maxT); if (t >= 0) best = { t, type: 'wall' }; }
     // trees (vertical cylinders, coarse)
     const steps = Math.ceil(maxT / 20);
     for (let s = 0; s <= steps; s++) {
@@ -312,50 +232,20 @@ export class GroundMode {
   }
   los(a, b) { const d = _L.copy(b).sub(a), L = d.length(); if (L < 0.7) return true; d.divideScalar(L); return !this.raycastStatic(a, d, L - 0.6); }
   raycastStatic(o, d, maxT) {
-    for (const b of this.boxes) { const t = rayBox(o, d, b, maxT); if (t >= 0 && t < maxT) return true; }
-    for (let t = 2; t < maxT; t += 3) if (o.y + d.y * t < this.groundY(o.x + d.x * t, o.z + d.z * t) + 0.2) return true;
+    if (this.world.ray(o, d, maxT, true) >= 0) return true;
+    const V = this.map.veg; let leaves = 0;
+    for (let t = 2; t < maxT; t += 3) {
+      const x = o.x + d.x * t, z = o.z + d.z * t, up = o.y + d.y * t - this.groundY(x, z); if (up < 0.2) return true;
+      if (V && up < 7 && V.g[Math.floor((z + this.half) / V.c) * V.n + Math.floor((x + this.half) / V.c)] && (leaves += 3) > 42) return true; // woods hide people
+    }
     return false;
   }
-  // walking around buildings: if a box blocks the straight line to the goal, returns the best corner to go to first
-  detour(pos, goal, out) {
-    const dx = goal.x - pos.x, dz = goal.z - pos.z, L = Math.hypot(dx, dz); if (L < 1) return null;
-    const cross = (b, x, z, ex, ez, m) => { // 2D slab test with margin m
-      let t0 = 0, t1 = 1; const X = ex - x, Z = ez - z;
-      for (const [o, d, a, c] of [[x, X, b.x0 - m, b.x1 + m], [z, Z, b.z0 - m, b.z1 + m]]) {
-        if (Math.abs(d) < 1e-6) { if (o < a || o > c) return -1; continue; }
-        let p = (a - o) / d, q = (c - o) / d; if (p > q) { const t = p; p = q; q = t; }
-        if (p > t0) t0 = p; if (q < t1) t1 = q; if (t0 > t1) return -1;
-      }
-      return t0;
-    };
-    const k = Math.min(1, 14 / L), ex = pos.x + dx * k, ez = pos.z + dz * k;
-    let hit = null, ht = 2;
-    for (const b of this.boxes) { const t = cross(b, pos.x, pos.z, ex, ez, 0.3); if (t >= 0 && t < ht) { ht = t; hit = b; } }
-    if (!hit || (goal.x > hit.x0 - 0.3 && goal.x < hit.x1 + 0.3 && goal.z > hit.z0 - 0.3 && goal.z < hit.z1 + 0.3)) return null;
-    let best = 1e9; const m = 0.75;
-    for (const [cx, cz] of [[hit.x0 - m, hit.z0 - m], [hit.x1 + m, hit.z0 - m], [hit.x0 - m, hit.z1 + m], [hit.x1 + m, hit.z1 + m]]) {
-      const a = Math.hypot(cx - pos.x, cz - pos.z); if (a < 0.5 || cross(hit, pos.x, pos.z, cx, cz, 0.05) >= 0) continue;
-      const c = a + Math.hypot(goal.x - cx, goal.z - cz); if (c < best) { best = c; out.set(cx, 0, cz); }
-    }
-    return best < 1e9 ? out : null;
-  }
   collide(pos, r = 0.35) {
-    for (const b of this.boxes) {
-      if (pos.y + 0.3 > b.y1) continue; // can step over very low stuff only if on top
-      const cx = clamp(pos.x, b.x0, b.x1), cz = clamp(pos.z, b.z0, b.z1);
-      const dx = pos.x - cx, dz = pos.z - cz, d2 = dx * dx + dz * dz;
-      if (d2 < r * r) {
-        if (d2 > 1e-8) { const d = Math.sqrt(d2); pos.x = cx + dx / d * r; pos.z = cz + dz / d * r; }
-        else { // inside: push to nearest side
-          const opts = [[b.x0 - r - pos.x, 0], [b.x1 + r - pos.x, 0], [0, b.z0 - r - pos.z], [0, b.z1 + r - pos.z]].sort((a, c) => Math.abs(a[0] + a[1]) - Math.abs(c[0] + c[1]));
-          pos.x += opts[0][0]; pos.z += opts[0][1];
-        }
-      }
-    }
+    this.world.collide(pos, r);
     const list = this.treeGrid.get(Math.floor(pos.x / 20) + ',' + Math.floor(pos.z / 20));
     if (list) for (const t of list) { const dx = pos.x - t.x, dz = pos.z - t.z, d = Math.hypot(dx, dz), m = t.r + r; if (d < m && d > 1e-4) { pos.x = t.x + dx / d * m; pos.z = t.z + dz / d * m; } }
-    pos.x = clamp(pos.x, -HALF + 5, HALF - 5); pos.z = clamp(pos.z, -HALF + 5, HALF - 5);
-    pos.y = this.groundY(pos.x, pos.z);
+    const e = this.half - (this.half > 400 ? 35 : 5); pos.x = clamp(pos.x, -e, e); pos.z = clamp(pos.z, -e, e);
+    pos.y = this.world.surface(pos.x, pos.z, pos.y);
   }
 
   // ----- shooting (hitscan + visual tracer)
@@ -534,8 +424,18 @@ export class GroundMode {
     const s = Math.sin(p.yaw), c = Math.cos(p.yaw);
     const wx = (mx * c + mz * s) * speed, wz = (-mx * s + mz * c) * speed;
     p.vel.x += (wx - p.vel.x) * clamp(dt * 10, 0, 1); p.vel.z += (wz - p.vel.z) * clamp(dt * 10, 0, 1);
-    p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
-    this.collide(p.pos);
+    if (p.vault) { // climbing over something low
+      const v = p.vault; v.t += dt / 0.55; const k = Math.min(1, v.t), e = k * k * (3 - 2 * k);
+      p.pos.set(v.a.x + (v.b.x - v.a.x) * e, v.a.y + (v.b.y - v.a.y) * e + Math.sin(k * Math.PI) * v.h, v.a.z + (v.b.z - v.a.z) * e); if (k >= 1) { p.vault = null; p.vy = 0; }
+    } else {
+      const y0 = p.pos.y, x0 = p.pos.x, z0 = p.pos.z; p.pos.x += p.vel.x * dt; p.pos.z += p.vel.z * dt;
+      this.collide(p.pos); const floor = p.pos.y;
+      if (floor < y0 - 0.4 || p.vy < 0) { p.vy = (p.vy || 0) - 15 * dt; p.pos.y = Math.max(floor, y0 + p.vy * dt); if (p.pos.y <= floor) p.vy = 0; }
+      else p.pos.y = y0 + (floor - y0) * clamp(dt * 16, 0, 1);
+      // walking against a low wall or a window for a moment climbs over it
+      const got = Math.hypot(p.pos.x - x0, p.pos.z - z0), sp = Math.hypot(wx, wz); this.pushT = mag > 0.6 && got < sp * dt * 0.45 ? (this.pushT || 0) + dt : 0;
+      if (this.pushT > 0.16) { const v = this.canVault(p.pos, wx / sp, wz / sp); if (v) { p.vault = v; this.pushT = 0; this.audio.click(); } }
+    }
     p.crouch += ((this.crouching ? 1 : 0) - p.crouch) * clamp(dt * 8, 0, 1);
     const moving = Math.hypot(p.vel.x, p.vel.z);
     this.bob += moving * dt * (sprint ? 1.6 : 1.9);
@@ -585,6 +485,14 @@ export class GroundMode {
     // health regen (slow, after 6 s without damage)
     this.hurtT += dt; if (this.hurtT > 6 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * 6);
     if (B.pause.pressed) this.game.pause();
+  }
+  canVault(p, dx, dz) {
+    const W = this.world; let top = 0; if (Math.abs(dx) > Math.abs(dz)) { dz = 0; dx = Math.sign(dx); } else { dx = 0; dz = Math.sign(dz); }
+    for (const b of W.near(p.x + dx * 0.6, p.z + dz * 0.6)) { const x = p.x + dx * 0.6, z = p.z + dz * 0.6; if (x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1 && b.y1 > p.y + 0.5 && b.y0 < p.y + 1) top = Math.max(top, b.y1 - p.y); }
+    if (top < 0.5 || top > 1.35) return null;
+    const o = new THREE.Vector3(p.x, p.y + top + 0.45, p.z), d = new THREE.Vector3(dx, 0, dz); if (W.ray(o, d, 1.9, true) >= 0) return null; // nothing in the way above it
+    for (let k = 1.2; k <= 2.4; k += 0.3) { const x = p.x + dx * k, z = p.z + dz * k, y = W.surface(x, z, p.y + 0.3); if (W.room(x, z, y, 0.34) && Math.abs(y - p.y) < 1.2) return { a: p.clone(), b: new THREE.Vector3(x, y, z), t: 0, h: top * 0.72 }; }
+    return null;
   }
   startReload() { if (this.reloadT > 0) return; this.reloadT = 2.2; this.reloadStage = 0; }
 
@@ -640,8 +548,8 @@ export class GroundMode {
 
   update(dt) {
     this.time += dt;
-    this.input.update();
-    this.playerUpdate(dt);
+    this.input.update(); this.world.budget = 1;
+    this.playerUpdate(dt); this.map.update(this.player.pos);
     for (const u of this.units) squadBrain(this, u, dt);
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }
     this.markers = this.markers.filter(m => m.t > 0 && active(m.unit));
@@ -650,9 +558,9 @@ export class GroundMode {
     // grenades
     for (const n of this.nades) {
       n.t -= dt; n.vel.y -= 9.81 * dt; const prev = n.pos.clone(); n.pos.addScaledVector(n.vel, dt);
-      const gy = this.groundY(n.pos.x, n.pos.z);
+      const gy = this.world.surface(n.pos.x, n.pos.z, n.pos.y);
       if (n.pos.y < gy + 0.07) { n.pos.y = gy + 0.07; n.vel.y = Math.abs(n.vel.y) * 0.3; n.vel.x *= 0.6; n.vel.z *= 0.6; }
-      for (const b of this.boxes) if (n.pos.x > b.x0 && n.pos.x < b.x1 && n.pos.z > b.z0 && n.pos.z < b.z1 && n.pos.y < b.y1) { n.pos.copy(prev); n.vel.x *= -0.4; n.vel.z *= -0.4; }
+      if (this.world.inside(n.pos)) { n.pos.copy(prev); n.vel.x *= -0.4; n.vel.z *= -0.4; }
       n.mesh.position.copy(n.pos);
       if (n.t <= 0) { this.explode(n.pos, n.owner); this.scene.remove(n.mesh); }
     }
@@ -694,7 +602,7 @@ export class GroundMode {
       if (u.team === 1 && !spotted.has(u) && !this.friends.contacts.has(u) && !(this.los(this.camera.position, u.chest(_v)) && u.pos.distanceTo(p.pos) < 150)) continue;
       blips.push({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team });
     }
-    this.hud.radar(blips, p.yaw, this.boxes, p.pos);
+    this.hud.radar(blips, p.yaw, this.map, p.pos);
     // contact markers over spotted enemies
     const o = [];
     for (const m of this.markers) {
