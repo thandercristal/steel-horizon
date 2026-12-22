@@ -2,10 +2,11 @@
 import * as THREE from 'three';
 const _c = new THREE.Color();
 export class Builder {
-  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.k = []; this.kind = 0; } // kind: what the surface is made of, for wallDetail
+  constructor() { this.p = []; this.n = []; this.c = []; this.u = []; this.k = []; this.kind = 0; this.t = []; this.tag = 0; } // tag: which group of houses it belongs to, see splitTags
+  // kind: what the surface is made of, for wallDetail
   tri(a, b, c, col, uv) {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2]; let x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l;
-    _c.set(col); for (const q of [a, b, c]) { this.p.push(q[0], q[1], q[2]); this.n.push(x, y, z); this.c.push(_c.r, _c.g, _c.b); this.k.push(this.kind); }
+    _c.set(col); for (const q of [a, b, c]) { this.p.push(q[0], q[1], q[2]); this.n.push(x, y, z); this.c.push(_c.r, _c.g, _c.b); this.k.push(this.kind); } this.t.push(this.tag);
     if (uv) this.u.push(...uv[0], ...uv[1], ...uv[2]);
   }
   quad(a, b, c, d, col, uv) { this.tri(a, b, c, col, uv && [uv[0], uv[1], uv[2]]); this.tri(a, c, d, col, uv && [uv[0], uv[2], uv[3]]); }
@@ -31,15 +32,16 @@ export function detailTexture() {
   const t = noiseTex = new THREE.DataTexture(d, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
 }
 // multiplies the surface color with world-space grain: scale = repeats per metre, amt = strength
-export function withDetail(mat, scale = 0.35, amt = 0.35) {
+// fade: the coarse pattern disappears further off, where you would see it repeat
+export function withDetail(mat, scale = 0.35, amt = 0.35, fade = false) {
   mat.onBeforeCompile = sh => {
     sh.uniforms.dtx = { value: detailTexture() };
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvWp = (modelMatrix * vec4(position, 1.0)).xyz;');
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp; uniform sampler2D dtx;').replace('#include <color_fragment>', `#include <color_fragment>
       { vec3 wn = abs(cross(dFdx(vWp), dFdy(vWp))); vec2 q = wn.y > wn.x && wn.y > wn.z ? vWp.xz : (wn.x > wn.z ? vWp.zy : vWp.xy);
-        float a = texture2D(dtx, q * ${scale.toFixed(4)}).r, b = texture2D(dtx, q * ${(scale * 0.13).toFixed(4)}).r; diffuseColor.rgb *= 1.0 + (a - 0.5) * ${(amt * 1.6).toFixed(3)} + (b - 0.5) * ${amt.toFixed(3)}; }`);
+        float a = texture2D(dtx, q * ${scale.toFixed(4)}).r, b = texture2D(dtx, q * ${(scale * 0.13).toFixed(4)}).r; diffuseColor.rgb *= 1.0 + (a - 0.5) * ${(amt * 1.6).toFixed(3)} + (b - 0.5) * ${amt.toFixed(3)}${fade ? ' * (1.0 - smoothstep(30.0, 170.0, 1.0 / gl_FragCoord.w))' : ''}; }`);
   };
-  mat.customProgramCacheKey = () => 'dt' + scale + '_' + amt; return mat;
+  mat.customProgramCacheKey = () => 'dt' + scale + '_' + amt + fade; return mat;
 }
 // two small pictures drawn once: what bricks (red), stone blocks (green) and boards (blue) look like, and where plaster has come off (red), run dark (green) and cracked (blue)
 let wallTex = null;

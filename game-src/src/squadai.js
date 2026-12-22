@@ -20,24 +20,24 @@ const busy = u => u.order && u.order.type === 'revive';
 const G = 4; // metres per tactical cell
 export class Tactics {
   constructor(M) {
-    this.M = M; const W = M.world, n = this.n = Math.floor(W.size / G), cost = this.cost = new Float32Array(n * n).fill(2.6); this.half = W.half;
-    this.rep = new Int32Array(n * n).fill(-2); // a walkable spot in each cell, found when first needed
-    this.grid = new Map(); this.g = new Float32Array(n * n); this.from = new Int32Array(n * n); this.seen = new Uint32Array(n * n); this.run = 0; this.see = new Uint8Array(n * n); this.seeRun = new Uint32Array(n * n); this.budget = 0;
+    this.M = M; const W = M.world, n = this.n = Math.floor(W.size / G), nz = this.nz = Math.floor(W.sizeZ / G), cost = this.cost = new Float32Array(n * nz).fill(2.6); this.half = W.half; this.halfZ = W.halfZ;
+    this.rep = new Int32Array(n * nz).fill(-2); // a walkable spot in each cell, found when first needed
+    this.grid = new Map(); this.g = new Float32Array(n * nz); this.from = new Int32Array(n * nz); this.seen = new Uint32Array(n * nz); this.run = 0; this.see = new Uint8Array(n * nz); this.seeRun = new Uint32Array(n * nz); this.budget = 0;
     // the closer to something you can hide behind, the cheaper to walk there
     for (const c of M.coverPts) {
       const k = Math.floor(c.p.x / 8) + ',' + Math.floor(c.p.z / 8); (this.grid.get(k) || this.grid.set(k, []).get(k)).push(c);
-      const i = Math.floor((c.p.x + this.half) / G), j = Math.floor((c.p.z + this.half) / G);
-      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= n || z >= n) continue; const q = 1 + 0.42 * Math.max(Math.abs(a), Math.abs(b)); if (q < cost[z * n + x]) cost[z * n + x] = q; }
+      const i = Math.floor((c.p.x + this.half) / G), j = Math.floor((c.p.z + this.halfZ) / G);
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= n || z >= nz) continue; const q = 1 + 0.42 * Math.max(Math.abs(a), Math.abs(b)); if (q < cost[z * n + x]) cost[z * n + x] = q; }
     }
-    const L = M.map.veg; if (L) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (L.g[Math.min(L.n - 1, Math.floor(j * G / L.c)) * L.n + Math.min(L.n - 1, Math.floor(i * G / L.c))]) cost[j * n + i] = Math.min(cost[j * n + i], 1.1);
+    const L = M.map.veg; if (L) for (let j = 0; j < nz; j++) for (let i = 0; i < n; i++) if (L.g[Math.min((L.nz || L.n) - 1, Math.floor(j * G / L.c)) * L.n + Math.min(L.n - 1, Math.floor(i * G / L.c))]) cost[j * n + i] = Math.min(cost[j * n + i], 1.1);
   }
-  idx(p) { const n = this.n, f = v => clamp(Math.floor((v + this.half) / G), 0, n - 1); return f(p.z) * n + f(p.x); }
+  idx(p) { const n = this.n; return clamp(Math.floor((p.z + this.halfZ) / G), 0, this.nz - 1) * n + clamp(Math.floor((p.x + this.half) / G), 0, n - 1); }
   spot(c) { // → fine path-grid cell inside tactical cell c, or -1
-    if (this.rep[c] !== -2) return this.rep[c]; const W = this.M.world, n = this.n, x = (c % n + 0.5) * G - this.half, z = (((c / n) | 0) + 0.5) * G - this.half; let best = -1, bd = 1e9;
+    if (this.rep[c] !== -2) return this.rep[c]; const W = this.M.world, n = this.n, x = (c % n + 0.5) * G - this.half, z = (((c / n) | 0) + 0.5) * G - this.halfZ; let best = -1, bd = 1e9;
     for (let j = -2; j < 2; j++) for (let i = -2; i < 2; i++) { const q = W.cellAt(x + i + 0.5, z + j + 0.5), d = i * i + j * j; if (!W.nav[q] && d < bd) { bd = d; best = q; } } return this.rep[c] = best;
   }
-  at(q) { const W = this.M.world; return V(q % W.N + 0.5 - W.half, 0, ((q / W.N) | 0) + 0.5 - W.half); }
-  coversNear(p, R) { const o = []; for (const v of this.M.vehicles) if (!(v.dead && v.heat > 0.12) && (v.pos.x - p.x) ** 2 + (v.pos.z - p.z) ** 2 < (R + 5) ** 2 && Math.abs(v.speed) < 4) for (const q of v.covers) if (flat(q.p, p) < R) o.push(q); const a = Math.floor((p.x - R) / 8), b = Math.floor((p.x + R) / 8), c = Math.floor((p.z - R) / 8), d = Math.floor((p.z + R) / 8); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const q of this.grid.get(i + ',' + j) || []) if (flat(q.p, p) < R) o.push(q); return o; }
+  at(q) { const W = this.M.world; return V(q % W.N + 0.5 - W.half, 0, ((q / W.N) | 0) + 0.5 - W.halfZ); }
+  coversNear(p, R) { const o = []; for (const v of this.M.vehicles) if (!(v.dead && v.heat > 0.12) && (v.pos.x - p.x) ** 2 + (v.pos.z - p.z) ** 2 < (R + 5) ** 2 && Math.abs(v.speed) < 4) for (const q of v.covers) if (flat(q.p, p) < R) o.push(q); const a = Math.floor((p.x - R) / 8), b = Math.floor((p.x + R) / 8), c = Math.floor((p.z - R) / 8), d = Math.floor((p.z + R) / 8); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) { for (const q of this.grid.get(i + ',' + j) || []) if (flat(q.p, p) < R) o.push(q); if (this.M.map.treeCover) { const k = (j + 500) * 2000 + i + 1000, t = this.wood || (this.wood = new Map()); let l = t.get(k); if (!l) t.set(k, l = this.M.map.treeCover(i, j)); for (const q of l) if (flat(q.p, p) < R) o.push(q); } } return o; }
   // route between two places that hugs cover; eyes = known enemy eye positions whose view should be avoided
   route(a, b, eyes = []) {
     const n = this.n, W = this.M.world, run = ++this.run, { g, from, seen, cost } = this, s = this.idx(a), t = this.idx(b), ti = t % n, tj = (t / n) | 0, heap = [], p = V();
@@ -48,7 +48,7 @@ export class Tactics {
     g[s] = 0; from[s] = -1; seen[s] = run; push(s, h(s)); let best = s, bh = h(s), k = 0;
     while (heap.length && k++ < 1500) {
       const c = pop(); if (c === t) { best = c; break; } const hh = h(c); if (hh < bh) { bh = hh; best = c; } const ci = c % n, cj = (c / n) | 0, A = this.spot(c), pa = A >= 0 ? this.at(A) : a;
-      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { if (!x && !y) continue; const i = ci + x, j = cj + y; if (i < 1 || j < 1 || i >= n - 1 || j >= n - 1) continue; const m = j * n + i, B = this.spot(m); if (B < 0) continue;
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { if (!x && !y) continue; const i = ci + x, j = cj + y; if (i < 1 || j < 1 || i >= n - 1 || j >= this.nz - 1) continue; const m = j * n + i, B = this.spot(m); if (B < 0) continue;
         const q = g[c] + (x && y ? 1.414 : 1) * (cost[m] + watched(m) * 3); if (seen[m] === run && g[m] <= q + 0.01) continue; const pb = this.at(B); if (!W.clear(pa.x, pa.z, pb.x, pb.z)) continue; seen[m] = run; g[m] = q; from[m] = c; push(m, q + h(m)); }
     }
     const o = []; for (let c = best; c >= 0; c = from[c]) { const q = this.spot(c); if (q >= 0) o.push(this.at(q)); } o.reverse(); if (best === t) o.push(V(b.x, 0, b.z)); if (!o.length) o.push(V(a.x, 0, a.z)); if (o.length < 2) o.push(V(b.x, 0, b.z));
@@ -63,7 +63,7 @@ export class Tactics {
   }
   // best hiding place around `center` against the known threats [{eye}]. closerThan: must be nearer to the enemy than this
   pick(u, center, R, threats, closerThan = 1e9, minFoe = 9) {
-    const l = [], M = this.M, q = u.squad, noUp = q && !q.auto && q.order === 'follow' ? { h: M.world.houseAt(M.player.pos) } : null; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (c.p.up && noUp && c.p.up !== noUp.h) continue; if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; if (c.veh && !c.veh.dead && c.veh.team !== u.team) continue; l.push([u.gap(c.p) + flat(c.p, center) * 0.5 - (c.veh && q && q.veh === c.veh ? 12 : 0), c]); }
+    const l = [], M = this.M, sd = M.map.side, q = u.squad, noUp = q && !q.auto && q.order === 'follow' ? { h: M.world.houseAt(M.player.pos) } : null; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; if (sd && sd(c.p) !== sd(u.pos)) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (c.p.up && noUp && c.p.up !== noUp.h) continue; if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; if (c.veh && !c.veh.dead && c.veh.team !== u.team) continue; l.push([u.gap(c.p) + flat(c.p, center) * 0.5 - (c.veh && q && q.veh === c.veh ? 12 : 0), c]); }
     l.sort((a, b) => a[0] - b[0]); let best = null, bs = 1e9, good = 0;
     for (const [s, c] of l.slice(0, 14)) {
       let k = s, pk = null; _e.set(c.p.x, c.p.y + 0.8, c.p.z); let open = false; for (let i = 0; i < threats.length; i++) if (M.los(threats[i].eye, _e)) { if (!i) { open = true; break; } k += 9; } if (open) continue;
@@ -195,7 +195,7 @@ export class Squad {
       for (const u of men) if (!u.order || (u.order.type !== 'cover' && u.order.type !== 'kneel') || flat(u.order.point, this.obj) > 24) { const r = T.pick(u, this.obj, M.cq ? 13 : 18, this.guess(12)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: this.ring(this.obj, men.indexOf(u), 5) }; }
       if (this.auto && !this.held) { this.held = true; if (!M.cq) this.objT = this.support ? rnd(40, 70) : rnd(8, 16); } return;
     }
-    if (!this.path) { if (T.budget <= 0) return; T.budget--; const D = flat(cen, this.obj), leg = D > 110 ? M.world.place(V(cen.x + (this.obj.x - cen.x) * 85 / D, 0, cen.z + (this.obj.z - cen.z) * 85 / D)) : this.obj; this.path = T.route(cen, leg); this.prog = 3; this.held = false; }
+    if (!this.path) { if (T.budget <= 0) return; T.budget--; const D = flat(cen, this.obj), H = M.map.hop && M.map.hop(cen, this.obj, 85), leg = H ? M.world.place(V(H.x, 0, H.z)) : D > 110 ? M.world.place(V(cen.x + (this.obj.x - cen.x) * 85 / D, 0, cen.z + (this.obj.z - cen.z) * 85 / D)) : this.obj; this.path = T.route(cen, leg); this.prog = 3; this.held = false; }
     if (this.veh && !this.veh.dead && this.veh.sq === this && flat(this.veh.pos, cen) < 34 && flat(this.veh.pos, this.obj) > 24) { this.convoy(men, this.veh, 0); return; } // walk behind our own armor
     const P = this.path, spread = Math.max(...men.map(u => u.order && u.order.point ? u.gap(u.order.point) : 0));
     if (!hot) { // staggered file, jogging, well spaced

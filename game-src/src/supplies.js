@@ -18,7 +18,7 @@ export class Supplies {
     const add = this.add = (x, z, team, point) => { const p = M.world.place(new THREE.Vector3(x, 0, z)); p.y = M.terrain.height(p.x, p.z); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; m.position.copy(p); m.rotation.y = Math.random() * 6.28; M.scene.add(m); this.list.push({ p, team, point }); const k = Math.floor(p.x / 20) + ',' + Math.floor(p.z / 20); (M.treeGrid.get(k) || M.treeGrid.set(k, []).get(k)).push({ x: p.x, z: p.z, r: 0.62 }); const N = M.vnav; if (N) for (const i of [-2, 0, 2]) for (const j of [-2, 0, 2]) N.no[N.at(p.x + i, p.z + j)] = 1; }; // vehicles drive round it
     if (M.cq) { M.cq.base.forEach((b, t) => add(b.x, b.z + (t ? -12 : 12), t, null)); for (const o of M.cq.points) { const f = o.flag.position; add(f.x + 2.6, f.z + 1.8, -1, o); } } else { const r = M.c.r; add(M.c.x + 1, M.c.z + r + 11, 0, null); }
   }
-  field() { const M = this.M; if (M.air && this.add) this.add(-34, 508, 0, null); }
+  field() { const M = this.M; if (M.air && this.add) this.add(M.map.airAmmo.x, M.map.airAmmo.z, 0, null); }
   ours(d) { return d.point ? d.point.owner === 0 : d.team === 0; }
   // people walk round it
   shove(p, r) { for (const d of this.list) { const dx = p.x - d.p.x, dz = p.z - d.p.z, k = Math.hypot(dx, dz), m = 0.75 + r; if (k < m && k > 1e-4 && Math.abs(p.y - d.p.y) < 1.2) { p.x = d.p.x + dx / k * m; p.z = d.p.z + dz / k * m; } } }

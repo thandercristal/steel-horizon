@@ -28,3 +28,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - [x] v1.2 radio: call an air strike on the map (bombs or gun run), jets only visit now and then
 - [ ] small: better parked cars
 - [ ] later: night, rain, more maps, more jets, battle editor
+
+## v1.3 Austrian valley (37): done
+- `alps.js`: 4.1 x 1.7 km valley, river with four bridges and a ford, no lakes, 11 places, about 90,000 trees that look the same near and far. Trunks stop bullets and hide people.
+- `frontline.js`: blue and red land with a front line on every Conquest map; only places next to your own land can be taken (`links` in `conquest.js`).
+- `hider.js`: leaves out houses and forest squares nobody can see, on both big maps. Far soldiers think in bigger steps.
+- `kit.js`: houses, airfield and grass shared by both big maps. Short battles: Forest and Alps.
+- Waiting for a yes from the player: Israeli army as a choice, night and rain, more jets, battle editor.

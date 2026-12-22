@@ -288,7 +288,7 @@ export class Pilot {
       if (fromT.length() < 1500 && T.fwd.dot(fromT.normalize()) > 0.9 && a.fwd.dot(T.fwd) > 0.3) { desired.addScaledVector(a.right, this.jink * 0.8).normalize(); throttle = 1; }
     }
     // terrain avoidance
-    const fl = this.low ? 85 : mode.floor || 420, look = t3.copy(a.pos).addScaledVector(a.vel, mode.floor ? this.low ? 1.6 : 3 : 5);
+    const fl = this.low ? 85 : mode.floor || 420, look = t3.copy(a.pos).addScaledVector(a.vel, mode.floor ? this.low ? 1.6 : mode.valley ? 4.5 : 3 : 5);
     const clear = Math.min(a.pos.y - a.groundAt(a.pos.x, a.pos.z), look.y - a.groundAt(look.x, look.z));
     if (clear < fl || (!mode.floor && a.pos.y < 250)) { desired.y = Math.max(desired.y, 0.6 * (1 - clear / fl) + 0.25); desired.normalize(); }
     if (a.pos.y > (mode.ceiling || 5500)) { desired.y = Math.min(desired.y, -0.2); desired.normalize(); }

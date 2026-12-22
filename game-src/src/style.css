@@ -204,3 +204,8 @@ body.mapopen .hud, body.mapopen .feed, body.panel .mapscr { display: none; }
 
 /* things that move every frame get a layer of their own, so the rest of the screen isn't repainted with them */
 .cmk, .ptm, .imp, .cstrip, .xhair { will-change: transform; contain: layout style; } .hud, .controls { contain: strict; }
+
+.pts b.lk { opacity: .5; } .pin.lk { opacity: .72; transform: translate(-50%, -50%) scale(.8); } .maprow.lk { opacity: .7; }
+.mapscr.wide { flex-direction: column; align-items: center; justify-content: space-between; } .wide .mapbox { margin: 0; width: min(calc(100vw - var(--sl) - var(--sr)), calc((100vh - 74px) * 2.626)); height: auto; } .wide .mapbox canvas { height: auto; } .wide .maplist { display: none; } .wide .pin.sel { outline: 3px solid var(--warn); outline-offset: 2px; z-index: 2; }
+.wide .mapside { flex: 1; width: 100%; box-sizing: border-box; flex-direction: row; align-items: center; gap: 20px; padding: 8px calc(20px + var(--sr)) 8px calc(20px + var(--sl)); min-height: 66px; } .wide .maph { margin: 0; flex: 0 1 230px; font-size: clamp(22px, 6.500vh, 30px); } .wide .mapfoot { margin: 0 0 0 auto; flex: 0 1 620px; justify-content: flex-end; min-height: 56px; } .wide .mapfoot .cta { order: 2; }
+.pts.many { gap: 2px; } .pts.many b { min-width: 0; width: 17px; padding: 0; font-size: 14px; }

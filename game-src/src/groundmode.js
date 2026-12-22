@@ -8,6 +8,7 @@ import { Supplies } from './supplies.js';
 import { Feel } from './feel.js';
 import { AirWar, RADIO } from './jets.js';
 import { Crew } from './crew.js';
+import { buildAlps, ALPS } from './alps.js';
 import { makeViewGun, poseGun, flashTex } from './viewguns.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES } from './weapons.js';
@@ -98,10 +99,10 @@ export class GroundMode {
     this.sunDir = sunDir;
 
     // ----- map: a = the map, c = where on it the fighting happens
-    const big = this.setup.map !== 'village', a = this.map = big ? buildValley(scene, hq) : buildVillage(scene, hq);
-    this.c = big ? PLACES[this.setup.map] || PLACES.town : { x: 0, z: 0, r: 105 };
-    this.terrain = a.terrain; this.world = a.world; this.coverPts = a.coverPts; this.trees = a.trees; this.half = a.size / 2;
-    scene.fog.near *= a.fog[0]; scene.fog.far *= a.fog[1];
+    const big = this.setup.map !== 'village', alps = this.setup.type === 'conquest' ? this.setup.cmap === 'alps' : !!ALPS[this.setup.map], a = this.map = !big ? buildVillage(scene, hq) : alps ? buildAlps(scene, hq) : buildValley(scene, hq);
+    this.c = !big ? { x: 0, z: 0, r: 105 } : alps ? ALPS[this.setup.map] || ALPS.alpvillage : PLACES[this.setup.map] || PLACES.town; if (a.viewFar) this.camera.far = a.viewFar;
+    this.terrain = a.terrain; this.world = a.world; this.coverPts = a.coverPts; this.trees = a.trees; this.half = a.size / 2; this.halfZ = (a.sizeZ || a.size) / 2;
+    { const f = a.fogMul && a.fogMul[this.setup.time] || a.fog; scene.fog.near *= f[0]; scene.fog.far *= f[1]; }
     this.tac = new Tactics(this);
     this.treeGrid = new Map();
     for (const t of this.trees) { const k = Math.floor(t.x / 20) + ',' + Math.floor(t.z / 20); if (!this.treeGrid.has(k)) this.treeGrid.set(k, []); this.treeGrid.get(k).push(t); }
@@ -148,14 +149,14 @@ export class GroundMode {
   // ----- map screen: where to come in after a death, or just a look at the battle
   openMap(spawn = false) {
     if (this.mapUi) return; this.input.setLayout('none');
-    this.mapUi = this.game.ui.mapScreen({ map: this.map, view: this.air && this.cq.view > 300 ? 590 : this.air ? 560 : this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], air: this.air && { x: -70, z: 536 }, tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }),
+    this.mapUi = this.game.ui.mapScreen({ map: this.map, front: this.cq.line, view: this.map.sizeZ !== undefined && this.map.sizeZ < this.map.size ? this.cq.view : this.air && this.cq.view > 300 ? 590 : this.air ? 560 : this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), lock: q.owner !== 0 && !this.cq.open(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], air: this.air && { x: this.map.park, z: this.map.strip.rz }, tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }),
       cls: { list: CLASSES, get: () => this.setup.cls, set: k => { this.setup.cls = this.game.settings.groundSetup.cls = k; this.game.saveSettings(); } },
       done: id => { if (spawn && this.respawnT > 0) return; this.closeMap(); if (spawn) this.cq.deploy(id === 'air' ? 'air' : this.cq.points.find(q => q.id === id) || null); } });
   }
   // the radio: the same map, closer, to place an air strike
   openRadio() {
     if (this.mapUi || !this.air) return; const A = this.air, p = this.player; if (A.radioWait > 0) { this.audio.radio(); this.game.ui.callout(`Viper: Rearming, ready in ${A.radioWait} seconds.`); return; } this.audio.radio(); this.input.setLayout('none');
-    this.mapUi = this.game.ui.strikeMap({ map: this.map, me: () => ({ x: p.pos.x, z: p.pos.z, yaw: p.yaw }), kind: this.lastCall || 'bomb', points: () => this.cq ? this.cq.points : [], units: () => this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })), size: { bomb: [RADIO.bombLen + 26, 34], gun: [RADIO.gunLen + 8, 12] },
+    this.mapUi = this.game.ui.strikeMap({ map: this.map, front: this.cq && this.cq.line, along: !!this.map.alps, blocked: (k, t, d) => A.blocked(k, t.x, t.z, d), me: () => ({ x: p.pos.x, z: p.pos.z, yaw: p.yaw }), kind: this.lastCall || 'bomb', points: () => this.cq ? this.cq.points : [], units: () => this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })), size: { bomb: [RADIO.bombLen + 26, 34], gun: [RADIO.gunLen + 8, 12] },
       done: r => { this.closeMap(); if (r && !p.dead && !p.downed) { this.lastCall = r.kind; A.request(r.kind, r.x, r.z, r.dx, r.dz); } } }); this.mapUi.radio = true;
   }
   closeMap() { if (!this.mapUi) return; this.mapUi.remove(); this.mapUi = null; if (!this.game.paused) this.input.setLayout(this.air && this.air.flying ? 'jet' : 'ground'); }
@@ -301,7 +302,7 @@ export class GroundMode {
     let best = { t: maxT, type: null };
     { const t = this.world.ray(o, d, maxT); if (t >= 0) best = { t, type: 'wall', box: this.world.hitBox }; }
     // trees (vertical cylinders, coarse)
-    const steps = Math.ceil(maxT / 20);
+    const TK = this.map.trunks, steps = TK ? -1 : Math.ceil(maxT / 20); if (TK) { const t = TK.ray(o, d, best.t); if (t >= 0 && t < best.t) best = { t, type: 'wall', tree: TK.hit }; }
     for (let s = 0; s <= steps; s++) {
       const x = o.x + d.x * s * 20, z = o.z + d.z * s * 20;
       const list = this.treeGrid.get(Math.floor(x / 20) + ',' + Math.floor(z / 20)); if (!list) continue;
@@ -324,13 +325,13 @@ export class GroundMode {
   }
   los(a, b) { const d = _L.copy(b).sub(a), L = d.length(); if (L < 0.7) return true; d.divideScalar(L); return !this.raycastStatic(a, d, L - 0.6); }
   raycastStatic(o, d, maxT) {
-    if (this.world.ray(o, d, maxT, true) >= 0) return true;
+    if (this.world.ray(o, d, maxT, true) >= 0) return true; if (this.map.trunks && this.map.trunks.ray(o, d, maxT, true) >= 0) return true;
     if (!this.seeSmoke) for (const s of this.smokes) { const k = clamp((s.pos.x - o.x) * d.x + (s.pos.y + 1.4 - o.y) * d.y + (s.pos.z - o.z) * d.z, 0, maxT), x = o.x + d.x * k - s.pos.x, y = o.y + d.y * k - s.pos.y - 1.4, z = o.z + d.z * k - s.pos.z; if (x * x + y * y + z * z < s.r * s.r) return true; } // smoke screens hide people, bullets still go through
     for (const v of this.vehicles) { const ex = o.x + d.x * (maxT + 0.6) - v.pos.x, ez = o.z + d.z * (maxT + 0.6) - v.pos.z, sx = o.x - v.pos.x, sz = o.z - v.pos.z; if (ex * ex + ez * ez < 1.2 || (sx * sx + sz * sz < 0.5 && o.y > v.pos.y + v.K.H)) continue; if (v.ray(o, d, maxT) >= 0) return true; } // a vehicle hides whoever is behind it
     const V = this.map.veg; let leaves = 0;
     for (let t = 2; t < maxT; t += 3) {
       const x = o.x + d.x * t, z = o.z + d.z * t, up = o.y + d.y * t - this.groundY(x, z); if (up < 0.2) return true;
-      if (V && up < 7 && V.g[Math.floor((z + this.half) / V.c) * V.n + Math.floor((x + this.half) / V.c)] && (leaves += 3) > 42) return true; // woods hide people
+      if (V && up < 7 && V.g[Math.floor((z + this.halfZ) / V.c) * V.n + Math.floor((x + this.half) / V.c)] && (leaves += 3) > (this.map.trunks ? 60 : 42)) return true; // woods hide people
     }
     return false;
   }
@@ -339,7 +340,7 @@ export class GroundMode {
     const list = this.treeGrid.get(Math.floor(pos.x / 20) + ',' + Math.floor(pos.z / 20));
     if (list) for (const t of list) { const dx = pos.x - t.x, dz = pos.z - t.z, d = Math.hypot(dx, dz), m = t.r + r; if (d < m && d > 1e-4) { pos.x = t.x + dx / d * m; pos.z = t.z + dz / d * m; } }
     for (const v of this.vehicles) if ((v.pos.x - pos.x) ** 2 + (v.pos.z - pos.z) ** 2 < 30) v.shove(pos, r);
-    this.supplies.shove(pos, r); if (this.air) this.air.shove(pos, r); const e = this.half - (this.half > 400 ? 35 : 5); pos.x = clamp(pos.x, -e, e); pos.z = clamp(pos.z, -e, e);
+    this.supplies.shove(pos, r); if (this.air) this.air.shove(pos, r); const m = this.half > 400 ? 35 : 5, e = this.half - m, ez = this.halfZ - m; pos.x = clamp(pos.x, -e, e); pos.z = clamp(pos.z, -ez, ez); if (this.map.river) this.map.river(pos, r);
     pos.y = this.world.surface(pos.x, pos.z, pos.y);
   }
 
@@ -724,9 +725,9 @@ export class GroundMode {
   update(dt) {
     this.time += dt;
     this.input.update(); this.world.budget = 2; this.tac.budget = 1;
-    this.playerUpdate(dt); this.vehiclesUpdate(dt); if (this.air) { this.air.update(dt); this.air.haze(dt); } const up = this.air && this.air.flying && this.air.alt > 25; if (!up) this.map.update(this.player.pos);
+    this.playerUpdate(dt); this.sky.position.copy(this.camera.position); this.vehiclesUpdate(dt); if (this.air) { this.air.update(dt); this.air.haze(dt); } const up = this.air && this.air.flying && this.air.alt > 25; if (!up) this.map.update(this.player.pos);
     // soldiers far from you think and move in bigger steps
-    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); if (this.map.nearUpdate) { this.map.wind(this.time); if (this.frame % 8 === 4 && !(up && this.wasUp)) { this.camera.getWorldDirection(_v); this.map.nearUpdate(up ? _v2.set(0, 0, 1e5) : this.camera.position, _v, this.time); this.wasUp = up; } } this.frame++; if (this.warm && this.frame > 30) this.warm.visible = false; /* drawn long enough to be ready; after that it is only a black speck in the middle of the view */ const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % (d2 > 48400 ? 4 : d2 > 14400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
+    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); if (this.map.hider) this.map.hider.tick(this.camera.position, up); if (this.map.nearUpdate) { this.map.wind(this.time); if (this.frame % 8 === 4 && !(up && this.wasUp)) { this.camera.getWorldDirection(_v); this.map.nearUpdate(up ? _v2.set(0, 0, 1e5) : this.camera.position, _v, this.time); this.wasUp = up; } } this.frame++; if (this.warm && this.frame > 30) this.warm.visible = false; /* drawn long enough to be ready; after that it is only a black speck in the middle of the view */ const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % (d2 > 160000 ? 8 : d2 > 48400 ? 4 : d2 > 14400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
     { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(130, 62 * z) : 75, (this.game.settings.quality === 'high' ? 38 : 24) * z); }
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }
     this.markers = this.markers.filter(m => m.t > 0 && active(m.unit));
@@ -784,9 +785,10 @@ export class GroundMode {
       roster: this.friends.members.filter(u => !u.dead).map(u => ({ name: u.name, on: u === this.picked, post: !!u.post, state: u.downed ? 'down' : u.order && u.order.type === 'revive' ? 'medic' : 'ok' })),
       order: this.friends.order,
     });
+    const near = cq && (cq.big ? cq.points.filter(q => { const d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); return d < 260 || (d < 1300 && cq.open(0, q) && (q.owner !== 0 || q.n[1] > 0)); })  : cq.points); // on the big map only the places that matter from here
     if ((this.radT = (this.radT || 0) + 1) % 4 === 1) { const blips = this.blips().map(u => ({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team, v: u.vehicle })); for (const d of this.supplies.list) if (this.supplies.ours(d) && Math.hypot(d.p.x - p.pos.x, d.p.z - p.pos.z) < 100) blips.push({ dx: d.p.x - p.pos.x, dz: d.p.z - p.pos.z, team: 2 });
-    this.hud.radar(blips, p.yaw, this.map, p.pos, cq && cq.points); } // the small map: 15 times a second is plenty
-    if (cq) this.hud.points(cq.points.map(q => { _v.set(q.pos.x, q.pos.y + 9, q.pos.z).project(this.camera); return { id: q.id, owner: q.owner, x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(Math.hypot(q.x - p.pos.x, q.z - p.pos.z)) }; }));
+    this.hud.radar(blips, p.yaw, this.map, p.pos, near, cq && cq.line); } // the small map: 15 times a second is plenty
+    if (cq) this.hud.points(near.map(q => { _v.set(q.pos.x, q.pos.y + 9, q.pos.z).project(this.camera); return { id: q.id, owner: q.owner, x: (_v.x * 0.5 + 0.5) * innerWidth, y: (-_v.y * 0.5 + 0.5) * innerHeight, behind: _v.z > 1, d: Math.round(Math.hypot(q.x - p.pos.x, q.z - p.pos.z)) }; }));
     // contact markers over spotted enemies
     const o = [];
     for (const m of this.markers) {
