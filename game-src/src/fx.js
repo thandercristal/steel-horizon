@@ -92,27 +92,101 @@ export class FX {
     this.smoke = new ParticleSystem(3000, false, tex);
     scene.add(this.smoke.points, this.fire.points);
     this.tmp = new THREE.Vector3(); this.c = new THREE.Color();
-    this.flashes = [];
+    this.shake = 0;
+    // debris chunks
+    this.debMax = 180; this.deb = [];
+    this.debMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshLambertMaterial({ color: 0x3a3530 }), this.debMax);
+    this.debMesh.count = 0; this.debMesh.frustumCulled = false; scene.add(this.debMesh);
+    this.m4 = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.e = new THREE.Euler(); this.sv = new THREE.Vector3();
+    // shockwave rings
+    const ringGeo = new THREE.RingGeometry(0.82, 1, 40); ringGeo.rotateX(-Math.PI / 2);
+    this.rings = [];
+    for (let i = 0; i < 6; i++) {
+      const r = new THREE.Mesh(ringGeo, new THREE.MeshBasicMaterial({ color: 0xfff2dd, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, fog: false }));
+      r.visible = false; scene.add(r); this.rings.push({ m: r, t: 1, max: 1, size: 1 });
+    }
+    // scorch marks
+    const sc = document.createElement('canvas'); sc.width = sc.height = 64; const g = sc.getContext('2d');
+    const gr = g.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, 'rgba(15,12,10,0.95)'); gr.addColorStop(0.55, 'rgba(25,20,16,0.7)'); gr.addColorStop(1, 'rgba(30,25,20,0)');
+    g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+    const scTex = new THREE.CanvasTexture(sc), scGeo = new THREE.PlaneGeometry(1, 1); scGeo.rotateX(-Math.PI / 2);
+    this.scorch = []; this.scorchI = 0;
+    for (let i = 0; i < 24; i++) {
+      const m = new THREE.Mesh(scGeo, new THREE.MeshBasicMaterial({ map: scTex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+      m.visible = false; scene.add(m); this.scorch.push(m);
+    }
   }
+  // ground: optional fn(x,z) -> height, used for debris bounce + scorch placement
+  setGround(fn) { this.groundFn = fn; }
+  addShake(p, size, cam) { const d = p.distanceTo(cam); this.shake = Math.min(1.5, this.shake + size * 30 / (10 + d * d * 0.05)); }
   setScale(h, fov) { const s = h / (2 * Math.tan(fov * Math.PI / 360)); this.fire.points.material.uniforms.scale.value = s; this.smoke.points.material.uniforms.scale.value = s; }
-  update(dt) { this.fire.update(dt); this.smoke.update(dt); }
-  clear() { this.fire.clear(); this.smoke.clear(); }
+  update(dt) {
+    this.fire.update(dt); this.smoke.update(dt);
+    this.shake *= Math.exp(-dt * 4);
+    // debris
+    let k = 0;
+    for (let i = this.deb.length - 1; i >= 0; i--) {
+      const d = this.deb[i]; d.life -= dt;
+      if (d.life <= 0) { this.deb.splice(i, 1); continue; }
+      d.vel.y -= 9.81 * dt; d.pos.addScaledVector(d.vel, dt); d.rot.x += d.spin.x * dt; d.rot.y += d.spin.y * dt;
+      if (this.groundFn) { const gy = this.groundFn(d.pos.x, d.pos.z) + d.s * 0.4; if (d.pos.y < gy) { d.pos.y = gy; d.vel.y *= -0.3; d.vel.x *= 0.5; d.vel.z *= 0.5; d.spin.multiplyScalar(0.5); } }
+    }
+    for (const d of this.deb) {
+      if (k >= this.debMax) break;
+      this.e.set(d.rot.x, d.rot.y, 0); this.q.setFromEuler(this.e); this.sv.setScalar(d.s * Math.min(1, d.life * 2));
+      this.m4.compose(d.pos, this.q, this.sv); this.debMesh.setMatrixAt(k++, this.m4);
+    }
+    this.debMesh.count = k; this.debMesh.instanceMatrix.needsUpdate = true;
+    // shockwaves
+    for (const r of this.rings) {
+      if (r.t >= r.max) { r.m.visible = false; continue; }
+      r.t += dt; const f = r.t / r.max;
+      r.m.scale.setScalar(r.size * (0.5 + f * 9)); r.m.material.opacity = 0.55 * (1 - f) * (1 - f);
+    }
+  }
+  clear() { this.fire.clear(); this.smoke.clear(); this.deb.length = 0; this.debMesh.count = 0; }
 
   rand(v, s) { return v.set((Math.random() - 0.5) * s, (Math.random() - 0.5) * s, (Math.random() - 0.5) * s); }
 
-  explosion(p, size = 1, vel = null) {
-    const v = this.tmp, c = this.c;
-    for (let i = 0; i < 26 * size; i++) {
-      this.rand(v, 60 * size); if (vel) v.addScaledVector(vel, 0.3);
-      c.setHSL(0.06 + Math.random() * 0.06, 1, 0.5 + Math.random() * 0.2);
-      this.fire.emit(p, v, 0.5 + Math.random() * 0.6, 4 * size, 14 * size, c, 1, 2.5);
+  // big blast. opts: vel (inherit), ground (on the ground → dust ring, debris, scorch), cam (for shake)
+  explosion(p, size = 1, vel = null, opts = {}) {
+    const v = this.tmp, c = this.c, gnd = opts.ground;
+    // flash
+    c.setRGB(1, 0.92, 0.75); this.fire.emit(p, v.set(0, 0, 0), 0.12, 18 * size, 30 * size, c, 1, 0);
+    // fireball
+    for (let i = 0; i < 30 * size; i++) {
+      this.rand(v, 46 * size); if (gnd) v.y = Math.abs(v.y) * 0.8; if (vel) v.addScaledVector(vel, 0.3);
+      c.setHSL(0.05 + Math.random() * 0.07, 1, 0.45 + Math.random() * 0.25);
+      this.fire.emit(p, v, 0.35 + Math.random() * 0.5, 3.5 * size, 11 * size, c, 1, 3.2);
     }
-    for (let i = 0; i < 18 * size; i++) {
-      this.rand(v, 30 * size); if (vel) v.addScaledVector(vel, 0.2);
-      c.setRGB(0.18, 0.17, 0.16);
-      this.smoke.emit(p, v, 2.5 + Math.random() * 2.5, 6 * size, 26 * size, c, 0.75, 1.2, 2);
+    // sparks / hot fragments
+    for (let i = 0; i < 16 * size; i++) { this.rand(v, 170 * size); if (gnd) v.y = Math.abs(v.y); c.setRGB(1, 0.78, 0.4); this.fire.emit(p, v, 0.45 + Math.random() * 0.4, 0.9, 0.3, c, 1, 1.2, -9); }
+    // smoke: dark core rising + grey billows
+    for (let i = 0; i < 22 * size; i++) {
+      this.rand(v, 22 * size); if (gnd) v.y = Math.abs(v.y) * 0.6 + 4 * size; if (vel) v.addScaledVector(vel, 0.15);
+      const sh = 0.12 + Math.random() * 0.18; c.setRGB(sh, sh * 0.95, sh * 0.9);
+      this.smoke.emit(p, v, 4 + Math.random() * 5, 5 * size, 22 * size, c, 0.8, 0.9, 1.6);
     }
-    for (let i = 0; i < 10 * size; i++) { this.rand(v, 160 * size); c.setRGB(1, 0.8, 0.4); this.fire.emit(p, v, 0.35, 1.2, 0.4, c, 1, 0.8); }
+    if (gnd) {
+      // dust ring hugging the ground
+      for (let i = 0; i < 26 * size; i++) {
+        const a = Math.random() * Math.PI * 2, sp = (20 + Math.random() * 18) * size;
+        v.set(Math.cos(a) * sp, 1 + Math.random() * 2, Math.sin(a) * sp); c.setRGB(0.55, 0.5, 0.42);
+        this.smoke.emit(p, v, 2.5 + Math.random() * 2, 2.5 * size, 10 * size, c, 0.55, 2.2, 0.3);
+      }
+      // debris chunks
+      for (let i = 0; i < 14 * size && this.deb.length < this.debMax; i++) {
+        this.deb.push({ pos: p.clone(), vel: this.rand(new THREE.Vector3(), 26 * size).setY((8 + Math.random() * 16) * size), rot: new THREE.Vector3(Math.random() * 6, Math.random() * 6, 0), spin: this.rand(new THREE.Vector3(), 18), s: 0.12 + Math.random() * 0.35 * size, life: 4 + Math.random() * 3 });
+      }
+      // shockwave
+      const r = this.rings.find(r => r.t >= r.max) || this.rings[0];
+      r.t = 0; r.max = 0.45; r.size = size; r.m.position.set(p.x, p.y + 0.3, p.z); r.m.visible = true;
+      // scorch
+      const m = this.scorch[this.scorchI++ % this.scorch.length];
+      const gy = this.groundFn ? this.groundFn(p.x, p.z) : p.y;
+      m.position.set(p.x, gy + 0.06, p.z); m.scale.setScalar(5 * size + Math.random() * 2); m.rotation.y = Math.random() * 6; m.visible = true;
+    }
+    if (opts.cam) this.addShake(p, size, opts.cam);
   }
   smallBlast(p, size = 1) {
     const v = this.tmp, c = this.c;
@@ -122,13 +196,18 @@ export class FX {
   trailSmoke(p, size, alpha = 0.5, dark = 0.85) { this.c.setRGB(dark, dark, dark); this.smoke.emit(p, this.rand(this.tmp, 1.5), 2.2, size, size * 3.5, this.c, alpha, 0.5, 0.5); }
   trailFire(p, size) { this.c.setHSL(0.08, 1, 0.6); this.fire.emit(p, this.rand(this.tmp, 3), 0.18, size, size * 0.4, this.c, 1, 1); }
   flareGlow(p) { this.c.setRGB(1, 0.85, 0.6); this.fire.emit(p, this.rand(this.tmp, 2), 0.12, 6, 2, this.c, 1, 1); }
-  dust(p, size = 1) {
-    const v = this.tmp;
-    for (let i = 0; i < 5; i++) { this.rand(v, 3 * size); v.y = Math.abs(v.y) * 1.5; this.c.setRGB(0.55, 0.5, 0.4); this.smoke.emit(p, v, 0.9, 0.25 * size, 1.1 * size, this.c, 0.6, 2.5, -1); }
+  dust(p, size = 1, kind = 'dirt') {
+    const v = this.tmp, col = kind === 'wall' ? [0.72, 0.68, 0.6] : [0.5, 0.44, 0.34];
+    for (let i = 0; i < 6; i++) { this.rand(v, 3 * size); v.y = Math.abs(v.y) * 1.8; this.c.setRGB(col[0], col[1], col[2]); this.smoke.emit(p, v, 0.7 + Math.random() * 0.5, 0.2 * size, 1.0 * size, this.c, 0.65, 3, -2); }
+    for (let i = 0; i < 3; i++) { this.rand(v, 6 * size); v.y = Math.abs(v.y) * 2 + 2; this.c.setRGB(col[0] * 0.7, col[1] * 0.7, col[2] * 0.7); this.fire.points && this.smoke.emit(p, v, 0.5, 0.08 * size, 0.08 * size, this.c, 1, 0.5, -9.8); }
   }
   spark(p) { for (let i = 0; i < 4; i++) { this.rand(this.tmp, 8); this.c.setRGB(1, 0.8, 0.4); this.fire.emit(p, this.tmp, 0.15, 0.25, 0.1, this.c, 1, 2); } }
   blood(p) { for (let i = 0; i < 5; i++) { this.rand(this.tmp, 2.5); this.c.setRGB(0.45, 0.04, 0.03); this.smoke.emit(p, this.tmp, 0.5, 0.15, 0.5, this.c, 0.9, 3, -6); } }
-  muzzle(p, size = 1) { this.c.setRGB(1, 0.75, 0.35); this.fire.emit(p, this.tmp.set(0, 0, 0), 0.05, 0.5 * size, 0.8 * size, this.c, 1, 0); }
+  muzzle(p, size = 1, dir = null, smoke = true) {
+    this.c.setRGB(1, 0.78, 0.4); this.fire.emit(p, this.tmp.set(0, 0, 0), 0.045, 0.55 * size, 0.9 * size, this.c, 1, 0);
+    if (dir) { this.c.setRGB(1, 0.6, 0.25); this.fire.emit(p, this.tmp.copy(dir).multiplyScalar(6), 0.04, 0.35 * size, 0.5 * size, this.c, 1, 0); }
+    if (smoke) { this.c.setRGB(0.6, 0.6, 0.6); this.smoke.emit(p, this.rand(this.tmp, 0.6).setY(0.5), 0.8, 0.16 * size, 0.6 * size, this.c, 0.25, 1.5, 0.4); }
+  }
 }
 
 export { Tracers };

@@ -184,9 +184,9 @@ export class UI {
       <div class="ghp"><div class="ghpfill" data-k="hp"></div></div>
       <div class="score" data-k="score"></div>
       <div class="reload" data-k="reload">RELOADING</div>
-      <div class="vignette" data-k="vig"></div>`;
+      <div class="vignette" data-k="vig"></div><div class="suppfx" data-k="supp"></div>`;
     const q = k => h.querySelector(`[data-k="${k}"]`);
-    const X = q('x'), strip = q('strip'), ammo = q('ammo'), res = q('res'), nades = q('nades'), hp = q('hp'), score = q('score'), rel = q('reload'), vig = q('vig');
+    const SUP = q('supp'), X = q('x'), strip = q('strip'), ammo = q('ammo'), res = q('res'), nades = q('nades'), hp = q('hp'), score = q('score'), rel = q('reload'), vig = q('vig');
     // compass strip
     let sh = ''; for (let d = -360; d <= 720; d += 15) { const n = ((d % 360) + 360) % 360; const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[n]; sh += `<span class="${lab ? 'cdl' : n % 45 === 0 ? 'mid' : ''}">${lab || (n % 45 === 0 ? n : '·')}</span>`; }
     strip.innerHTML = sh;
@@ -195,7 +195,7 @@ export class UI {
     return {
       set: s => {
         const sp = Math.min(60, s.spread);
-        X.style.setProperty('--s', sp + 'px'); X.classList.toggle('ads', s.ads); X.style.display = s.dead ? 'none' : '';
+        X.style.setProperty('--s', sp + 'px'); X.style.opacity = s.ads ? 0 : 1; X.style.display = s.dead ? 'none' : '';
         strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
         setText(ammo, s.ammo); setText(res, '/ ' + s.reserve); ammo.classList.toggle('low', s.ammo <= 6);
         setText(nades, '● '.repeat(s.nades).trim());
@@ -203,6 +203,7 @@ export class UI {
         setText(score, `WAVE ${s.wave} · HOSTILES ${s.enemies} · KILLS ${s.kills}`);
         rel.style.opacity = s.reloading ? 1 : 0;
         vig.style.opacity = s.dead ? 0.85 : Math.max(0, (60 - s.hp) / 60) * 0.8;
+        SUP.style.opacity = Math.min(0.9, s.supp * 1.1);
       },
       radar: (blips, yaw) => radar(blips, yaw, ['#7dd3ff', '#ff5a5a', '#ffd166']),
       remove: () => h.remove(),

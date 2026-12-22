@@ -96,74 +96,148 @@ export function makeMissile() {
 }
 
 // ---------- Soldier (feet at origin, faces -Z) ----------
+const _Y = new THREE.Vector3(0, 1, 0);
+// capsule from a to b (radius r), as a positioned geometry ready to merge
+function limb(a, b, r, segs = 6) {
+  const d = new THREE.Vector3().subVectors(b, a), len = d.length();
+  const g = new THREE.CapsuleGeometry(r, Math.max(0.01, len - r * 2 * 0.3), 3, segs);
+  const q = new THREE.Quaternion().setFromUnitVectors(_Y, d.clone().normalize());
+  g.applyMatrix4(new THREE.Matrix4().compose(a.clone().add(b).multiplyScalar(0.5), q, new THREE.Vector3(1, 1, 1)));
+  return g;
+}
+const bx = (w, h, d, x, y, z, rx = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); g.translate(x, y, z); return g; };
+const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
+
 export function makeSoldier(team) {
   const C = team === 'blue'
-    ? { uni: 0x4e5c3a, vest: 0x3a4430, helm: 0x47533a, band: 0x2f6fd8 }
-    : { uni: 0x8a7656, vest: 0x5f4f39, helm: 0x6b5a40, band: 0xc0302a };
-  const skin = 0xc89f7f, boot = 0x2a2520, gun = 0x222428;
-  const lam = c => new THREE.MeshLambertMaterial({ color: c });
+    ? { uni: 0x55603f, uni2: 0x48523a, vest: 0x3b4431, gear: 0x2f3628, helm: 0x4c5640, band: 0x2f6fd8 }
+    : { uni: 0x9a8662, uni2: 0x86744f, vest: 0x6d5d42, gear: 0x564933, helm: 0x7a6849, band: 0xc0302a };
+  const skin = 0xb88b6a, boot = 0x2b2620, gun = 0x26282c, glove = 0x2d2a26;
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mesh = (list, parent) => { const m = new THREE.Mesh(mergeColored(list), mat); m.castShadow = true; parent.add(m); return m; };
   const g = new THREE.Group();
   const hips = new THREE.Group(); hips.position.y = 0.95; g.add(hips);
+  mesh([{ geo: bx(0.34, 0.2, 0.22, 0, 0.0, 0), color: C.uni2 }, { geo: bx(0.36, 0.05, 0.24, 0, 0.08, 0), color: C.gear }], hips);
   const torso = new THREE.Group(); hips.add(torso);
-  const box = (w, h, d, c, x, y, z, parent) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), lam(c)); m.position.set(x, y, z); m.castShadow = true; parent.add(m); return m; };
-  box(0.42, 0.55, 0.24, C.uni, 0, 0.3, 0, torso);
-  box(0.46, 0.4, 0.3, C.vest, 0, 0.34, 0, torso);
-  const head = new THREE.Group(); head.position.y = 0.72; torso.add(head);
-  box(0.2, 0.24, 0.22, skin, 0, 0.0, 0, head);
-  const helm = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6, 0, Math.PI * 2, 0, Math.PI / 1.9), lam(C.helm)); helm.position.y = 0.05; helm.scale.set(1, 0.85, 1.1); head.add(helm);
-  box(0.43, 0.08, 0.25, C.band, 0, 0.47, 0, torso).scale.set(1.0, 1, 1.02);
-  // arms holding rifle
-  const arms = new THREE.Group(); arms.position.set(0, 0.5, 0); torso.add(arms);
-  box(0.1, 0.1, 0.42, C.uni, 0.2, -0.05, -0.18, arms);
-  box(0.1, 0.1, 0.5, C.uni, -0.16, -0.06, -0.3, arms);
-  const rifle = new THREE.Group(); rifle.position.set(0.06, 0.02, -0.35); arms.add(rifle);
-  box(0.06, 0.1, 0.75, gun, 0, 0, 0, rifle); box(0.04, 0.16, 0.08, gun, 0, -0.1, 0.05, rifle); box(0.05, 0.08, 0.22, gun, 0, -0.02, 0.42, rifle);
-  g.userData.muzzle = new THREE.Object3D(); g.userData.muzzle.position.set(0, 0, -0.45); rifle.add(g.userData.muzzle);
+  mesh([
+    { geo: limb(P3(0, 0.12, 0), P3(0, 0.46, 0), 0.17, 8), color: C.uni },           // chest
+    { geo: bx(0.4, 0.34, 0.27, 0, 0.32, 0), color: C.vest },                         // plate carrier
+    { geo: bx(0.1, 0.12, 0.06, -0.12, 0.25, -0.15), color: C.gear },                 // mag pouches
+    { geo: bx(0.1, 0.12, 0.06, 0.0, 0.25, -0.15), color: C.gear },
+    { geo: bx(0.1, 0.12, 0.06, 0.12, 0.25, -0.15), color: C.gear },
+    { geo: bx(0.3, 0.34, 0.14, 0, 0.32, 0.19), color: C.gear },                      // backpack
+    { geo: bx(0.12, 0.05, 0.12, 0.2, 0.47, 0), color: C.band },                      // shoulder patch
+  ], torso);
+  const head = new THREE.Group(); head.position.y = 0.6; torso.add(head);
+  const helm = new THREE.SphereGeometry(0.15, 10, 7, 0, Math.PI * 2, 0, Math.PI * 0.55); helm.scale(1, 0.9, 1.08); helm.translate(0, 0.07, 0.01);
+  const face = new THREE.SphereGeometry(0.11, 8, 6); face.scale(0.92, 1.12, 1); face.translate(0, 0.02, -0.01);
+  mesh([
+    { geo: limb(P3(0, -0.12, 0), P3(0, -0.02, 0), 0.06), color: skin },
+    { geo: face, color: skin },
+    { geo: helm, color: C.helm },
+    { geo: bx(0.24, 0.025, 0.26, 0, 0.07, 0.01), color: C.helm },                    // brim
+    { geo: bx(0.16, 0.035, 0.02, 0, 0.11, -0.15), color: 0x1b1d20 },               // goggles on helmet
+  ], head);
+  // aim group: both arms + rifle, pivots at the shoulders and follows aim pitch
+  const aim = new THREE.Group(); aim.position.set(0, 0.47, 0); torso.add(aim);
+  const shR = P3(0.19, 0, 0.02), elR = P3(0.22, -0.2, -0.08), haR = P3(0.09, -0.09, -0.24);
+  const shL = P3(-0.19, 0, 0.02), elL = P3(-0.17, -0.17, -0.28), haL = P3(0.05, -0.06, -0.5);
+  mesh([
+    { geo: limb(shR, elR, 0.055), color: C.uni }, { geo: limb(elR, haR, 0.05), color: C.uni },
+    { geo: limb(shL, elL, 0.055), color: C.uni }, { geo: limb(elL, haL, 0.05), color: C.uni },
+    { geo: new THREE.SphereGeometry(0.045, 6, 4).translate(haR.x, haR.y, haR.z), color: glove },
+    { geo: new THREE.SphereGeometry(0.045, 6, 4).translate(haL.x, haL.y, haL.z), color: glove },
+  ], aim);
+  // rifle: stock in the right shoulder, barrel forward
+  const rifle = new THREE.Group(); rifle.position.set(0.09, -0.05, 0); aim.add(rifle);
+  mesh([
+    { geo: bx(0.05, 0.08, 0.36, 0, 0, -0.32), color: gun },          // receiver
+    { geo: bx(0.045, 0.055, 0.26, 0, 0.005, -0.6), color: 0x3a3d36 }, // handguard
+    { geo: bx(0.02, 0.02, 0.2, 0, 0.01, -0.82), color: gun },         // barrel
+    { geo: bx(0.035, 0.12, 0.06, 0, -0.1, -0.36, 0.25), color: gun }, // magazine
+    { geo: bx(0.03, 0.09, 0.04, 0, -0.07, -0.2, -0.3), color: gun },  // grip
+    { geo: bx(0.04, 0.08, 0.2, 0, -0.02, -0.06), color: 0x3a3d36 },   // stock
+    { geo: bx(0.035, 0.04, 0.08, 0, 0.065, -0.34), color: 0x151515 }, // optic
+  ], rifle);
+  g.userData.muzzle = new THREE.Object3D(); g.userData.muzzle.position.set(0, 0.01, -0.93); rifle.add(g.userData.muzzle);
+  // legs
   const legs = [];
-  for (const s of [1, -1]) {
-    const leg = new THREE.Group(); leg.position.set(s * 0.11, 0, 0); hips.add(leg);
-    box(0.16, 0.5, 0.18, C.uni, 0, -0.25, 0, leg);
-    const shin = new THREE.Group(); shin.position.y = -0.5; leg.add(shin);
-    box(0.15, 0.42, 0.16, C.uni, 0, -0.2, 0, shin); box(0.16, 0.08, 0.26, boot, 0, -0.42, -0.04, shin);
+  for (const sd of [1, -1]) {
+    const leg = new THREE.Group(); leg.position.set(sd * 0.1, -0.02, 0); hips.add(leg);
+    mesh([{ geo: limb(P3(0, 0, 0), P3(0, -0.44, 0), 0.085), color: C.uni2 }, { geo: bx(0.1, 0.12, 0.05, sd * 0.07, -0.22, 0, 0), color: C.gear }], leg);
+    const shin = new THREE.Group(); shin.position.y = -0.44; leg.add(shin);
+    mesh([
+      { geo: limb(P3(0, 0, 0), P3(0, -0.4, 0), 0.07), color: C.uni2 },
+      { geo: bx(0.11, 0.1, 0.06, 0, -0.02, -0.07), color: C.gear },   // knee pad
+      { geo: bx(0.12, 0.1, 0.27, 0, -0.45, -0.04), color: boot },
+    ], shin);
     legs.push({ leg, shin });
   }
-  g.userData.parts = { hips, torso, head, arms, legs };
+  g.userData.parts = { hips, torso, head, aim, legs };
+  g.userData.fall = Math.random() < 0.5 ? 'back' : Math.random() < 0.5 ? 'left' : 'right';
   return g;
 }
 
-// stride: phase (radians), amount 0..1; crouch 0..1; aimPitch radians
-export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0) {
+// stride: phase (radians), amt 0..1 (walk→run), crouch 0..1, aimPitch radians (+ = up), ready: 1 = shouldered, 0 = low ready
+export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 1) {
   const P = s.userData.parts;
-  const sw = Math.sin(stride) * 0.6 * amt;
-  P.legs[0].leg.rotation.x = sw - crouch * 1.1; P.legs[1].leg.rotation.x = -sw - crouch * 0.4;
-  P.legs[0].shin.rotation.x = Math.max(0, -Math.sin(stride + 1) * 0.7 * amt) + crouch * 1.5;
-  P.legs[1].shin.rotation.x = Math.max(0, Math.sin(stride + 1) * 0.7 * amt) + crouch * 1.3;
-  P.hips.position.y = 0.95 - crouch * 0.38 + Math.abs(Math.cos(stride)) * 0.03 * amt;
-  P.torso.rotation.x = -crouch * 0.25 + amt * -0.08;
-  P.arms.rotation.x = aimPitch; P.head.rotation.x = aimPitch * 0.6;
-  if (dead > 0) { s.rotation.x = -Math.min(1, dead) * 1.45; P.hips.position.y = 0.95 - Math.min(1, dead) * 0.75; }
-  else s.rotation.x = 0;
+  const sw = Math.sin(stride) * (0.45 + amt * 0.35) * Math.min(1, amt * 1.5);
+  P.legs[0].leg.rotation.x = sw - crouch * 1.15; P.legs[1].leg.rotation.x = -sw - crouch * 0.35;
+  P.legs[0].shin.rotation.x = Math.max(0, -Math.sin(stride + 1.2) * 0.9 * Math.min(1, amt * 1.5)) + crouch * 1.55;
+  P.legs[1].shin.rotation.x = Math.max(0, Math.sin(stride + 1.2) * 0.9 * Math.min(1, amt * 1.5)) + crouch * 1.25;
+  P.hips.position.y = 0.95 - crouch * 0.36 + Math.abs(Math.cos(stride)) * 0.035 * amt;
+  P.hips.rotation.y = Math.sin(stride) * 0.08 * amt;
+  P.torso.rotation.x = -crouch * 0.28 - amt * 0.12;
+  P.torso.rotation.y = -Math.sin(stride) * 0.1 * amt;
+  P.aim.rotation.x = aimPitch * ready + (1 - ready) * -0.55 + crouch * 0.28 + amt * 0.12;
+  P.head.rotation.x = aimPitch * 0.5 + crouch * 0.2;
+  if (dead > 0) {
+    const k = Math.min(1, dead), e = k * k * (3 - 2 * k), f = s.userData.fall;
+    s.rotation.x = f === 'back' ? -e * 1.5 : -e * 0.2; s.rotation.z = f === 'left' ? e * 1.45 : f === 'right' ? -e * 1.45 : 0;
+    P.hips.position.y = 0.95 - e * 0.8; P.aim.rotation.x = -e * 0.9; P.legs[0].shin.rotation.x = e * 0.6;
+  } else { s.rotation.x = 0; s.rotation.z = 0; }
 }
 
-// ---------- First-person rifle ----------
+// ---------- First-person rifle (with hands) ----------
 export function makeViewRifle() {
   const g = new THREE.Group();
-  const m = c => new THREE.MeshLambertMaterial({ color: c, emissive: 0x15171a });
-  const add = (w, h, d, c, x, y, z) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m(c)); b.position.set(x, y, z); g.add(b); return b; };
-  add(0.05, 0.075, 0.42, 0x4a4e54, 0, 0, 0);          // receiver
-  add(0.024, 0.024, 0.36, 0x1c1d20, 0, 0.012, -0.38);   // barrel
-  add(0.05, 0.055, 0.26, 0x5b5f55, 0, 0.005, -0.27);    // handguard
-  add(0.035, 0.11, 0.06, 0x1e1f22, 0, -0.085, -0.06);   // magazine
-  add(0.03, 0.08, 0.04, 0x1e1f22, 0, -0.07, 0.1);       // grip
-  add(0.04, 0.07, 0.2, 0x5b5f55, 0, -0.01, 0.3);        // stock
-  g.userData.sight = add(0.03, 0.035, 0.1, 0x222222, 0, 0.06, 0.02); // sight
-  
-  // hands
-  const skin = new THREE.MeshLambertMaterial({ color: 0x6b6250 });
-  const h1 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.07, 0.12), skin); h1.position.set(0.0, -0.05, 0.12); g.add(h1);
-  const h2 = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.06, 0.14), skin); h2.position.set(-0.01, -0.04, -0.27); g.add(h2);
-  g.userData.muzzle = new THREE.Object3D(); g.userData.muzzle.position.set(0, 0.012, -0.58); g.add(g.userData.muzzle);
-  g.traverse(o => { if (o.material) { o.material.depthTest = true; } });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2c30 });
+  const mesh = (list, parent = g) => { const m = new THREE.Mesh(mergeColored(list), mat); parent.add(m); return m; };
+  const metal = 0x585c62, poly = 0x6a6e5e, dark = 0x34373c;
+  mesh([
+    { geo: bx(0.05, 0.07, 0.3, 0, 0, -0.02), color: metal },            // upper receiver
+    { geo: bx(0.046, 0.05, 0.2, 0, -0.05, 0.02), color: metal },        // lower
+    { geo: bx(0.028, 0.012, 0.42, 0, 0.041, -0.08), color: dark },      // top rail
+    { geo: bx(0.056, 0.06, 0.3, 0, 0.002, -0.31), color: poly },        // handguard
+    { geo: bx(0.06, 0.012, 0.28, 0, -0.03, -0.31), color: dark },       // handguard slots line
+    { geo: bx(0.022, 0.022, 0.2, 0, 0.004, -0.55), color: dark },       // barrel
+    { geo: bx(0.032, 0.032, 0.06, 0, 0.004, -0.66), color: dark },     // muzzle brake
+    { geo: bx(0.032, 0.085, 0.045, 0, -0.1, 0.07, -0.35), color: dark }, // pistol grip
+    { geo: bx(0.034, 0.025, 0.07, 0, -0.07, -0.0), color: dark },       // trigger guard
+    { geo: bx(0.03, 0.05, 0.16, 0, -0.01, 0.21), color: poly },         // stock tube
+    { geo: bx(0.042, 0.09, 0.08, 0, -0.02, 0.3), color: poly },         // stock
+    { geo: bx(0.012, 0.02, 0.05, 0.03, 0.02, 0.06), color: dark },      // charging handle
+  ]);
+  // magazine (separate, animated on reload)
+  const mag = new THREE.Group(); mag.position.set(0, -0.06, -0.09); g.add(mag);
+  mesh([{ geo: bx(0.03, 0.1, 0.06, 0, -0.04, 0, 0.12), color: dark }, { geo: bx(0.031, 0.04, 0.062, 0, -0.1, 0.012, 0.25), color: dark }], mag);
+  // reflex sight: open tube so you can see through it
+  const sight = new THREE.Group(); sight.position.set(0, 0.075, -0.04); g.add(sight);
+  const tube = new THREE.CylinderGeometry(0.024, 0.024, 0.05, 16, 1, true); tube.rotateX(Math.PI / 2);
+  const ring = new THREE.Mesh(tube, new THREE.MeshLambertMaterial({ color: 0x1c1d20, side: THREE.DoubleSide })); sight.add(ring);
+  const base = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.022, 0.05), new THREE.MeshLambertMaterial({ color: 0x1c1d20 })); base.position.y = -0.028; sight.add(base);
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.022, 16), new THREE.MeshBasicMaterial({ color: 0x7fb0ff, transparent: true, opacity: 0.08, depthWrite: false })); lens.position.z = -0.02; sight.add(lens);
+  const dot = new THREE.Mesh(new THREE.CircleGeometry(0.0016, 10), new THREE.MeshBasicMaterial({ color: 0xff2a20, depthTest: false })); dot.position.z = -0.024; dot.renderOrder = 5; sight.add(dot);
+  // hands & sleeves
+  const glove = 0x3a352e, sleeve = 0x55603f;
+  mesh([
+    { geo: limb(P3(0.09, -0.16, 0.36), P3(0.02, -0.11, 0.1), 0.04), color: sleeve },   // right forearm
+    { geo: new THREE.SphereGeometry(0.036, 8, 6).scale(1, 0.9, 1.3).translate(0.005, -0.095, 0.07), color: glove },
+    { geo: limb(P3(-0.13, -0.2, 0.05), P3(-0.02, -0.05, -0.3), 0.042), color: sleeve }, // left forearm
+    { geo: new THREE.SphereGeometry(0.038, 8, 6).scale(1.1, 0.9, 1.4).translate(-0.012, -0.04, -0.33), color: glove },
+  ]);
+  g.userData.muzzle = new THREE.Object3D(); g.userData.muzzle.position.set(0, 0.004, -0.7); g.add(g.userData.muzzle);
+  g.userData.mag = mag; g.userData.sight = sight; g.userData.sightY = 0.075;
   return g;
 }
 

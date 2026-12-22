@@ -150,7 +150,9 @@ export class GroundMode {
     this.treeGrid = new Map();
     for (const t of this.trees) { const k = Math.floor(t.x / 20) + ',' + Math.floor(t.z / 20); if (!this.treeGrid.has(k)) this.treeGrid.set(k, []); this.treeGrid.get(k).push(t); }
 
-    this.fx = new FX(scene);
+    this.fx = new FX(scene); this.fx.setGround((x, z) => this.terrain.height(x, z));
+    this.supp = 0; this.sway = 0;
+    this.audio.windOn(0.06);
     this.tracers = new Tracers(120, 0xffcf70, 0.03); scene.add(this.tracers.mesh);
     this.shots = []; this.nades = [];
     this.units = [];
@@ -275,9 +277,15 @@ export class GroundMode {
     if (hit.type === 'unit') {
       const u = hit.unit;
       u.damage(dmg * hit.mul, shooter, dir);
-      this.fx.blood(end);
+      this.fx.blood(end); this.audio.impact(end, 'unit');
       if (shooter === this.player) { this.audio.hit(); this.game.ui.hitmark(hit.mul > 2); }
-    } else if (hit.type) { this.fx.dust(end, 1); if (hit.type === 'wall') this.fx.spark(end); }
+    } else if (hit.type) { this.fx.dust(end, 1, hit.type); if (hit.type === 'wall') this.fx.spark(end); this.audio.impact(end, hit.type); }
+    // everyone nearby hears the shot: enemies of the shooter turn toward it
+    for (const u of this.units) {
+      if (u.dead || u.team === shooter.team || (u.target && !u.target.dead && u.seen > 0)) continue;
+      const d = u.pos.distanceTo(origin);
+      if (d < 140) { u.alert = 8; u.lastSeenPos.set(origin.x + (Math.random() - 0.5) * d * 0.15, origin.y, origin.z + (Math.random() - 0.5) * d * 0.15); }
+    }
     // near-miss suppression / whiz
     const all = this.units.concat([this.player]);
     for (const u of all) {
@@ -285,7 +293,10 @@ export class GroundMode {
       const e = u.eye(_v2), t = clamp(_v3.copy(e).sub(origin).dot(dir), 0, hit.t);
       if (_v3.copy(origin).addScaledVector(dir, t).distanceTo(e) < 2.2) {
         u.supp = Math.min(1, u.supp + 0.25);
-        if (u === this.player && Math.random() < 0.5) this.audio.burst({ dur: 0.015, freq: 4200, q: 2, gain: 0.2, decay: 0.03 });
+        if (u === this.player) {
+          const miss = _v3.copy(origin).addScaledVector(dir, t);
+          this.audio.crack(this.audio.where(miss).pan, miss.distanceTo(e)); this.supp = Math.min(1, this.supp + 0.22);
+        }
         if (u.ai && (!u.target || u.target.dead)) { u.target = shooter; u.seen = 0.5; u.react = 0.3; }
       }
     }
@@ -297,8 +308,9 @@ export class GroundMode {
     this.nades.push(n);
   }
   explode(p, owner) {
-    this.fx.explosion(p, 0.35); this.fx.smallBlast(p, 2);
-    this.audio.boom(p.distanceTo(this.camera.position) * 3, 0.7);
+    this.fx.explosion(p, 0.45, null, { ground: true, cam: this.camera.position });
+    this.audio.explosion(p, 0.7);
+    const dc = p.distanceTo(this.camera.position); if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
     for (const u of this.units.concat([this.player])) {
       if (u.dead) continue;
       const d = u.chest(_v).distanceTo(p);
@@ -308,14 +320,14 @@ export class GroundMode {
   }
 
   onDeath(u, by) {
-    if (u === this.player) { this.game.ui.message('K.I.A. — respawning', 3.5, 'bad'); this.respawnT = 4; this.audio.thump(50, 0.4, 0.5); }
+    if (u === this.player) { this.game.ui.message('K.I.A. — respawning', 3.5, 'bad'); this.respawnT = 4; this.audio.hurt(); this.audio.deafen(0.8); }
     else {
       if (by === this.player) { this.kills++; this.game.ui.killfeed(u.team === 1 ? 'Enemy down' : 'Friendly fire!'); }
       else this.game.ui.killfeed(u.team === 1 ? 'Squad got one' : 'Squadmate down');
       if (u.cover) { u.cover.taken = null; u.cover = null; }
     }
   }
-  onPlayerHurt(dir) { window.buzz && window.buzz(40); this.hurtT = 0; this.regenT = 0; if (dir) this.game.ui.damageDir(dir, this.player.yaw); }
+  onPlayerHurt(dir) { window.buzz && window.buzz(40); this.audio.hurt(); this.supp = Math.min(1, this.supp + 0.35); this.hurtT = 0; this.regenT = 0; if (dir) this.game.ui.damageDir(dir, this.player.yaw); }
 
   // ======================= player =======================
   playerUpdate(dt) {
@@ -353,6 +365,12 @@ export class GroundMode {
     this.ads += ((adsOn && this.reloadT <= 0 && !sprint ? 1 : 0) - this.ads) * clamp(dt * 12, 0, 1);
     // reload
     if ((B.reload.pressed || inp.key('KeyR')) && p.ammo < 30 && p.reserve > 0 && this.reloadT <= 0) this.startReload();
+    if (this.reloadT > 0) {
+      const ph = 1 - this.reloadT / 2.2;
+      if (this.reloadStage === 0 && ph > 0.12) { this.reloadStage = 1; this.audio.mag(true); }
+      if (this.reloadStage === 1 && ph > 0.62) { this.reloadStage = 2; this.audio.mag(false); }
+      if (this.reloadStage === 2 && ph > 0.84) { this.reloadStage = 3; this.audio.click(); }
+    }
     if (this.reloadT > 0) { this.reloadT -= dt; if (this.reloadT <= 0) { const take = Math.min(30 - p.ammo, p.reserve); p.ammo += take; p.reserve -= take; } }
     // fire
     this.fireT -= dt;
@@ -360,13 +378,13 @@ export class GroundMode {
     if (firing && this.fireT <= 0 && this.reloadT <= 0 && !sprint) {
       if (p.ammo > 0) {
         this.fireT = 0.092; p.ammo--;
-        const spread = (this.ads > 0.5 ? 0.0025 : 0.022) + moving * 0.004 + this.recoil * 0.25;
+        const spread = (this.ads > 0.5 ? 0.0025 : 0.022) + moving * 0.004 + this.recoil * 0.25 + this.supp * 0.008;
         const dir = new THREE.Vector3(gauss() * spread, gauss() * spread, -1).normalize().applyQuaternion(this.camera.quaternion);
         const o = this.camera.getWorldPosition(new THREE.Vector3());
         this.shoot(p, o, dir, 34, (this.shotN = (this.shotN || 0) + 1) % 3 === 0);
         this.recoil += 0.035; this.recoilYaw += (Math.random() - 0.5) * 0.01;
-        this.audio.rifle(0); this.flash = 0.05;
-        const mz2 = this.viewRifle.userData.muzzle.getWorldPosition(new THREE.Vector3()); this.fx.muzzle(mz2, 0.35);
+        this.audio.myRifle(); this.flash = 0.05;
+        const mz2 = this.viewRifle.userData.muzzle.getWorldPosition(new THREE.Vector3()); this.fx.muzzle(mz2, 0.3, dir, false);
         if (p.ammo === 0 && p.reserve > 0) this.startReload();
       } else if (this.fireT <= 0) { this.audio.click(); this.fireT = 0.3; if (p.reserve > 0) this.startReload(); }
     }
@@ -383,22 +401,36 @@ export class GroundMode {
     this.hurtT += dt; if (this.hurtT > 6 && p.hp < 100) p.hp = Math.min(100, p.hp + dt * 6);
     if (B.pause.pressed) this.game.pause();
   }
-  startReload() { if (this.reloadT > 0) return; this.reloadT = 2.2; this.audio.click(); setTimeout(() => this.audio.click(), 900); }
+  startReload() { if (this.reloadT > 0) return; this.reloadT = 2.2; this.reloadStage = 0; }
 
   updateCamera(dt) {
     const p = this.player, cam = this.camera;
+    this.supp = Math.max(0, this.supp - dt * 0.28);
     const eyeH = p.dead ? 0.35 : 1.62 - p.crouch * 0.55;
     const bobY = Math.sin(this.bob * 2) * 0.035 * (1 - this.ads * 0.8), bobX = Math.cos(this.bob) * 0.025 * (1 - this.ads * 0.8);
-    cam.position.set(p.pos.x, p.pos.y + eyeH + bobY, p.pos.z);
-    cam.rotation.set(p.pitch, p.yaw, p.dead ? 0.6 : 0, 'YXZ');
+    // shake from blasts + suppression tremor, breathing sway
+    const sh = this.fx.shake * 0.05 + this.supp * 0.006, tt = this.time;
+    const swayX = Math.sin(tt * 1.1) * 0.0025 * (1 + this.supp * 3) * (this.ads > 0.5 ? 0.6 : 1), swayY = Math.sin(tt * 1.7) * 0.002 * (1 + this.supp * 3);
+    cam.position.set(p.pos.x + (Math.random() - 0.5) * sh, p.pos.y + eyeH + bobY + (Math.random() - 0.5) * sh, p.pos.z);
+    cam.rotation.set(p.pitch + swayY + (Math.random() - 0.5) * sh * 0.5, p.yaw + swayX + (Math.random() - 0.5) * sh * 0.5, p.dead ? 0.6 : 0, 'YXZ');
     cam.fov = 72 - this.ads * 30; cam.updateProjectionMatrix();
-    const R = this.viewRifle;
-    R.position.set(0.19 * (1 - this.ads) + bobX, -0.19 * (1 - this.ads) - 0.1 * this.ads - (this.reloadT > 0 ? 0.12 : 0), -0.38 + this.ads * 0.11 + this.recoil * 0.4);
-    R.rotation.set(this.recoil * 2 + (this.reloadT > 0 ? -0.5 : 0), 0.04 * (1 - this.ads), this.reloadT > 0 ? 0.4 : 0);
-    R.visible = !p.dead; if (R.userData.sight) R.userData.sight.visible = this.ads < 0.6;
+    // weapon: hip ↔ sights, recoil, reload choreography
+    const R = this.viewRifle, ads = this.ads, sy = R.userData.sightY * 0.85;
+    let rx = this.recoil * 2, rz = 0, dy = 0, mz = -0.09, my = -0.06;
+    if (this.reloadT > 0) {
+      const ph = 1 - this.reloadT / 2.2, inn = Math.min(1, ph / 0.15), out = Math.min(1, Math.max(0, (1 - ph) / 0.12)), k = Math.min(inn, out);
+      rz = 0.55 * k; rx += -0.25 * k; dy = -0.06 * k;
+      if (ph > 0.1 && ph < 0.62) my = -0.06 - Math.min(1, (ph - 0.1) / 0.12) * 0.35; // old mag out / new mag coming
+      if (ph >= 0.45 && ph < 0.62) my = -0.41 + ((ph - 0.45) / 0.17) * 0.35;
+    }
+    R.position.set(0.19 * (1 - ads) + bobX + swayX * 2, -0.19 * (1 - ads) - sy * ads + dy, -0.38 + ads * 0.02 + this.recoil * 0.35);
+    R.rotation.set(rx, 0.05 * (1 - ads), rz);
+    R.userData.mag.position.set(0, my, mz);
+    R.visible = !p.dead;
     // shadow camera follows the player
     const L = this.lights.sun; L.position.copy(p.pos).addScaledVector(this.sunDir, 150); L.target.position.copy(p.pos);
     this.fx.setScale(innerHeight, cam.fov);
+    this.audio.setListener(cam.position, cam.getWorldDirection(_v));
   }
 
   // ======================= AI =======================
@@ -504,8 +536,8 @@ export class GroundMode {
           const o = u.eye(new THREE.Vector3());
           const dir = tc.sub(o).normalize(); dir.x += gauss() * err; dir.y += gauss() * err * 0.8; dir.z += gauss() * err; dir.normalize();
           this.shoot(u, o, dir, u.target === this.player ? 9 + u.skill * 9 : 16 + u.skill * 8, Math.random() < 0.5);
-          this.audio.rifle(o.distanceTo(this.camera.position));
-          this.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(new THREE.Vector3()), 0.35);
+          this.audio.gunshot(o);
+          this.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(new THREE.Vector3()), 0.35, dir);
           if (u.mag <= 0) { u.reloadT = 2.6; u.burst = 0; }
         } else if (u.burst <= 0) {
           u.burstGap -= dt;
@@ -516,7 +548,8 @@ export class GroundMode {
       }
     }
     u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw;
-    poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch, u.state === 'engage' ? u.pitch : -0.45);
+    u.ready = (u.ready || 0) + (((u.state === 'engage' || u.state === 'hunt') ? 1 : 0) - (u.ready || 0)) * clamp(dt * 5, 0, 1);
+    poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch, u.state === 'engage' ? u.pitch : 0, 0, u.ready);
     function o2(s) { return s.eye(new THREE.Vector3()); }
   }
   coverGood(c, threat) { const e = threat.eye(_v); return !this.los(_v2.set(c.p.x, c.p.y + 0.9, c.p.z).clone(), e); }
@@ -571,7 +604,7 @@ export class GroundMode {
       hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reloading: this.reloadT > 0,
       spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
       heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
-      crouch: this.crouching, dead: p.dead,
+      crouch: this.crouching, dead: p.dead, supp: this.supp,
     });
     const blips = [];
     const spotted = new Set(); for (const u of this.units) if (u.team === 0 && !u.dead && u.target && u.seen > 0) spotted.add(u.target);

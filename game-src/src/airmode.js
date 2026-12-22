@@ -144,16 +144,16 @@ class Aircraft {
   kill(by) {
     if (this.dead) return;
     this.hp = 0; this.dead = true; this.spin.x = (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.8);
-    this.mode.fx.explosion(this.pos, 1.2, this.vel);
-    this.mode.audio.boom(this.pos.distanceTo(this.mode.camera.position), 1.2);
+    this.mode.fx.explosion(this.pos, 1.2, this.vel, { cam: this.mode.camera.position });
+    this.mode.audio.explosion(this.pos, 1.6);
     this.mode.onKill(this, by);
   }
   crash() {
     if (!this.alive) return;
     this.alive = false; this.dead = true; this.mesh.visible = false;
     this.vel.set(0, 0, 0);
-    this.mode.fx.explosion(this.pos, 2.0);
-    this.mode.audio.boom(this.pos.distanceTo(this.mode.camera.position), 2);
+    this.mode.fx.explosion(this.pos, 2.0, null, { ground: true, cam: this.mode.camera.position });
+    this.mode.audio.explosion(this.pos, 2.2);
     if (this.hp > 0) { this.hp = 0; this.mode.onKill(this, this.lastHitBy); }
     this.mode.onCrash(this);
   }
@@ -234,8 +234,8 @@ class Missile {
     return true;
   }
   detonate(T, d) {
-    this.mode.fx.explosion(this.pos, 0.6);
-    this.mode.audio.boom(this.pos.distanceTo(this.mode.camera.position), 0.6);
+    this.mode.fx.explosion(this.pos, 0.6, null, { cam: this.mode.camera.position });
+    this.mode.audio.explosion(this.pos, 0.9);
     if (T && !T.dead) T.damage(d < 10 ? 110 : 75, this.owner);
     this.mode.scene.remove(this.mesh);
     return false;
@@ -305,7 +305,7 @@ class Pilot {
     I.pitch += (clamp(pitchErr * 3 + (Math.abs(rollErr) < 0.6 ? 0.1 : 0), -0.4, 1) - I.pitch) * clamp(dt * 5 * k, 0, 1);
     I.yaw = clamp(loc.x * 2, -1, 1) * 0.5;
     I.throttle = throttle;
-    if (wantFire) a.fireGun(dt);
+    if (wantFire && a.fireGun(dt) && (this.gs = (this.gs || 0) + 1) % 2 === 0 && a.pos.distanceTo(mode.camera.position) < 2500) mode.audio.cannon(a.pos);
   }
 }
 
@@ -354,7 +354,7 @@ export class AirMode {
     scene.add(trees.group);
     this.buildAirfield();
 
-    this.fx = new FX(scene);
+    this.fx = new FX(scene); this.fx.setGround((x, z) => Math.max(this.terrain.height(x, z), 0));
     this.tracers = new Tracers(300, 0xffd27a, 0.35); scene.add(this.tracers.mesh);
     this.bullets = []; this.missiles = []; this.flares = []; this.planes = [];
     this.flareMesh = new THREE.Group(); scene.add(this.flareMesh);
@@ -562,7 +562,15 @@ export class AirMode {
       const gh = Math.max(this.terrain.height(cam.position.x, cam.position.z), 0) + 2;
       if (cam.position.y < gh) cam.position.y = gh;
     }
+    const sh = this.fx.shake * 0.6; if (sh > 0.01) cam.position.add(_v.set((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh));
     cam.updateProjectionMatrix();
+    this.audio.setListener(cam.position, cam.getWorldDirection(_v3));
+    // jets roaring past
+    for (const a of this.planes) {
+      if (a === p || !a.alive) continue;
+      const d = a.pos.distanceTo(cam.position); a.flyCd = (a.flyCd || 0) - dt;
+      if (d < 160 && a.flyCd <= 0 && _v.copy(a.vel).sub(p.vel).length() > 90) { a.flyCd = 4; this.audio.flyby(a.pos, 1 - d / 200); }
+    }
   }
 
   project(p, out) {

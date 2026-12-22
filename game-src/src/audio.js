@@ -1,22 +1,154 @@
 // All sounds are synthesized with WebAudio — no sound files needed.
+// 3D: distance delay (speed of sound), distance muffling, stereo direction, outdoor echo/reverb bus.
+const SOUND_SPEED = 343;
+
 export class Audio {
-  constructor() { this.ctx = null; this.vol = 0.8; this.tones = {}; }
+  constructor() { this.ctx = null; this.vol = 0.8; this.tones = {}; this.lx = 0; this.ly = 0; this.lz = 0; this.fx = 0; this.fz = -1; this.ring = 0; }
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    const ctx = this.ctx = new C();
+    const ctx = this.ctx = new C({ latencyHint: 'interactive' });
+    // master → "ears" lowpass (muffles after blasts) → compressor → out
     this.master = ctx.createGain(); this.master.gain.value = this.vol;
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 4;
-    this.master.connect(comp); comp.connect(ctx.destination);
-    // shared noise buffer
+    this.ears = ctx.createBiquadFilter(); this.ears.type = 'lowpass'; this.ears.frequency.value = 20000; this.ears.Q.value = 0.5;
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
+    this.dry = ctx.createGain(); this.dry.connect(this.ears);
+    this.master.connect(this.dry);
+    this.ears.connect(comp); comp.connect(ctx.destination);
+    // shared noise
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     this.noise = buf;
+    // outdoor reverb: decaying noise impulse with a couple of late "valley" reflections
+    const rl = Math.floor(ctx.sampleRate * 2.4), ir = ctx.createBuffer(2, rl, ctx.sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const o = ir.getChannelData(ch);
+      for (let i = 0; i < rl; i++) {
+        const t = i / ctx.sampleRate;
+        let v = (Math.random() * 2 - 1) * Math.pow(1 - i / rl, 3.2) * 0.35;
+        for (const [at, g] of [[0.18 + ch * 0.03, 0.5], [0.42 - ch * 0.04, 0.35], [0.85 + ch * 0.05, 0.22]]) if (t > at && t < at + 0.06) v += (Math.random() * 2 - 1) * g * (1 - (t - at) / 0.06);
+        o[i] = v;
+      }
+    }
+    this.verb = ctx.createConvolver(); this.verb.buffer = ir;
+    const vlp = ctx.createBiquadFilter(); vlp.type = 'lowpass'; vlp.frequency.value = 2800;
+    this.verbIn = ctx.createGain(); this.verbIn.gain.value = 0.9;
+    this.verbIn.connect(vlp); vlp.connect(this.verb); this.verb.connect(this.ears);
+    // tinnitus tone (silent until a blast)
+    this.tin = ctx.createOscillator(); this.tin.frequency.value = 3900; this.tinG = ctx.createGain(); this.tinG.gain.value = 0;
+    this.tin.connect(this.tinG); this.tinG.connect(comp); this.tin.start();
   }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }
   _noise(loop = false) { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = loop; return s; }
+  get t() { return this.ctx.currentTime; }
 
-  // ---- continuous jet engine
+  setListener(pos, fwd) {
+    this.lx = pos.x; this.ly = pos.y; this.lz = pos.z;
+    const l = Math.hypot(fwd.x, fwd.z) || 1; this.fx = fwd.x / l; this.fz = fwd.z / l;
+  }
+  // spatial parameters for a world position
+  where(p) {
+    const dx = p.x - this.lx, dy = p.y - this.ly, dz = p.z - this.lz, dist = Math.hypot(dx, dy, dz);
+    const h = Math.hypot(dx, dz) || 1;
+    // right vector = (-fz, fx)
+    const side = (dx * -this.fz + dz * this.fx) / h;
+    return { dist, delay: dist / SOUND_SPEED, pan: Math.max(-0.85, Math.min(0.85, side * 0.85)) };
+  }
+  // routing: source → gain → (pan) → dry + reverb send
+  out(gain, pan, wet, at) {
+    const c = this.ctx, g = c.createGain(); g.gain.value = gain;
+    let tail = g;
+    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
+    tail.connect(this.master);
+    if (wet > 0) { const w = c.createGain(); w.gain.value = wet; tail.connect(w); w.connect(this.verbIn); }
+    return g;
+  }
+  nburst(dest, at, { dur = 0.05, freq = 1500, q = 0.7, type = 'bandpass', gain = 1, attack = 0.001, decay = 0.08, sweepTo = 0 }) {
+    const c = this.ctx, s = this._noise(), f = c.createBiquadFilter(), g = c.createGain();
+    f.type = type; f.frequency.setValueAtTime(freq, at); f.Q.value = q;
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, at + dur + decay);
+    g.gain.setValueAtTime(0.0001, at); g.gain.linearRampToValueAtTime(gain, at + attack);
+    g.gain.setValueAtTime(gain, at + attack + dur); g.gain.exponentialRampToValueAtTime(0.0001, at + attack + dur + decay);
+    s.connect(f); f.connect(g); g.connect(dest);
+    s.start(at, Math.random() * 1.5); s.stop(at + attack + dur + decay + 0.05);
+  }
+  osc(dest, at, { f0 = 120, f1 = 50, dur = 0.12, gain = 0.6, type = 'sine' }) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, at); o.frequency.exponentialRampToValueAtTime(Math.max(f1, 1), at + dur);
+    g.gain.setValueAtTime(gain, at); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+    o.connect(g); g.connect(dest); o.start(at); o.stop(at + dur + 0.05);
+  }
+
+  // ---------- weapons ----------
+  // own rifle: sharp crack + chest punch + mechanism + outdoor tail
+  myRifle() {
+    if (!this.ctx) return; const at = this.t;
+    const o = this.out(1, 0, 0.55, at);
+    this.nburst(o, at, { dur: 0.006, freq: 3200, q: 0.5, gain: 1.0, decay: 0.05 });
+    this.nburst(o, at, { dur: 0.01, freq: 900, q: 0.7, gain: 0.8, decay: 0.12, type: 'lowpass', sweepTo: 200 });
+    this.osc(o, at, { f0: 160, f1: 45, dur: 0.11, gain: 0.9 });
+    this.nburst(o, at + 0.012, { dur: 0.004, freq: 6500, q: 3, gain: 0.18, decay: 0.02 }); // bolt
+  }
+  // someone else's gunshot at a world position (delayed, muffled, panned, echoing)
+  gunshot(p, big = 1) {
+    if (!this.ctx) return;
+    const w = this.where(p), at = this.t + w.delay;
+    const near = Math.max(0, 1 - w.dist / 60), far = Math.min(1, w.dist / 300);
+    const gain = Math.min(1, 9 / (8 + w.dist)) * big;
+    const o = this.out(gain, w.pan, 0.35 + far * 1.4, at);
+    const bright = 4200 * (1 - far * 0.85) + 300;
+    this.nburst(o, at, { dur: 0.008, freq: bright, q: 0.5, gain: 0.6 + near * 0.5, decay: 0.06 + far * 0.25, type: far > 0.4 ? 'lowpass' : 'bandpass' });
+    this.osc(o, at, { f0: 130, f1: 45, dur: 0.1 + far * 0.2, gain: 0.5 + far * 0.4 });
+    if (w.dist > 120) this.nburst(o, at + 0.25 + Math.random() * 0.3, { dur: 0.05, freq: 500, q: 0.4, gain: 0.25, decay: 0.5, type: 'lowpass' }); // valley slap
+  }
+  // supersonic crack of a round passing close (arrives before the shot)
+  crack(pan = 0, dist = 1) {
+    if (!this.ctx) return; const at = this.t;
+    const o = this.out(Math.max(0.25, 1 - dist / 3), pan, 0.15, at);
+    this.nburst(o, at, { dur: 0.003, freq: 5500, q: 0.8, gain: 1, decay: 0.025, type: 'highpass' });
+    this.nburst(o, at + 0.004, { dur: 0.03, freq: 2600, q: 4, gain: 0.25, decay: 0.05, sweepTo: 900 }); // whizz
+  }
+  cannon(p) { // aircraft gun (own = no position)
+    if (!this.ctx) return;
+    if (!p) { const at = this.t, o = this.out(0.7, 0, 0.2, at); this.nburst(o, at, { dur: 0.02, freq: 700, q: 0.6, gain: 0.9, decay: 0.04 }); this.osc(o, at, { f0: 90, f1: 40, dur: 0.05, gain: 0.5 }); return; }
+    const w = this.where(p), at = this.t + w.delay, o = this.out(Math.min(0.8, 300 / (200 + w.dist)), w.pan, 0.6, at);
+    this.nburst(o, at, { dur: 0.05, freq: 380, q: 0.5, gain: 0.8, decay: 0.15, type: 'lowpass' });
+  }
+  impact(p, kind) {
+    if (!this.ctx) return;
+    const w = this.where(p); if (w.dist > 60) return;
+    const at = this.t, o = this.out(Math.min(0.6, 4 / (3 + w.dist)), w.pan, 0.1, at);
+    if (kind === 'wall') this.nburst(o, at, { dur: 0.005, freq: 2400, q: 2, gain: 0.7, decay: 0.05 });
+    else if (kind === 'unit') { this.osc(o, at, { f0: 220, f1: 70, dur: 0.06, gain: 0.7 }); this.nburst(o, at, { dur: 0.01, freq: 600, q: 1, gain: 0.5, decay: 0.05, type: 'lowpass' }); }
+    else this.nburst(o, at, { dur: 0.01, freq: 900, q: 0.7, gain: 0.5, decay: 0.12, type: 'lowpass' });
+  }
+  // explosion: near = violent crack + sub + debris; far = delayed rumbling thunder
+  explosion(p, size = 1) {
+    if (!this.ctx) return;
+    const w = this.where(p), at = this.t + w.delay;
+    const gain = Math.min(1.2, (30 * size) / (25 + w.dist));
+    const far = Math.min(1, w.dist / 600);
+    const o = this.out(gain, w.pan, 0.6 + far * 1.2, at);
+    this.nburst(o, at, { dur: 0.02, freq: 3000 * (1 - far) + 300, q: 0.5, gain: 1 - far * 0.6, decay: 0.15, type: 'lowpass' });
+    this.nburst(o, at, { dur: 0.25 * size, freq: 1600 * (1 - far * 0.8) + 120, q: 0.4, gain: 1, decay: 1.4 + size * 0.6 + far, type: 'lowpass', sweepTo: 90 });
+    this.osc(o, at, { f0: 70, f1: 22, dur: 0.9 + size * 0.4, gain: 1 });
+    if (w.dist < 120) for (let i = 0; i < 7; i++) this.nburst(o, at + 0.25 + Math.random() * 1.2, { dur: 0.004, freq: 1800 + Math.random() * 2500, q: 2, gain: 0.15 + Math.random() * 0.15, decay: 0.03 }); // debris
+    // ears: muffle + ring when close
+    if (w.dist < 25 * size) this.deafen(Math.min(1, (25 * size - w.dist) / (18 * size)), w.delay);
+  }
+  deafen(a, delay = 0) {
+    if (!this.ctx || a <= 0) return;
+    const at = this.t + delay, f = this.ears.frequency, g = this.tinG.gain;
+    f.cancelScheduledValues(at); f.setValueAtTime(Math.max(350, 20000 * (1 - a) ** 2 + 350), at); f.setTargetAtTime(20000, at + 0.6 + a * 2.5, 1.2);
+    g.cancelScheduledValues(at); g.setValueAtTime(0.06 * a, at); g.setTargetAtTime(0, at + 0.5, 1.0 + a * 1.5);
+  }
+  flyby(p, closeness) { // jet passing near the listener
+    if (!this.ctx) return; const w = this.where(p), at = this.t;
+    const o = this.out(Math.min(0.9, closeness), w.pan, 0.5, at);
+    this.nburst(o, at, { dur: 0.6, freq: 2200, q: 0.5, gain: 1, attack: 0.35, decay: 1.4, type: 'bandpass', sweepTo: 280 });
+  }
+
+  // ---------- continuous jet engine ----------
   engineOn() {
     if (!this.ctx || this.eng) return;
     const c = this.ctx, n = this._noise(true), f = c.createBiquadFilter(), g = c.createGain();
@@ -24,59 +156,46 @@ export class Audio {
     const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.value = 90;
     const og = c.createGain(); og.gain.value = 0.05;
     const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1200;
-    n.connect(f); f.connect(g); o.connect(og); og.connect(lp); lp.connect(g);
-    g.gain.value = 0; g.connect(this.master); n.start(); o.start();
-    this.eng = { n, f, g, o, lp };
+    const rum = this._noise(true), rlp = c.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 160; const rg = c.createGain(); rg.gain.value = 0.0;
+    n.connect(f); f.connect(g); o.connect(og); og.connect(lp); lp.connect(g); rum.connect(rlp); rlp.connect(rg); rg.connect(g);
+    g.gain.value = 0; g.connect(this.master); n.start(); o.start(); rum.start();
+    this.eng = { n, f, g, o, lp, rum, rg };
   }
   engine(throttle, ab, speed) {
     if (!this.eng) return;
     const t = this.ctx.currentTime, e = this.eng;
-    e.g.gain.setTargetAtTime(0.12 + throttle * 0.22 + (ab ? 0.18 : 0), t, 0.15);
+    e.g.gain.setTargetAtTime(0.1 + throttle * 0.2 + (ab ? 0.16 : 0), t, 0.15);
     e.f.frequency.setTargetAtTime(300 + throttle * 900 + (ab ? 500 : 0) + speed * 0.4, t, 0.2);
     e.o.frequency.setTargetAtTime(70 + throttle * 120, t, 0.2);
+    e.rg.gain.setTargetAtTime(ab ? 1.6 : 0.4 + throttle * 0.6, t, 0.3);
   }
-  engineOff() { if (!this.eng) return; try { this.eng.n.stop(); this.eng.o.stop(); } catch (e) { } this.eng.g.disconnect(); this.eng = null; }
+  engineOff() { if (!this.eng) return; try { this.eng.n.stop(); this.eng.o.stop(); this.eng.rum.stop(); } catch (e) { } this.eng.g.disconnect(); this.eng = null; }
 
-  // ---- one-shots
-  burst({ dur = 0.08, freq = 1500, q = 1, gain = 0.4, type = 'bandpass', decay = 0.06, pan = 0 }) {
-    if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime, s = this._noise(), f = c.createBiquadFilter(), g = c.createGain();
-    f.type = type; f.frequency.value = freq; f.Q.value = q;
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur + decay);
-    let out = g;
-    if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); out = p; }
-    s.connect(f); f.connect(g); out.connect(this.master);
-    s.start(t, Math.random()); s.stop(t + dur + decay + 0.05);
+  // ---------- ambience ----------
+  windOn(level = 0.05) {
+    if (!this.ctx || this.wind) return;
+    const c = this.ctx, n = this._noise(true), f = c.createBiquadFilter(), g = c.createGain(), lfo = c.createOscillator(), lg = c.createGain();
+    f.type = 'lowpass'; f.frequency.value = 420; g.gain.value = level; lfo.frequency.value = 0.13; lg.gain.value = level * 0.6;
+    lfo.connect(lg); lg.connect(g.gain); n.connect(f); f.connect(g); g.connect(this.master); n.start(); lfo.start();
+    this.wind = { n, lfo, g };
   }
-  thump(freq = 60, gain = 0.6, dur = 0.25) {
-    if (!this.ctx) return;
-    const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
-    o.frequency.setValueAtTime(freq * 2, t); o.frequency.exponentialRampToValueAtTime(freq * 0.5, t + dur);
-    g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.05);
-  }
-  cannon() { this.burst({ dur: 0.03, freq: 900, q: 0.6, gain: 0.35, decay: 0.05 }); }
-  rifle(dist = 0) {
-    const g = Math.max(0.05, 0.55 / (1 + dist / 25));
-    this.burst({ dur: 0.02, freq: dist > 60 ? 700 : 2200, q: 0.5, gain: g, decay: 0.12 + Math.min(0.3, dist / 300) });
-    if (dist < 40) this.thump(90, g * 0.8, 0.12);
-  }
-  boom(dist = 0, big = 1) {
-    const g = Math.min(1, big * 1.2 / (1 + dist / 400));
-    this.burst({ dur: 0.15, freq: 220, q: 0.4, gain: g, type: 'lowpass', decay: 0.9 * big });
-    this.thump(45, g, 0.6 * big);
-  }
-  launch() { this.burst({ dur: 0.6, freq: 1800, q: 0.3, gain: 0.35, type: 'highpass', decay: 0.6 }); }
-  flare() { this.burst({ dur: 0.05, freq: 3000, q: 1, gain: 0.25, decay: 0.08 }); }
-  hit() { this.beep(1800, 0.04, 0.12, 'square'); }
-  click() { this.beep(600, 0.03, 0.1, 'square'); }
+  windOff() { if (!this.wind) return; try { this.wind.n.stop(); this.wind.lfo.stop(); } catch (e) { } this.wind.g.disconnect(); this.wind = null; }
+
+  // ---------- UI-ish one-shots ----------
+  burst(o) { if (!this.ctx) return; const at = this.t; this.nburst(this.out(o.gain || 0.4, o.pan || 0, 0, at), at, Object.assign({}, o, { gain: 1, decay: o.decay || 0.06 })); }
+  thump(freq = 60, gain = 0.6, dur = 0.25) { if (!this.ctx) return; const at = this.t; this.osc(this.out(gain, 0, 0, at), at, { f0: freq * 2, f1: freq * 0.5, dur, gain: 1 }); }
+  launch() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.5, 0, 0.5, at), at, { dur: 0.7, freq: 2400, q: 0.3, type: 'highpass', gain: 1, attack: 0.03, decay: 0.8, sweepTo: 700 }); }
+  flare() { if (!this.ctx) return; const at = this.t; this.nburst(this.out(0.3, 0, 0.1, at), at, { dur: 0.04, freq: 3200, q: 1, gain: 1, decay: 0.12 }); }
+  hit() { this.beep(1900, 0.035, 0.11, 'triangle'); }
+  hurt() { if (!this.ctx) return; const at = this.t, o = this.out(0.7, 0, 0, at); this.osc(o, at, { f0: 110, f1: 40, dur: 0.18, gain: 1 }); this.nburst(o, at, { dur: 0.02, freq: 400, q: 0.8, gain: 0.6, decay: 0.15, type: 'lowpass' }); }
+  click() { this.beep(700, 0.025, 0.12, 'square'); }
+  mag(out) { if (!this.ctx) return; const at = this.t, o = this.out(0.5, 0.15, 0.05, at); this.nburst(o, at, { dur: 0.01, freq: out ? 1300 : 2200, q: 3, gain: 1, decay: 0.05 }); this.nburst(o, at + 0.05, { dur: 0.008, freq: out ? 900 : 3000, q: 4, gain: 0.7, decay: 0.04 }); }
   beep(freq, dur, gain = 0.15, type = 'sine') {
     if (!this.ctx) return;
     const c = this.ctx, t = c.currentTime, o = c.createOscillator(), g = c.createGain();
     o.type = type; o.frequency.value = freq; g.gain.setValueAtTime(gain, t); g.gain.setValueAtTime(0.0001, t + dur);
     o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur + 0.02);
   }
-  // looping tone by name: 'seek' growl, 'lock' solid tone, 'warn' missile warning
   tone(name, on) {
     if (!this.ctx) return;
     const cur = this.tones[name];
@@ -86,11 +205,14 @@ export class Audio {
       o.type = spec[1]; o.frequency.value = spec[0]; g.gain.value = spec[2];
       if (spec[3]) { lfo.frequency.value = spec[3]; lg.gain.value = spec[2]; lfo.connect(lg); lg.connect(g.gain); lfo.start(); }
       o.connect(g); g.connect(this.master); o.start();
-      this.tones[name] = { o, g, lfo };
+      this.tones[name] = { o, g, lfo, lfoOn: !!spec[3] };
     } else if (!on && cur) {
-      try { cur.o.stop(); cur.lfo.stop(); } catch (e) { }
+      try { cur.o.stop(); if (cur.lfoOn) cur.lfo.stop(); } catch (e) { }
       cur.g.disconnect(); delete this.tones[name];
     }
   }
-  silence() { for (const k in this.tones) this.tone(k, false); this.engineOff(); }
+  silence() {
+    for (const k in this.tones) this.tone(k, false); this.engineOff(); this.windOff();
+    if (this.ctx) { this.ears.frequency.cancelScheduledValues(this.t); this.ears.frequency.value = 20000; this.tinG.gain.cancelScheduledValues(this.t); this.tinG.gain.value = 0; }
+  }
 }
