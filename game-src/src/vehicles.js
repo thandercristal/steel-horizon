@@ -133,19 +133,19 @@ export class Vehicle {
     if (this.fall > 0) { this.fall -= dt; this.want = -K.back; return; } // hit hard: back off behind smoke
     if (this.hp < K.hp * 0.45 && this.smokes > 0) { this.smokes--; this.fall = 4; const e = this.target ? this.target.pos : this.out(0, -20), d = flat(e, this.pos) || 1; M.smokes.push({ pos: V(this.pos.x + (e.x - this.pos.x) / d * 8, this.pos.y, this.pos.z + (e.z - this.pos.z) / d * 8), t: 0, r: 0.5, e: 0 }); this.say("We're hit, backing up!"); return; }
     if (this.rev > 0) { this.rev -= dt; this.want = -3; this.wantTurn = this.revTurn; return; }
-    let goal = this.goal, pace = 3.1;
+    let goal = this.goal, pace = 3.1, live = false;
     if (this.boss) { // you told it to push: walking pace, and it waits when you fall behind
       const d = P.dead ? 99 : this.dist(P.pos), al = M.friends.alive().filter(u => this.dist(u.pos) < 18).length; this.idle = d > 90 || !goal ? (this.idle || 0) + dt : 0; if (this.idle > 25) { this.boss = null; this.goal = null; if (M.friends.veh === this) M.friends.veh = null; return; }
       if (!goal) return; if (d > 15 && !(P.dead && al > 1)) { if (!this.waited && d < 90) { this.waited = true; this.say('Waiting for you.'); } return; } this.waited = false; if (!hot && d < 9 && Math.hypot(P.vel.x, P.vel.z) > 4.5) pace = 5.4;
       if (flat(this.pos, goal) < 5) { this.goal = null; this.path = null; this.say('In position.'); return; }
-    } else if (this.mine) { const d = this.dist(P.pos); if (P.dead || P.vehicle || d < (this.coming ? 9 : 32)) { this.coming = false; return; } this.coming = true; goal = P.pos; pace = d > 60 ? K.max * 0.6 : 5; // your own stays near you
+    } else if (this.mine) { const r = M.crew.order(this, dt); if (!r) return; goal = r.goal; pace = r.pace; live = !!r.live;
     } else { const q = this.sq; if (!q || !q.alive().length) return; const c = q.centroid(V()), d = flat(c, this.pos); goal = q.house && !q.obj ? c : q.obj; if (!goal) return;
       if (d > 45) { goal = c; pace = d > 90 ? K.max * 0.6 : 5.5; } else { if (d > 15) return; pace = hot || now - q.alarm < 15 ? 2.7 : 5.2; if (flat(this.pos, goal) < 26) return; } }
     // somebody of ours in front: ease off
-    let ahead = false; for (const u of M.units.concat(P.vehicle ? [] : [P], M.vehicles)) { if (u === this || u.dead || (u.team !== this.team && !u.vehicle)) continue; const q = this.local(u.pos); if (Math.abs(q.x) < K.W / 2 + 0.6 + (u.vehicle ? 1 : 0) && q.z < 0 && q.z > -K.L / 2 - (u.vehicle ? 7 : 3)) { ahead = true; break; } } this.aheadT = ahead ? (this.aheadT || 0) + dt : 0; if (ahead && this.aheadT < 2.5) return; if (ahead) pace = 1;
-    this.pathT -= dt; if ((!this.path || this.pathT <= 0 || flat(goal, this.pGoal) > 6) && M.vBudget > 0) { M.vBudget--; this.path = M.vnav.path(this.pos, goal); this.pGoal = V(goal.x, 0, goal.z); this.pi = 1; this.pathT = 9; }
-    const R = this.path; if (!R) return; while (this.pi < R.length - 1 && flat(this.pos, R[this.pi]) < 3.6) this.pi++; const w = R[Math.min(this.pi, R.length - 1)]; if (this.pi >= R.length - 1 && flat(this.pos, w) < 3.5) { if (this.boss) { this.goal = null; this.path = null; this.say('This is as close as we can get.'); } return; }
-    const a = wrap(Math.atan2(this.pos.x - w.x, this.pos.z - w.z) - this.yaw); this.wantTurn = clamp(a * 2.6, -1, 1); this.want = Math.abs(a) > 1.1 ? 2.4 : pace * (1 - 0.45 * Math.min(1, Math.abs(a)));
+    let ahead = false; for (const u of M.units.concat(P.vehicle ? [] : [P], M.vehicles)) { if (u === this || u.dead || (u.team !== this.team && !u.vehicle)) continue; const q = this.local(u.pos); if (Math.abs(q.x) < K.W / 2 + 0.6 + (u.vehicle ? 1 : 0) && q.z < 0 && q.z > -K.L / 2 - (u.vehicle ? 7 : 3)) { ahead = true; if (u === P && !this.boss) return; break; } } this.aheadT = ahead ? (this.aheadT || 0) + dt : 0; if (ahead && this.aheadT < 2.5) return; if (ahead) pace = 1;
+    this.pathT -= dt; if ((!this.path || this.pathT <= 0 || flat(goal, this.pGoal) > (live ? Math.max(2.5, flat(this.pos, goal) * 0.22) : 6)) && M.vBudget > 0) { M.vBudget--; this.path = M.vnav.path(this.pos, goal); this.pGoal = V(goal.x, 0, goal.z); this.pi = 1; this.pathT = 9; if (live && this.path) while (this.pi < this.path.length - 1 && this.local(this.path[this.pi]).z > 0 && flat(this.pos, this.path[this.pi]) < 9 && M.vnav.clear(this.pos, this.path[this.pi + 1])) this.pi++; }
+    const R = this.path; if (!R) return; while (this.pi < R.length - 1 && flat(this.pos, R[this.pi]) < 3.6) this.pi++; let w = R[Math.min(this.pi, R.length - 1)]; if (live && this.pi >= R.length - 1 && M.vnav.clear(this.pos, goal)) w = goal; else if (this.pi >= R.length - 1 && flat(this.pos, w) < 3.5) { if (this.boss) { this.goal = null; this.path = null; this.say('This is as close as we can get.'); } return; }
+    const a = wrap(Math.atan2(this.pos.x - w.x, this.pos.z - w.z) - this.yaw); this.wantTurn = clamp(a * 2.6, -1, 1); this.want = Math.abs(a) > 1.1 ? (live ? Math.min(pace, 4) : 2.4) : pace * (1 - (live ? 0.3 : 0.45) * Math.min(1, Math.abs(a)));
     if (this.stuck > 1.6) { this.stuck = 0; this.rev = 1.7; this.revTurn = Math.random() < 0.5 ? 1 : -1; this.path = null; }
   }
 

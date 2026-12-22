@@ -7,6 +7,7 @@ import { chooseFall } from './falls.js';
 import { Supplies } from './supplies.js';
 import { Feel } from './feel.js';
 import { AirWar, RADIO } from './jets.js';
+import { Crew } from './crew.js';
 import { makeViewGun, poseGun, flashTex } from './viewguns.js';
 import { FX, Tracers } from './fx.js';
 import { GUNS, CLASSES, ROLES, SQUAD_ROLES } from './weapons.js';
@@ -113,7 +114,7 @@ export class GroundMode {
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
     this.vnav = big && this.setup.veh > 0 && this.setup.type !== 'waves' ? new VehicleNav(this) : null;
     this.cq = this.setup.type === 'conquest' ? new Conquest(this) : null; this.far = new FarSoldiers(scene); this.frame = 0;
-    this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends); this.supplies = new Supplies(this); this.picked = null; this.smokeAt = 0; this.feel = new Feel(); this.air = null;
+    this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends); this.supplies = new Supplies(this); this.picked = null; this.smokeAt = 0; this.feel = new Feel(); this.air = null; this.crew = new Crew(this);
     this.playerRevT = 0; this.climb = 0; this.enemyLeft = 0; this.over = false;
 
     // player
@@ -184,11 +185,11 @@ export class GroundMode {
   }
   addVehicle(kind, team, mine, i = 0) {
     let b; if (this.cq) b = this.cq.base[team]; else { const a = team ? Math.PI : 0, r = this.c.r + (team ? 45 : 5); b = new THREE.Vector3(this.c.x + Math.sin(a) * r, 0, this.c.z + Math.cos(a) * r); } if (mine && active(this.player)) b = this.player.pos;
-    const p = this.vnav.pos(this.vnav.free(new THREE.Vector3(b.x + (i % 2 ? 11 : -9) , 0, b.z + (i > 1 ? 13 : 3)))), c = this.cq ? this.cq.front(team, p) : this.c, v = new Vehicle(this, kind, team, p, Math.atan2(p.x - c.x, p.z - c.z)); v.mine = mine; this.vehicles.push(v); if (mine && !this.friends.veh) this.friends.veh = v; return v;
+    const p = this.vnav.pos(this.vnav.free(new THREE.Vector3(b.x + (i % 2 ? 11 : -9) , 0, b.z + (i > 1 ? 13 : 3)))), c = this.cq ? this.cq.front(team, p) : this.c, v = new Vehicle(this, kind, team, p, Math.atan2(p.x - c.x, p.z - c.z)); v.mine = mine; v.home = p.clone(); v.homeYaw = v.yaw; this.vehicles.push(v); if (mine && !this.friends.veh) this.friends.veh = v; return v;
   }
   vehicleLost(v) { if (this.friends.veh === v) this.friends.veh = null; if (this.cq) { this.cq.tickets[v.team] = Math.max(0, this.cq.tickets[v.team] - 3); (this.vQueue = this.vQueue || []).push({ kind: v.kind, team: v.team, mine: v.mine, at: this.time + 75 }); } }
   vehiclesUpdate(dt) {
-    this.vBudget = 1; if (!this.vehicles.length && !this.vQueue) return; for (const v of this.vehicles) v.update(dt);
+    this.vBudget = 1; if (!this.vehicles.length && !this.vQueue) return; this.crew.tick(dt); for (const v of this.vehicles) v.update(dt);
     if ((this.assignT -= dt) <= 0) { // every crew works with one squad
       this.assignT = 3; for (const v of this.vehicles) if (v.dead && v.deadT > 95 && v.pos.distanceTo(this.player.pos) > 25) { v.clear(); v.gone = true; } this.vehicles = this.vehicles.filter(v => !v.gone);
       for (const v of this.vehicles) { if (v.dead || v.mine || v.boss) { if (v.sq) { v.sq.veh = null; v.sq = null; } continue; } if (v.sq && v.sq.alive().length && this.squads.includes(v.sq)) { v.sq.veh = v; continue; } let b = null, bd = 1e9; for (const q of this.squads) { if (q.team !== v.team || !q.auto || (q.veh && !q.veh.dead && q.veh !== v) || q.alive().length < 2) continue; const d = q.centroid(new THREE.Vector3()).distanceTo(v.pos) + (q.support ? 80 : 0); if (d < bd) { bd = d; b = q; } } v.sq = b; if (b) b.veh = v; }
@@ -204,8 +205,8 @@ export class GroundMode {
     p.pos.copy(at || v.pos); p.pos.y = this.terrain.height(p.pos.x, p.pos.z); p.vel.set(0, 0, 0); p.vy = 0; p.pitch = clamp(p.pitch, -0.5, 0.5); this.input.layouts.ground.classList.remove('invehicle'); if (blown && !p.dead) p.damage(65, v.by && v.by.team === 1 ? v.by : null, null);
   }
   // you point, the nearest crew drives there at walking pace with you behind it
-  orderPush() {
-    const v = this.nearVehicle(45); if (!v) return; const F = this.friends; if (v.boss && v.goal) { v.halt(); v.say('Holding here.'); return; }
+  orderPush(anew = false) {
+    const v = this.nearVehicle(45); if (!v) return; const F = this.friends; if (!anew && v.boss && v.goal) { v.halt(); v.say('Holding here.'); return; }
     const o = this.camera.getWorldPosition(new THREE.Vector3()), d = this.aimDir(), h = this.raycast(o, d, 300, v), t = h.type ? Math.max(8, h.t - 2) : 70, pt = new THREE.Vector3(o.x + d.x * t, 0, o.z + d.z * t); pt.y = this.terrain.height(pt.x, pt.z);
     if (v.sq) { v.sq.veh = null; v.sq = null; } v.push(this.vnav.pos(this.vnav.free(pt)), 'player'); F.veh = v; F.order = 'follow'; F.house = F.breach = null; for (const u of F.alive()) if (u.order && u.order.type !== 'revive') u.order = null;
     v.say(`Moving up ${Math.round(v.pos.distanceTo(pt) / 10) * 10} meters, stay behind us!`); this.markers.push({ unit: null, pos: pt.clone(), t: 3, order: true });
@@ -540,7 +541,7 @@ export class GroundMode {
     if (B.oSmoke.pressed || (inp.key('KeyZ') && !this._kz)) this.orderSmoke(); this._kz = inp.key('KeyZ'); B.oSmoke.e.classList.toggle('empty', this.time < this.smokeAt);
     for (const [b, k] of [[B.oFollow, 'follow'], [B.oHold, 'hold'], [B.oMove, 'move']]) b.e.classList.toggle('cur', this.friends.order === k);
     L.classList.toggle('nosquad', this.alphaSize === 0);
-    const nv = this.vehicles.length && !p.downed ? this.nearVehicle(45) : null; L.classList.toggle('hasveh', !!nv); B.push.e.classList.toggle('cur', !!(nv && nv.boss && nv.goal)); if (nv && (B.push.pressed || (inp.key('KeyX') && !this._kx))) this.orderPush(); this._kx = inp.key('KeyX');
+    const nv = this.vehicles.length && !p.downed ? this.nearVehicle(45) : null; const own = this.crew.list.length > 0; L.classList.toggle('hasveh', !!nv || own); B.push.e.classList.toggle('cur', !!(nv && nv.boss && nv.goal)); if (nv && inp.key('KeyX') && !this._kx) this.orderPush(); if (B.push.pressed) { if (own) this.vmT = this.vmT > this.time ? 0 : this.time + 6; else if (nv) this.orderPush(); } if (inp.vehTap) { const k = inp.vehTap; inp.vehTap = null; this.vmT = 0; if (k === 'push') { if (nv) this.orderPush(true); else { const c = this.crew.list[0]; if (c) c.say('Too far away to push for you. Tell us to follow first.'); } } else this.crew.set(k); } L.classList.toggle('vmenu', own && this.vmT > this.time); inp.vehMenu.dataset.cur = nv && nv.boss && nv.goal ? 'push' : this.crew.mode === 'wait' ? 'stay' : this.crew.mode; this._kx = inp.key('KeyX');
     const door = p.vehicle || (nv && nv.dist(p.pos) < 2.4 && Math.abs(nv.speed) < 3.5 ? nv : null) || (this.air && !p.downed && !p.chute ? this.air.near(p.pos) : null); L.classList.toggle('canenter', !!door); L.classList.toggle('invehicle', !!p.vehicle); if (door) { const t = p.vehicle ? 'Get out' : 'Get in'; if (B.enter._t !== t) { B.enter._t = t; B.enter.e.firstChild.textContent = t; } const s = p.seat === 'gun' ? 'Drive' : 'Use the gun'; if (B.seat._t !== s) { B.seat._t = s; B.seat.e.firstChild.textContent = s; } }
     if (p.vehicle) { this.vehicleSeat(dt); return; } if (door && (B.enter.pressed || (inp.key('KeyE') && !this._ke))) { this._ke = true; this.enterVehicle(door); return; } this._ke = inp.key('KeyE');
     // wounded: can't fight, bleeding out until a squadmate patches you up
