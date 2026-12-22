@@ -417,7 +417,7 @@ function shootUpdate(M, u, dt, may, moving, threat, fresh) {
 }
 
 function pose(M, u, dt, moving) {
-  { const s0 = Math.floor(u.stride / Math.PI), s1 = Math.floor((u.stride + moving * dt * 2.3) / Math.PI); if (s0 !== s1 && moving > 1.8 && u.pos.distanceToSquared(M.camera.position) < 256) M.audio.step(u.pos, M.floorAt(u.pos), 0.2); }
+  { const s0 = Math.floor(u.stride / Math.PI), s1 = Math.floor((u.stride + moving * dt * 2.3) / Math.PI); if (s0 !== s1 && moving > 1.8 && u.pos.distanceToSquared(M.camera.position) < 256) M.audio.step(u.pos, M.floorAt(u.pos), 0.1); }
   u.moveAmt += (clamp(moving / 5, 0, 1) - u.moveAmt) * clamp(dt * 8, 0, 1); u.stride += moving * dt * 2.3; const hot = M.time - (u.squad ? u.squad.alarm : 0) < 20;
   u.ready = (u.ready || 0) + ((hot && moving < 4.5 ? 1 : 0) - (u.ready || 0)) * clamp(dt * 6, 0, 1);
   const k = u.prone * 0.85; u.mesh.position.set(u.pos.x + Math.sin(u.yaw) * k, u.pos.y + u.prone * 0.12, u.pos.z + Math.cos(u.yaw) * k); u.mesh.rotation.y = u.yaw;

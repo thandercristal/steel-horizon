@@ -576,7 +576,7 @@ export class GroundMode {
     }
     p.crouch += ((this.crouching ? 1 : 0) - p.crouch) * clamp(dt * 8, 0, 1);
     const moving = Math.hypot(p.vel.x, p.vel.z);
-    const b0 = Math.floor(this.bob / Math.PI); this.bob += moving * dt * (sprint ? 1.6 : 1.9); if (Math.floor(this.bob / Math.PI) !== b0 && moving > 1.2 && !p.vault) this.audio.step(null, this.floorAt(p.pos), this.crouching ? 0.06 : sprint ? 0.24 : 0.15);
+    const b0 = Math.floor(this.bob / Math.PI); this.bob += moving * dt * (sprint ? 1.6 : 1.9); if (Math.floor(this.bob / Math.PI) !== b0 && moving > 1.2 && !p.vault) this.audio.step(null, this.floorAt(p.pos), this.crouching ? 0.035 : sprint ? 0.12 : 0.075);
     // aim
     const wantAds = B.ads.down || inp.key('KeyQ') || (this.adsToggle && !S.holdAim);
     if (B.ads.pressed && !S.holdAim) this.adsToggle = !this.adsToggle;

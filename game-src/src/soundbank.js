@@ -54,7 +54,14 @@ const MAKE = {
     else { t.thump(0, 170, 62, 0.028, 0.9); t.hiss(0, 0.012, 0.9, 2600, 140, 600); t.hiss(0.01, 0.07, 0.35, 1700, 200, 500, 0.01); for (let i = 0; i < 6; i++) t.hiss(0.06 + R() * 0.2, 0.004, 0.09, 3000, 500); } // earth
     return t.done(ctx, 1.5, 0.9, 110);
   },
-  step(ctx, m) { const t = new Tape(ctx.sampleRate, 0.24), v = 0.8 + R() * 0.4; if (m === 'wood') { t.thump(0, 150 * v, 70, 0.03, 0.9); t.hiss(0, 0.01, 0.4, 1500, 150); t.ring(0.0, [[240 * v, 0.03, 0.4]], 0.5); t.hiss(0.055, 0.012, 0.25, 2500, 400); } else if (m === 'road') { t.hiss(0, 0.007, 0.8, 3600, 250); t.thump(0, 120 * v, 60, 0.018, 0.6); t.hiss(0.05, 0.022, 0.4, 4500, 900, 2000, 0.006); } else { t.hiss(0, 0.03, 0.5, 3000 * v, 300, 1200, 0.008); t.thump(0, 95 * v, 50, 0.022, 0.5); for (let i = 0; i < 6; i++) t.hiss(0.01 + R() * 0.09, 0.008, 0.18, 6500, 1700); } return t.done(ctx, 1.3, 0.9, 170); },
+  // footsteps: a soft press of the heel, then the sole rolling off. Nothing starts suddenly, or it sounds like a shot
+  step(ctx, m) {
+    const t = new Tape(ctx.sampleRate, 0.34), v = 0.85 + R() * 0.3, roll = 0.075 + R() * 0.02;
+    if (m === 'wood') { t.hiss(0, 0.03, 0.8, 420 * v, 90, 260, 0.014); t.hiss(roll, 0.03, 0.35, 700, 150, 400, 0.018); }
+    else if (m === 'road') { t.hiss(0, 0.024, 0.7, 900 * v, 160, 500, 0.012); t.hiss(roll, 0.035, 0.4, 2200, 500, 1200, 0.02); }
+    else { t.hiss(0, 0.035, 0.7, 700 * v, 140, 420, 0.018); t.hiss(roll * 0.6, 0.05, 0.3, 3000 * v, 700, 1500, 0.03); }
+    return t.done(ctx, 0.5, 0.6, 90);
+  },
   // handling the gun: out = magazine leaves, in = magazine locks, bolt = snaps shut, cover, dry = empty click, swap = sling and cloth
   gear(ctx, k) {
     const t = new Tape(ctx.sampleRate, 0.4); const cl = (a, g, f = 1) => { t.hiss(a, 0.003, g, 9000, 1400); t.ring(a, METAL.map(([q, d, s]) => [q * f, d * 1.6, s]), g * 0.55); };
