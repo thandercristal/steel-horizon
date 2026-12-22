@@ -70,7 +70,7 @@ export class BoxWorld {
   }
   // like path(), for any mix of floors
   walk(p, goal) {
-    if (this.hop && !goal.up) goal = this.hop(p, goal, 60);
+    if (this.hop && !goal.up) { const h = this.hop(p, goal, 60); if (h !== goal && !this.onStairs(p) && !this.upper(p)) return this.path(p, h) || [{ x: h.x, z: h.z }]; goal = h; } // by the bridge first, also when the way to it is open
     const up = goal.up || null, on = this.onStairs(p), cur = this.upper(p); if (!up && !cur && !on) return this.path(p, goal);
     const G = (a, b) => this.path(a, b) || [{ x: b.x, z: b.z }], B = { x: goal.x, z: goal.z }, climb = a => [...G(a, up.foot[0]), up.foot[1], up.exit, ...this.upstairs(up, up.exit, B)];
     if (cur && cur === up) return this.upstairs(up, p, B); if (on && on === up) return [up.exit, ...this.upstairs(up, up.exit, B)];

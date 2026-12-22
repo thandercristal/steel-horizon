@@ -39,3 +39,9 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 ## v1.3.1 Mountain pass (38): done
 - The 4 km valley heated the phone. `alps.js` is now a 1.4 x 1 km pass with two wooded spurs that close the view: 6 places, about 19,000 trees, simple mountains behind. Draws about a third less than Farm country.
 - River banks: nobody stands in deep water any more.
+
+## v1.4 On the move (39): done
+- `ways.js`: far routes along woods and walls, round open fields and enemy places; squads avoid the way another one just took. Worked out over several frames.
+- `trucks.js`: 2 trucks a side (3 with many vehicles) carry squads; the player can call one and pick the destination on the map. Also the rally point.
+- `squadai.js`: formations by ground (line in woods, wedge in fields, both sides of a road, file along hedges), pace by danger, open ground crossed one half at a time, smoke when shot at.
+- Fixed: men stuck on bridge walls, squads restarting their walk, waiting behind a parked vehicle, your vehicles not turning with you (two lines of `crew.js` were commented out by accident).

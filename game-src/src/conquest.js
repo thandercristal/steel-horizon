@@ -39,13 +39,10 @@ export class Conquest {
   }
   pickSpawn(team) { let best = null, bs = flat(this.base[team], this.front(team, this.base[team])) + rnd(0, 120); for (const q of this.points) if (this.canSpawn(team, q)) { const s = flat(q.pos, this.front(team, q.pos)) + rnd(0, 160); if (s < bs) { bs = s; best = q; } } return best; }
   squads(team, n) { // new squads, each from its own spawn
-    const M = this.M; while (n > 0) { const k = Math.min(4, n); n -= k; M.spawnForce(team, k, this.big ? this.ahead(team, this.pickSpawn(team)) : this.spot(team, this.pickSpawn(team))); }
+    const M = this.M; while (n > 0) { const k = Math.min(4, n); n -= k; M.spawnForce(team, k, this.byTruck(team) ? this.spot(team, null) : this.spot(team, this.pickSpawn(team))); }
   }
-  // on the big map new squads come in part of the way to the next place, if nobody is near, so there is more fighting than walking
-  ahead(team, q) {
-    const M = this.M, a = q ? q.pos : this.base[team], L = this.points.filter(p => p.owner !== team && this.open(team, p)).sort((x, y) => flat(x.pos, a) - flat(y.pos, a)).slice(0, 2), f = L.length ? L[Math.floor(Math.random() * L.length)] : null; if (!f) return this.spot(team, q);
-    for (let k = rnd(0.35, 0.6); k > 0.1; k -= 0.12) { const p = M_place(M, a.x + (f.x - a.x) * k + rnd(-20, 20), a.z + (f.z - a.z) * k + rnd(-20, 20)); if (M.map.dry(p.x, p.z, 3) && M.map.side(p) === M.map.side(a) && !this.near(1 - team, p, 170) && !(active(M.player) && flat(p, M.player.pos) < 90)) return p; } return this.spot(team, q);
-  }
+  // a truck stands ready at the base and the fight is far: this squad starts there and is driven
+  byTruck(team) { const M = this.M; if (!M.motor || flat(this.base[team], this.front(team, this.base[team])) < 230) return false; const v = M.motor.ready(team); if (!v || (this.took || (this.took = new Map())).get(v) > M.time) return false; this.took.set(v, M.time + 75); return true; }
   start() { const M = this.M, S = M.setup; this.squads(0, S.friends - M.alphaSize); this.squads(1, S.enemies); }
 
   // ---------- which point should this squad go for ----------
@@ -93,7 +90,7 @@ export class Conquest {
   }
   // you come in at q (null = base), and your squad with you
   deploy(q) {
-    const M = this.M, p = M.player, A = M.map.airSpawn, at = q === 'air' ? M_place(M, A.x + rnd(-3, 3), A.z) : this.spot(0, q && this.canSpawn(0, q) ? q : null); M.spawnPlayer(at); const f = this.front(0, p.pos); p.yaw = Math.atan2(p.pos.x - f.x, p.pos.z - f.z);
+    const M = this.M, p = M.player, A = M.map.airSpawn, at = q === 'rally' && M.rally && M.rally.ok() ? M_place(M, M.rally.at.x + rnd(-3, 3), M.rally.at.z + rnd(-3, 3)) : q === 'air' ? M_place(M, A.x + rnd(-3, 3), A.z) : this.spot(0, q && q.pos && this.canSpawn(0, q) ? q : null); M.spawnPlayer(at); const f = this.front(0, p.pos); p.yaw = Math.atan2(p.pos.x - f.x, p.pos.z - f.z);
     for (const u of M.friends.alive()) if (flat(u.pos, p.pos) > 70) { M.world.place(u.pos.set(at.x + rnd(-6, 6), 0, at.z + rnd(-6, 6))); u.pos.y = M.terrain.height(u.pos.x, u.pos.z); if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = u.route = null; }
     const k = M.alphaSize - M.friends.members.filter(u => !u.dead).length; for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-6, 6), 0, at.z + rnd(-6, 6)), 0.7); this.alphaT = 0;
     for (const v of M.vehicles) if (v.mine && !v.dead && !v.boss && (M.crew.mode === 'follow' || (this.big && M.crew.mode === 'wait' && flat(v.pos, p.pos) > 500)) && flat(v.pos, p.pos) > 60 && M.vnav) { const k = v.kind === 'apc' ? -1 : 1, f = q === 'air' ? { x: A.vx + 8 * k, z: A.vz } : M.vnav.pos(M.vnav.free(V(at.x + 10 * k * Math.cos(p.yaw), 0, at.z - 10 * k * Math.sin(p.yaw)))); v.pos.set(f.x, 0, f.z); v.yaw = q === 'air' ? 0 : p.yaw; v.speed = 0; v.path = null; v.goal = null; v.place(1); } // both your vehicles come along, one on each side. On the big map they also stand ready where you come in, because the base can be 2 km away

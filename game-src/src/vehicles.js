@@ -12,6 +12,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _v = V(), _q = ne
 export const KINDS = {
   humvee: { name: 'Humvee', L: 5, W: 2.3, H: 1.78, hp: 700, small: 0.1, max: 17, back: 5, acc: 6, turnR: 8, gun: { name: 'Heavy machine gun', rof: 0.12, dmg: 62, toMe: 24, veh: 9, burst: [5, 10], gap: [0.7, 1.6], slew: 2.2, err: 0.0085, mag: 100, reload: 4, fov: 40, vol: 1.6 } },
   apc: { name: 'Armored vehicle', L: 6.8, W: 2.8, H: 2.1, hp: 1450, small: 0, max: 12, back: 4, acc: 4, turnR: 9, gun: { name: 'Cannon', rof: 0.42, dmg: 95, toMe: 34, veh: 70, burst: [2, 4], gap: [1.4, 2.6], slew: 1.3, err: 0.006, mag: 24, reload: 5, fov: 34, vol: 2, splash: 2.6 } },
+  truck: { name: 'Truck', L: 7.3, W: 2.44, H: 1.45, hp: 420, small: 0.24, max: 15, back: 4, acc: 4.5, turnR: 9, body: [[1.15, 0.5, 2.45, 0.78, -1.6], [0.95, 0.5, 1.5, 0.75, -2.9], [1.22, 0.7, 1.55, 2.15, 1.48]], gun: { none: true, name: 'Riding', rof: 1, dmg: 0, toMe: 0, veh: 0, burst: [1, 1], gap: [1, 1], slew: 1, err: 1, mag: 0, reload: 1, fov: 60, vol: 0 } }, // carries people, see trucks.js. body: boxes that stop bullets
 };
 // ---------- ways wide enough for a vehicle: a 3 m grid, roads are cheap ----------
 const G = 3;
@@ -41,7 +42,7 @@ export class Vehicle {
     const K = this.K = KINDS[kind]; this.M = this.mode = M; this.kind = kind; this.team = team; this.vehicle = true; this.ai = true; this.name = K.name; this.W = { supp: 0.3 }; this.squad = null; this.sq = null;
     this.pos = V(at.x, M.terrain.height(at.x, at.z), at.z); this.vel = V(); this.yaw = yaw; this.speed = 0; this.steer = 0; this.hp = K.hp; this.dead = false; this.deadT = 0; this.downed = false; this.crouch = this.prone = this.supp = 0; this.skill = 0.5; this.role = 'vehicle';
     this.tYaw = 0; this.tPitch = 0; this.target = null; this.seen = 0; this.lookT = Math.random() * 0.3; this.react = 1; this.burst = 0; this.gap = 1; this.fireT = 0; this.mag = K.gun.mag; this.reloadT = 0;
-    this.goal = null; this.path = null; this.pathT = 0; this.stuck = 0; this.rev = 0; this.boss = null; this.pace = 5; this.seats = { drive: null, gun: null }; this.want = 0; this.wantTurn = 0; this.smokes = 1; this.fall = 0;
+    this.goal = null; this.path = null; this.pathT = 0; this.stuck = 0; this.rev = 0; this.boss = null; this.pace = 5; this.seats = { drive: null, gun: null }; this.want = 0; this.wantTurn = 0; this.smokes = kind === 'truck' ? 0 : 1; this.fall = 0; this.riders = []; this.job = null;
     this.mesh = vehicleModel(kind, team); M.scene.add(this.mesh); this.hits = 0;
     const l = K.L / 2, w = K.W / 2; this.covers = [[-0.65, l + 0.95], [0.65, l + 0.95], [-w - 0.75, l * 0.45], [w + 0.75, l * 0.45], [-w - 0.75, -l * 0.35], [w + 0.75, -l * 0.35]].map(([x, z]) => ({ p: V(), h: 1.6, taken: null, veh: this, lx: x, lz: z })); this.place(0);
   }
@@ -49,14 +50,14 @@ export class Vehicle {
   out(x, z, o = V()) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw); return o.set(this.pos.x + x * c + z * s, 0, this.pos.z - x * s + z * c); }
   local(p) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = p.x - this.pos.x, dz = p.z - this.pos.z; return { x: dx * c - dz * s, z: dx * s + dz * c }; }
   eye(o) { return o.set(this.pos.x, this.pos.y + this.K.H + 0.55, this.pos.z); }
-  chest(o) { return o.set(this.pos.x, this.pos.y + this.K.H + 0.4, this.pos.z); }
+  chest(o) { return o.set(this.pos.x, this.pos.y + (this.K.body ? 1.25 : this.K.H + 0.4), this.pos.z); }
   hitParts() { return []; }
   get driver() { return this.seats.drive; } get gunner() { return this.seats.gun; }
 
   // ray against the body (a turned box) and the turret. → distance or -1
   ray(o, d, maxT) {
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw), dx = o.x - this.pos.x, dz = o.z - this.pos.z, K = this.K; if (dx * dx + dz * dz > (maxT + 6) ** 2) return -1; const ox = dx * c - dz * s, oz = dx * s + dz * c, vx = d.x * c - d.z * s, vz = d.x * s + d.z * c, oy = o.y - this.pos.y; let best = -1;
-    for (const [w, y0, y1, l, z] of [[K.W / 2, 0.35, K.H, K.L / 2, 0], [0.62, K.H, K.H + 0.75, 0.75, 0.2]]) { let t0 = 0, t1 = maxT, ok = true; for (const [p, v, a, b] of [[ox, vx, -w, w], [oy, d.y, y0, y1], [oz, vz, z - l, z + l]]) { if (Math.abs(v) < 1e-7) { if (p < a || p > b) { ok = false; break; } continue; } let u = (a - p) / v, e = (b - p) / v; if (u > e) [u, e] = [e, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, e); if (t0 > t1) { ok = false; break; } } if (ok && (best < 0 || t0 < best)) best = t0; } return best;
+    for (const [w, y0, y1, l, z] of K.body || [[K.W / 2, 0.35, K.H, K.L / 2, 0], [0.62, K.H, K.H + 0.75, 0.75, 0.2]]) { let t0 = 0, t1 = maxT, ok = true; for (const [p, v, a, b] of [[ox, vx, -w, w], [oy, d.y, y0, y1], [oz, vz, z - l, z + l]]) { if (Math.abs(v) < 1e-7) { if (p < a || p > b) { ok = false; break; } continue; } let u = (a - p) / v, e = (b - p) / v; if (u > e) [u, e] = [e, u]; t0 = Math.max(t0, u); t1 = Math.min(t1, e); if (t0 > t1) { ok = false; break; } } if (ok && (best < 0 || t0 < best)) best = t0; } return best;
   }
   // push somebody standing in the way out of the body
   shove(p, r) { const K = this.K, q = this.local(p); if (Math.abs(p.y - this.pos.y) > 1.9) return false; const w = K.W / 2 + r, l = K.L / 2 + r; if (Math.abs(q.x) >= w || Math.abs(q.z) >= l) return false; const a = w - Math.abs(q.x), b = l - Math.abs(q.z); if (a < b) q.x = Math.sign(q.x || 1) * w; else q.z = Math.sign(q.z || 1) * l; const o = this.out(q.x, q.z, _v); p.x = o.x; p.z = o.z; return true; }
@@ -68,7 +69,7 @@ export class Vehicle {
     if (this.hp <= 0) this.explode(from);
   }
   explode(by) {
-    const M = this.M; this.dead = true; this.hp = 0; this.deadT = 0; this.speed = 0; this.vel.set(0, 0, 0); M.lastHit = M.time; for (const k in this.seats) if (this.seats[k]) M.leaveVehicle(true); if (this.sq) this.sq.veh = null;
+    const M = this.M; this.dead = true; this.hp = 0; this.deadT = 0; this.speed = 0; this.vel.set(0, 0, 0); M.lastHit = M.time; for (const k in this.seats) if (this.seats[k]) M.leaveVehicle(true); if (this.sq) this.sq.veh = null; for (const u of [...this.riders]) { M.motor.drop(this, u); u.damage(Math.round(rnd(60, 190)), by && by.team !== u.team ? by : null, _v.set(rnd(-1, 1), 0.3, rnd(-1, 1)).normalize(), false, 'blast', 1.2); }
     const top = this.chest(V()), low = V(this.pos.x, this.pos.y + 0.6, this.pos.z), X = M.fx, cam = { ground: true, cam: M.camera.position }; X.explosion(low, 1.05, null, cam); X.explosion(top.setY(top.y + 1.2), 0.55, V(0, 9, 0), cam); M.audio.vehicleBlast(this.pos);
     for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; X.c.setRGB(0.16, 0.14, 0.12); X.smoke.emit(low, _v.set(Math.cos(a) * 9, 2.5 + Math.random() * 3, Math.sin(a) * 9), 5 + Math.random() * 3, 2.2, 8.5, X.c, 0.8, 1.1, 0.5); } // dirty ring rolling outwards
     { const d = this.pos.distanceTo(M.camera.position); if (d < 45) M.feel.blast(M.player, _v.copy(M.camera.position).sub(this.pos).normalize(), 1.5 * (1 - d / 45)); } this.wreck(); for (const u of M.units.concat([M.player])) if (!u.dead && !u.vehicle && u !== by) { const d = this.dist(u.pos); if (d < 5) u.damage(Math.round(110 * (1 - d / 5)), by && by.team !== u.team ? by : null, _v.copy(u.pos).sub(this.pos).normalize(), false, 'blast', 1.5 - d / 5); }
@@ -118,14 +119,14 @@ export class Vehicle {
     const e = M.half - 40, ez = M.halfZ - 40; this.pos.x = clamp(this.pos.x, -e, e); this.pos.z = clamp(this.pos.z, -ez, ez); if (M.map.river) M.map.river(this.pos, 1.6);
   }
   people() { // nobody stands inside it, and an enemy in front of a fast one is run over
-    const M = this.M, fast = Math.abs(this.speed) > 4.5; for (const u of M.units) { if (u.dead || (u.pos.x - this.pos.x) ** 2 + (u.pos.z - this.pos.z) ** 2 > 36) continue; if (this.shove(u.pos, u.downed ? 0.1 : 0.32)) { if (fast && u.team !== this.team) u.damage(200, this.driver || this, _v.copy(this.vel).normalize(), true, 'blast', 0.8); else M.collide(u.pos); } }
+    const M = this.M, fast = Math.abs(this.speed) > 4.5; for (const u of M.units) { if (u.dead || u.ride || (u.pos.x - this.pos.x) ** 2 + (u.pos.z - this.pos.z) ** 2 > 36) continue; if (this.shove(u.pos, u.downed ? 0.1 : 0.32)) { if (fast && u.team !== this.team) u.damage(200, this.driver || this, _v.copy(this.vel).normalize(), true, 'blast', 0.8); else M.collide(u.pos); } }
     const p = M.player; if (!p.dead && !p.vehicle && this.shove(p.pos, 0.36)) { if (fast && this.team === 1) p.damage(70, this, _v.copy(this.vel).normalize()); M.collide(p.pos); }
   }
   place(dt) {
     const M = this.M, K = this.K, D = this.mesh.userData, h = (x, z) => { const o = this.out(x, z, _v); return M.terrain.height(o.x, o.z); }, a = K.L * 0.36, b = K.W * 0.42, f = h(0, -a), k = h(0, a), l = h(-b, 0), r = h(b, 0); this.pos.y = (f + k + l + r) / 4;
     this.mesh.position.copy(this.pos); this.mesh.rotation.set(0, this.yaw, 0); const tx = Math.atan2(f - k, 2 * a) + clamp(-(this.want - this.speed) * 0.006, -0.04, 0.04), tz = Math.atan2(r - l, 2 * b), q = clamp(dt * 9, 0, 1) || 1; D.body.rotation.x += (tx - D.body.rotation.x) * q; D.body.rotation.z += (tz - D.body.rotation.z) * q;
     for (const w of D.wheels) w.rotation.x -= this.speed * dt / D.wr; D.tur.rotation.y = this.tYaw; D.gun.rotation.x = this.tPitch;
-    for (const c of this.covers) { this.out(c.lx, c.lz, c.p); c.p.y = M.terrain.height(c.p.x, c.p.z); }
+    for (const u of this.riders) M.motor.sit(this, u, dt); for (const c of this.covers) { this.out(c.lx, c.lz, c.p); c.p.y = M.terrain.height(c.p.x, c.p.z); }
   }
 
   // ---------- crew: driving ----------
@@ -135,7 +136,8 @@ export class Vehicle {
     if (this.hp < K.hp * 0.45 && this.smokes > 0) { this.smokes--; this.fall = 4; const e = this.target ? this.target.pos : this.out(0, -20), d = flat(e, this.pos) || 1; M.smokes.push({ pos: V(this.pos.x + (e.x - this.pos.x) / d * 8, this.pos.y, this.pos.z + (e.z - this.pos.z) / d * 8), t: 0, r: 0.5, e: 0 }); this.say("We're hit, backing up!"); return; }
     if (this.rev > 0) { this.rev -= dt; this.want = -3; this.wantTurn = this.revTurn; return; }
     let goal = this.goal, pace = 3.1, live = false;
-    if (this.boss) { // you told it to push: walking pace, and it waits when you fall behind
+    if (this.kind === 'truck') { const r = M.motor.order(this); if (!r) return; goal = r.goal; pace = r.pace;
+    } else if (this.boss) { // you told it to push: walking pace, and it waits when you fall behind
       const d = P.dead ? 99 : this.dist(P.pos), al = M.friends.alive().filter(u => this.dist(u.pos) < 18).length; this.idle = d > 90 || !goal ? (this.idle || 0) + dt : 0; if (this.idle > 25) { this.boss = null; this.goal = null; if (M.friends.veh === this) M.friends.veh = null; return; }
       if (!goal) return; if (d > 15 && !(P.dead && al > 1)) { if (!this.waited && d < 90) { this.waited = true; this.say('Waiting for you.'); } return; } this.waited = false; if (!hot && d < 9 && Math.hypot(P.vel.x, P.vel.z) > 4.5) pace = 5.4;
       if (flat(this.pos, goal) < 5) { this.goal = null; this.path = null; this.say('In position.'); return; }
@@ -143,7 +145,7 @@ export class Vehicle {
     } else { const q = this.sq; if (!q || !q.alive().length) return; const c = q.centroid(V()), d = flat(c, this.pos); goal = q.house && !q.obj ? c : q.obj; if (!goal) return;
       if (d > 45) { goal = c; pace = d > 90 ? K.max * 0.6 : 5.5; } else { if (d > 15) return; pace = hot || now - q.alarm < 15 ? 2.7 : 5.2; if (flat(this.pos, goal) < 26) return; } }
     // somebody of ours in front: ease off
-    let ahead = false; for (const u of M.units.concat(P.vehicle ? [] : [P], M.vehicles)) { if (u === this || u.dead || (u.team !== this.team && !u.vehicle)) continue; const q = this.local(u.pos); if (Math.abs(q.x) < K.W / 2 + 0.6 + (u.vehicle ? 1 : 0) && q.z < 0 && q.z > -K.L / 2 - (u.vehicle ? 7 : 3)) { ahead = true; if (u === P && !this.boss) return; break; } } this.aheadT = ahead ? (this.aheadT || 0) + dt : 0; if (ahead && this.aheadT < 2.5) return; if (ahead) pace = 1;
+    let ahead = false; for (const u of M.units.concat(P.vehicle ? [] : [P], M.vehicles)) { if (u === this || u.dead || u.ride || (u.team !== this.team && !u.vehicle)) continue; const q = this.local(u.pos); if (Math.abs(q.x) < K.W / 2 + 0.6 + (u.vehicle ? 1 : 0) && q.z < 0 && q.z > -K.L / 2 - (u.vehicle ? 7 : 3)) { ahead = true; if (u === P && !this.boss) return; break; } } this.aheadT = ahead ? (this.aheadT || 0) + dt : 0; if (ahead && this.aheadT < 2.5) return; if (ahead) pace = 1;
     this.pathT -= dt; if ((!this.path || this.pathT <= 0 || flat(goal, this.pGoal) > (live ? Math.max(2.5, flat(this.pos, goal) * 0.22) : 6)) && M.vBudget > 0) { M.vBudget--; this.path = M.vnav.path(this.pos, goal); this.pGoal = V(goal.x, 0, goal.z); this.pi = 1; this.pathT = 9; if (live && this.path) while (this.pi < this.path.length - 1 && this.local(this.path[this.pi]).z > 0 && flat(this.pos, this.path[this.pi]) < 9 && M.vnav.clear(this.pos, this.path[this.pi + 1])) this.pi++; }
     const R = this.path; if (!R) return; while (this.pi < R.length - 1 && flat(this.pos, R[this.pi]) < 3.6) this.pi++; let w = R[Math.min(this.pi, R.length - 1)]; if (live && this.pi >= R.length - 1 && M.vnav.clear(this.pos, goal)) w = goal; else if (this.pi >= R.length - 1 && flat(this.pos, w) < 6 && M.map.hop && flat(w, goal) > 12) { this.path = null; return; } else if (this.pi >= R.length - 1 && flat(this.pos, w) < 3.5) { if (this.boss) { this.goal = null; this.path = null; this.say('This is as close as we can get.'); } return; }
     const a = wrap(Math.atan2(this.pos.x - w.x, this.pos.z - w.z) - this.yaw); this.wantTurn = clamp(a * 2.6, -1, 1); this.want = Math.abs(a) > 1.1 ? (live ? Math.min(pace, 4) : 2.4) : pace * (1 - (live ? 0.3 : 0.45) * Math.min(1, Math.abs(a)));
@@ -152,7 +154,7 @@ export class Vehicle {
 
   // ---------- crew: gunner ----------
   turret(dt) {
-    const M = this.M, U = this.K.gun, D = this.mesh.userData; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.mag = U.mag; this.fireT -= dt; const eye = this.eye(V());
+    if (this.K.gun.none) return; const M = this.M, U = this.K.gun, D = this.mesh.userData; if (this.reloadT > 0 && (this.reloadT -= dt) <= 0) this.mag = U.mag; this.fireT -= dt; const eye = this.eye(V());
     if (this.gunner) { const p = M.player; this.tYaw = turn(this.tYaw, wrap(p.yaw - this.yaw), U.slew * 1.8 * dt); this.tPitch = clamp(p.pitch, -0.35, 0.6); return; }
     if ((this.lookT -= dt) <= 0) { // the closest one he can see, vehicles and rocket men first
       this.lookT = 0.3; let b = null, bs = 1e9; for (const o of M.foesOf(this.team)) { if (o.vehicle && o.dead) continue; const d = flat(o.pos, this.pos); if (d > 240 || d > 200 * (o.prone > 0.5 ? 0.45 : o.crouch > 0.5 ? 0.65 : 1)) continue; const s = d - (o === this.target ? 25 : 0) - (o.vehicle ? (this.kind === 'apc' ? 80 : -60) : 0) - (o.role === 'rocketeer' ? 40 : 0); if (s < bs && (M.los(eye, o.chest(_v)) || M.los(eye, o.eye(_v)))) { bs = s; b = o; } }

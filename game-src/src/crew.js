@@ -14,7 +14,8 @@ export class Crew {
   }
   tick(dt) {
     const P = this.M.player, k = clamp(dt * 1.6, 0, 1); this.vx += (P.vel.x - this.vx) * k; this.vz += (P.vel.z - this.vz) * k; this.sp = Math.hypot(this.vx, this.vz); this.still = this.sp < 0.4 ? this.still + dt : 0;
-    const F = this.M.friends, t = F.threat; this.hot = !!t && this.M.time - F.alarm < 12 && flat(t.pos, P.pos) < 220; const to = this.hot ? Math.atan2(P.pos.x - t.pos.x, P.pos.z - t.pos.z) : this.sp > 1.1 ? Math.atan2(-this.vx, -this.vz) : this.look > 2.5 ? P.yaw : this.head; this.look = this.still > 1 && Math.abs(wrap(P.yaw - this.head)) > 0.9 ? (this.look || 0) + dt : this.look > 2.5 && Math.abs(wrap(P.yaw - this.head)) > 0.15 ? this.look : 0; // standing and watching another way for a while counts too this.head += clamp(wrap(to - this.head), -0.9 * dt, 0.9 * dt); // your direction, without your looking around
+    const F = this.M.friends, t = F.threat; this.hot = !!t && this.M.time - F.alarm < 12 && flat(t.pos, P.pos) < 220; const to = this.hot ? Math.atan2(P.pos.x - t.pos.x, P.pos.z - t.pos.z) : this.sp > 1.1 ? Math.atan2(-this.vx, -this.vz) : this.look > 2.5 ? P.yaw : this.head; this.look = this.still > 1 && Math.abs(wrap(P.yaw - this.head)) > 0.9 ? (this.look || 0) + dt : this.look > 2.5 && Math.abs(wrap(P.yaw - this.head)) > 0.15 ? this.look : 0; // standing and watching another way for a while counts too
+    this.head += clamp(wrap(to - this.head), -0.9 * dt, 0.9 * dt); // your direction, without your looking around
     if (this.greet > 0 && (this.greet -= dt) <= 0 && this.mode === 'wait' && this.list.length) this.list[0].say('Parked and ready. Call us when you need us.');
   }
   danger(p) { const g = this.M.friends.guess(40)[0]; return g ? g.eye : V(p.x, p.y + 1.5, p.z - 60); }
@@ -42,7 +43,8 @@ export class Crew {
     if (v.park) { if (flat(v.pos, v.park) > 2.6 && (v.parkT = (v.parkT || 0) + dt) < 14) return { goal: v.park, pace: 3.2 }; v.park = null; v.parkT = 0; }
     if (v.parked && D < 26) { v.roll = false; const e = this.danger(v.pos); this.face(v, dt, Math.atan2(v.pos.x - e.x, v.pos.z - e.z)); return null; }
     // you walk towards it, or the place is behind it but close: let you pass instead of turning round on the spot
-    if (dp < 16 && this.sp > 0.8 && this.vx * (v.pos.x - P.pos.x) + this.vz * (v.pos.z - P.pos.z) > this.sp * dp * 0.4) { v.roll = false; if (v.block > 0.6 && dp < 12) { const c = this.vz / this.sp, s = -this.vx / this.sp, x = v.pos.x - P.pos.x, z = v.pos.z - P.pos.z, side = x * c + z * s >= 0 ? 1 : -1, g = V(v.pos.x + c * side * 7 + this.vx * (q.z > 0 ? 0.6 : -0.6), 0, v.pos.z + s * side * 7 + this.vz * (q.z > 0 ? 0.6 : -0.6)); return { goal: M.vnav.pos(M.vnav.free(g)), pace: 4 }; } return null; } // in your way: pulls over to the side if (q.z > 1 && dp < 22 && D < 24 && !(v.block > 1.5)) { v.roll = false; return null; }
+    if (dp < 16 && this.sp > 0.8 && this.vx * (v.pos.x - P.pos.x) + this.vz * (v.pos.z - P.pos.z) > this.sp * dp * 0.4) { v.roll = false; if (v.block > 0.6 && dp < 12) { const c = this.vz / this.sp, s = -this.vx / this.sp, x = v.pos.x - P.pos.x, z = v.pos.z - P.pos.z, side = x * c + z * s >= 0 ? 1 : -1, g = V(v.pos.x + c * side * 7 + this.vx * (q.z > 0 ? 0.6 : -0.6), 0, v.pos.z + s * side * 7 + this.vz * (q.z > 0 ? 0.6 : -0.6)); return { goal: M.vnav.pos(M.vnav.free(g)), pace: 4 }; } return null; } // in your way: pulls over to the side
+    if (q.z > 1 && dp < 22 && D < 24 && !(v.block > 1.5)) { v.roll = false; return null; }
     v.roll = v.roll ? D > (walking ? 1.6 : 3) : D > (walking ? 4 : 7); if (!v.roll) return null; const cap = dp < 12 ? 5.8 : this.hot ? 6 : K.max * (dp > 40 ? 0.75 : 0.6); return { goal: v.spot, pace: clamp((walking ? this.sp : 0) + (D - 1.5) * 0.42, 1, cap), live: true };
   }
 }
