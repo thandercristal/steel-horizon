@@ -1,0 +1,118 @@
+import * as THREE from 'three';
+import { Input } from './input.js';
+import { Audio } from './audio.js';
+import { UI } from './ui.js';
+import { AirMode } from './airmode.js';
+import { GroundMode } from './groundmode.js';
+
+const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, invertLook: false };
+
+class Game {
+  constructor() {
+    this.settings = Object.assign({}, DEFAULTS);
+    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); } catch (e) { }
+    const root = document.getElementById('app');
+    this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
+    this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    root.appendChild(this.renderer.domElement);
+    this.audio = new Audio(); this.audio.setVolume(this.settings.volume);
+    this.ui = new UI(root, this);
+    this.input = new Input(root);
+    this.mode = null; this.paused = false;
+    this.menuScene();
+    addEventListener('resize', () => this.resize()); this.resize();
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode && !this.paused) this.pause(); if (this.audio.ctx) document.hidden ? this.audio.ctx.suspend() : this.audio.ctx.resume(); });
+    // Android back button (from the app shell)
+    window.onAndroidBack = () => { if (this.mode) { this.paused ? this.quit() : this.pause(); return true; } return false; };
+    this.last = performance.now();
+    this.renderer.setAnimationLoop(t => this.frame(t));
+    window.__game = this;
+  }
+  saveSettings() {
+    localStorage.setItem('sh-settings', JSON.stringify(this.settings));
+    this.audio.setVolume(this.settings.volume);
+    this.applyQuality();
+    if (this.mode instanceof AirMode) this.input.setTilt(this.settings.control === 'tilt');
+  }
+  applyQuality() {
+    const hq = this.settings.quality === 'high';
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio || 1, hq ? 1.6 : 1));
+    this.renderer.shadowMap.enabled = hq;
+    this.resize();
+  }
+  menuScene() {
+    // slow fly-by backdrop behind the menu
+    this.ui.mainMenu(VERSION);
+    this.input.setLayout('none');
+    this.backdrop = new AirMode(this, { combat: false, backdrop: true });
+    this.input.setLayout('none');
+    this.backdrop.hud.remove(); this.audio.silence();
+    this.ui.message('', 0);
+    this.applyQuality();
+  }
+  start(kind) {
+    this.audio.start(); this.audio.setVolume(this.settings.volume);
+    try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => { }); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
+    this.ui.clearMenus(); this.ui.loading(true);
+    setTimeout(() => {
+      if (this.backdrop) { this.backdrop.dispose(); this.backdrop = null; }
+      this.mode = kind === 'ground' ? new GroundMode(this) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free' });
+      this.paused = false; this.ui.loading(false); this.resize();
+      document.body.classList.add('ingame');
+    }, 30);
+  }
+  pause() {
+    if (!this.mode || this.paused) return;
+    this.paused = true; this.audio.silence(); this.input.setLayout('none');
+    this.ui.pauseMenu(() => this.resume(), () => this.quit());
+  }
+  resume() {
+    this.ui.clearMenus(); this.paused = false;
+    this.input.setLayout(this.mode instanceof GroundMode ? 'ground' : 'jet');
+    if (this.mode instanceof AirMode) this.audio.engineOn();
+    this.last = performance.now();
+  }
+  quit() {
+    if (window.__updateReady && window.Android && Android.reload) { Android.reload(); return; }
+    this.ui.clearMenus(); this.mode.dispose(); this.mode = null; this.paused = false;
+    document.body.classList.remove('ingame');
+    this.menuScene();
+  }
+  resize() {
+    const w = innerWidth, h = innerHeight;
+    this.renderer.setSize(w, h);
+    const m = this.mode || this.backdrop; if (m) m.resize(w, h);
+  }
+  frame(t) {
+    let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
+    const m = this.mode;
+    if (m && !this.paused) {
+      const steps = dt > 1 / 50 ? 2 : 1;
+      for (let i = 0; i < steps; i++) m.update(dt / steps);
+      this.input.endFrame();
+      this.renderer.render(m.scene, m.camera);
+    } else if (!m && this.backdrop) {
+      this.backdropFly(dt);
+      this.renderer.render(this.backdrop.scene, this.backdrop.camera);
+    } else if (m) this.renderer.render(m.scene, m.camera);
+    this.ui.tick(dt);
+  }
+  backdropFly(dt) {
+    const b = this.backdrop, p = b.player;
+    b.time += dt;
+    p.inp.throttle = 0.7; p.inp.pitch = 0.02 + Math.sin(b.time * 0.3) * 0.05; p.inp.roll = Math.sin(b.time * 0.2) * 0.12;
+    if (p.pos.y < 900) p.inp.pitch = 0.3;
+    p.physics(dt);
+    if (Math.hypot(p.pos.x, p.pos.z) > 5000 || !p.alive) { p.alive = true; b.spawnPlayer(); }
+    const cam = b.camera, ang = b.time * 0.12;
+    cam.position.copy(p.pos).add(new THREE.Vector3(Math.sin(ang) * 30, 6, Math.cos(ang) * 30));
+    cam.up.set(0, 1, 0); cam.lookAt(p.pos); cam.fov = 55; cam.updateProjectionMatrix();
+    b.fx.update(dt);
+  }
+}
+
+window.buzz = ms => { try { if (window.Android && Android.vibrate) Android.vibrate(ms); else if (navigator.vibrate) navigator.vibrate(ms); } catch (e) { } };
+new Game();
