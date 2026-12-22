@@ -96,7 +96,7 @@ export class GroundMode {
     this.supp = 0; this.sway = 0;
     this.audio.windOn(0.06);
     this.tracers = new Tracers(120, 0xffcf70, 0.03); scene.add(this.tracers.mesh);
-    this.shots = []; this.nades = [];
+    this.shots = []; this.nades = []; this.smokes = [];
     this.units = []; this.squads = []; this.markers = []; this.callT = 0; this.nameI = 0;
     this.friends = new Squad(this, 0, 'Alpha'); this.squads.push(this.friends);
     this.playerRevT = 0; this.climb = 0; this.enemyLeft = 0; this.over = false;
@@ -236,6 +236,7 @@ export class GroundMode {
   los(a, b) { const d = _L.copy(b).sub(a), L = d.length(); if (L < 0.7) return true; d.divideScalar(L); return !this.raycastStatic(a, d, L - 0.6); }
   raycastStatic(o, d, maxT) {
     if (this.world.ray(o, d, maxT, true) >= 0) return true;
+    if (!this.seeSmoke) for (const s of this.smokes) { const k = clamp((s.pos.x - o.x) * d.x + (s.pos.y + 1.4 - o.y) * d.y + (s.pos.z - o.z) * d.z, 0, maxT), x = o.x + d.x * k - s.pos.x, y = o.y + d.y * k - s.pos.y - 1.4, z = o.z + d.z * k - s.pos.z; if (x * x + y * y + z * z < s.r * s.r) return true; } // smoke screens hide people, bullets still go through
     const V = this.map.veg; let leaves = 0;
     for (let t = 2; t < maxT; t += 3) {
       const x = o.x + d.x * t, z = o.z + d.z * t, up = o.y + d.y * t - this.groundY(x, z); if (up < 0.2) return true;
@@ -290,9 +291,12 @@ export class GroundMode {
   throwNade(from, dir, owner, vel = null, t = 3.0) {
     const n = { pos: from.clone(), vel: vel || dir.clone().multiplyScalar(17).add(new THREE.Vector3(0, 4, 0)), t, owner };
     n.mesh = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), new THREE.MeshLambertMaterial({ color: 0x3b4a2c })); this.scene.add(n.mesh);
-    this.nades.push(n);
+    this.nades.push(n); return n;
   }
+  // a smoke grenade that lands at `to`
+  throwSmoke(u, to) { const f = u.eye(new THREE.Vector3()), k = 1.5, v = new THREE.Vector3((to.x - f.x) / k, (this.groundY(to.x, to.z) - f.y) / k + 9.81 * k / 2, (to.z - f.z) / k); this.throwNade(f, v, u, v, 2.1).smoke = true; }
   explode(p, owner) {
+    this.seeSmoke = true;
     this.fx.explosion(p, 0.45, null, { ground: true, cam: this.camera.position });
     this.audio.explosion(p, 0.7);
     const dc = p.distanceTo(this.camera.position); if (dc < 25) this.supp = Math.min(1, this.supp + (25 - dc) / 15);
@@ -302,6 +306,7 @@ export class GroundMode {
       if (d < 9 && this.los(_v2.copy(p).setY(p.y + 0.4), u.chest(_v3))) u.damage(Math.round(160 * (1 - d / 9) ** 1.3), owner, _v.copy(u.pos).sub(p).normalize());
       else if (d < 20) u.supp = 1;
     }
+    this.seeSmoke = false;
   }
 
   kill(u, by) {
@@ -547,9 +552,10 @@ export class GroundMode {
       if (n.pos.y < gy + 0.07) { n.pos.y = gy + 0.07; n.vel.y = Math.abs(n.vel.y) * 0.3; n.vel.x *= 0.6; n.vel.z *= 0.6; }
       if (this.world.inside(n.pos)) { n.pos.copy(prev); n.vel.x *= -0.4; n.vel.z *= -0.4; }
       n.mesh.position.copy(n.pos);
-      if (n.t <= 0) { this.explode(n.pos, n.owner); this.scene.remove(n.mesh); }
+      if (n.t <= 0) { if (n.smoke) this.smokes.push({ pos: n.pos.clone(), t: 0, r: 0.5, e: 0 }); else this.explode(n.pos, n.owner); this.scene.remove(n.mesh); }
     }
     this.nades = this.nades.filter(n => n.t > 0);
+    for (const s of this.smokes) { s.t += dt; s.r = 4.6 * clamp(s.t / 2, 0.1, 1) * clamp((19 - s.t) / 3, 0, 1); if (s.t < 15 && (s.e -= dt) <= 0) { s.e = 0.22; this.fx.smokeScreen(s.pos, 4.6 * clamp(s.t / 2, 0.3, 1)); } } this.smokes = this.smokes.filter(s => s.t < 19);
     // tracers
     for (const s of this.shots) { s.pos.addScaledVector(s.vel, dt); s.life -= dt; }
     this.shots = this.shots.filter(s => s.life > 0);

@@ -193,6 +193,7 @@ export class FX {
     for (let i = 0; i < 10; i++) { this.rand(v, 8 * size); c.setHSL(0.07, 1, 0.55); this.fire.emit(p, v, 0.25, 1.2 * size, 3 * size, c, 1, 3); }
     for (let i = 0; i < 12; i++) { this.rand(v, 5 * size); v.y = Math.abs(v.y); c.setRGB(0.35, 0.32, 0.28); this.smoke.emit(p, v, 1.6, 1.5 * size, 6 * size, c, 0.7, 1.5, 0.8); }
   }
+  smokeScreen(p, r) { for (let i = 0; i < 3; i++) { const a = Math.random() * 6.283, q = Math.sqrt(Math.random()) * r * 0.75, g = 0.72 + Math.random() * 0.14; this.c.setRGB(g, g, g); this.sv.set(p.x + Math.cos(a) * q, p.y + 0.5 + Math.random() * r * 0.45, p.z + Math.sin(a) * q); this.smoke.emit(this.sv, this.rand(this.tmp, 0.7), 5.5, r * 1.3, r * 2.3, this.c, 1.5, 0.6, 0.05); } }
   trailSmoke(p, size, alpha = 0.5, dark = 0.85) { this.c.setRGB(dark, dark, dark); this.smoke.emit(p, this.rand(this.tmp, 1.5), 2.2, size, size * 3.5, this.c, alpha, 0.5, 0.5); }
   trailFire(p, size) { this.c.setHSL(0.08, 1, 0.6); this.fire.emit(p, this.rand(this.tmp, 3), 0.18, size, size * 0.4, this.c, 1, 1); }
   flareGlow(p) { this.c.setRGB(1, 0.85, 0.6); this.fire.emit(p, this.rand(this.tmp, 2), 0.12, 6, 2, this.c, 1, 1); }
