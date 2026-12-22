@@ -4,7 +4,7 @@ import { buildVillage } from './village.js';
 import { buildValley, PLACES } from './valley.js';
 import { makeSoldier, poseSoldier, makeViewRifle } from './models.js';
 import { FX, Tracers } from './fx.js';
-import { Squad, aiUpdate as squadBrain, active } from './squadai.js';
+import { Squad, Tactics, aiUpdate as squadBrain, active } from './squadai.js';
 const NAMES = ['Cole', 'Ramirez', 'Novak', 'Hayes', 'Brooks', 'Ortiz', 'Kowalski', 'Reyes', 'Mason', 'Silva'];
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
@@ -24,7 +24,7 @@ class Unit {
   constructor(mode, team, ai = true) {
     this.mode = mode; this.team = team; this.ai = ai;
     this.pos = new THREE.Vector3(); this.yaw = 0; this.pitch = 0; this.hp = 100; this.dead = false; this.deadT = 0;
-    this.crouch = 0; this.stride = 0; this.moveAmt = 0; this.vel = new THREE.Vector3();
+    this.crouch = 0; this.prone = 0; this.stride = 0; this.hide = this.show = 0; this.moveAmt = 0; this.vel = new THREE.Vector3();
     if (ai) { this.mesh = makeSoldier(team === 0 ? 'blue' : 'red'); mode.scene.add(this.mesh); }
     // AI brain
     this.state = 'move'; this.goal = new THREE.Vector3(); this.target = null; this.seen = 0; this.react = 0;
@@ -32,10 +32,11 @@ class Unit {
     this.cover = null; this.coverT = 0; this.skill = 0.5; this.lastSeenPos = new THREE.Vector3(); this.stuckT = 0;
     this.mag = 30; this.reloadT = 0;
   }
-  eye(out) { return out.set(this.pos.x, this.pos.y + 1.55 - this.crouch * 0.5, this.pos.z); }
-  chest(out) { return out.set(this.pos.x, this.pos.y + 1.2 - this.crouch * 0.45, this.pos.z); }
+  eye(out) { return out.set(this.pos.x, this.pos.y + (1.55 - this.crouch * 0.5) * (1 - this.prone) + 0.42 * this.prone, this.pos.z); }
+  chest(out) { return out.set(this.pos.x, this.pos.y + (1.2 - this.crouch * 0.45) * (1 - this.prone) + 0.28 * this.prone, this.pos.z); }
   hitParts() { // spheres: [center, radius, damage multiplier]
     const c = this.crouch, p = this.pos;
+    if (this.prone > 0.5) { const s = Math.sin(this.yaw), k = Math.cos(this.yaw), q = (d, y, r, m) => [new THREE.Vector3(p.x - s * d, p.y + y, p.z - k * d), r, m]; return [q(0.12, 0.36, 0.14, 3), q(-0.25, 0.22, 0.22, 1), q(-0.75, 0.18, 0.2, 0.7)]; }
     if (this.downed) return [[new THREE.Vector3(p.x, p.y + 0.25, p.z), 0.55, 1]];
     return [
       [new THREE.Vector3(p.x, p.y + 1.62 - c * 0.5, p.z), 0.14, 3.0],
@@ -86,6 +87,7 @@ export class GroundMode {
     this.c = big ? PLACES[this.setup.map] || PLACES.town : { x: 0, z: 0, r: 105 };
     this.terrain = a.terrain; this.world = a.world; this.coverPts = a.coverPts; this.trees = a.trees; this.half = a.size / 2;
     scene.fog.near *= a.fog[0]; scene.fog.far *= a.fog[1];
+    this.tac = new Tactics(this);
     this.treeGrid = new Map();
     for (const t of this.trees) { const k = Math.floor(t.x / 20) + ',' + Math.floor(t.z / 20); if (!this.treeGrid.has(k)) this.treeGrid.set(k, []); this.treeGrid.get(k).push(t); }
 
@@ -264,7 +266,7 @@ export class GroundMode {
       if (!active(u) || u.team === shooter.team || !u.squad || u.squad.contacts.has(shooter)) continue;
       const d = u.pos.distanceTo(origin);
       if (d < 140 && Math.random() < 0.5) { // heard it: a rough position goes on the squad's picture
-        const c = { unit: shooter, pos: new THREE.Vector3(origin.x + (Math.random() - 0.5) * d * 0.15, origin.y, origin.z + (Math.random() - 0.5) * d * 0.15), t: this.time, first: this.time };
+        const c = { unit: shooter, pos: new THREE.Vector3(origin.x + (Math.random() - 0.5) * d * 0.15, origin.y, origin.z + (Math.random() - 0.5) * d * 0.15), t: this.time, first: this.time, eye: new THREE.Vector3(origin.x, origin.y, origin.z) }; u.squad.alarm = this.time;
         u.squad.contacts.set(shooter, c);
       }
     }
@@ -274,7 +276,7 @@ export class GroundMode {
       if (u === shooter || u.dead || u.team === shooter.team) continue;
       const e = u.eye(_v2), t = clamp(_v3.copy(e).sub(origin).dot(dir), 0, hit.t);
       if (_v3.copy(origin).addScaledVector(dir, t).distanceTo(e) < 2.2) {
-        u.supp = Math.min(1, u.supp + 0.25);
+        u.supp = Math.min(1, u.supp + (u.ai ? 0.14 : 0.25));
         if (u === this.player) {
           const miss = _v3.copy(origin).addScaledVector(dir, t);
           this.audio.crack(this.audio.where(miss).pan, miss.distanceTo(e)); this.supp = Math.min(1, this.supp + 0.22);
@@ -302,12 +304,13 @@ export class GroundMode {
   }
 
   kill(u, by) {
-    if (u.dead) return;
+    if (u.dead) return; if (by) this.lastHit = this.time;
     const wasDown = u.downed; u.dead = true; u.downed = false; u.hp = 0;
     if (u.ai) { u.deadT = wasDown ? 1 : 0; }
     this.onDeath(u, by, wasDown);
   }
   down(u, by) {
+    this.lastHit = this.time;
     u.downed = true; u.hp = 0; u.bleed = u.ai ? (u.team === 1 ? 22 : 40) : 35; u.reviveT = 0; u.downedBy = by; u.medic = null;
     if (u.order && u.order.type === 'revive' && u.order.target) u.order.target.medic = null;
     u.order = null; u.target = null; if (u.cover) { u.cover.taken = null; u.cover = null; }
@@ -527,28 +530,9 @@ export class GroundMode {
   }
 
   // ======================= AI =======================
-  coverGood(c, threat) { if (!c || !threat) return false; const e = threat.eye(_v); return !this.los(new THREE.Vector3(c.p.x, c.p.y + 0.9, c.p.z), e); }
-  // forward: prefer cover that gets closer to the threat; anchor: stay within 16 m of it
-  findCover(u, threat, forward = false, anchor = null) {
-    let best = null, bs = 1e9;
-    const te = threat.eye(new THREE.Vector3()), myD = u.pos.distanceTo(threat.pos);
-    for (const c of this.coverPts) {
-      if (c.taken && c.taken !== u && !c.taken.dead && !c.taken.downed) continue;
-      const d = c.p.distanceTo(u.pos); if (d > (forward ? 30 : 22)) continue;
-      const dt = c.p.distanceTo(threat.pos); if (dt < 8) continue;
-      if (forward && dt > myD - 5) continue;
-      if (anchor && c.p.distanceTo(anchor) > 16) continue;
-      if (this.los(new THREE.Vector3(c.p.x, c.p.y + 0.9, c.p.z), te)) continue;
-      const score = forward ? d * 0.6 + Math.abs(dt - Math.max(25, myD - 22)) * 0.4 : d + Math.abs(dt - 35) * 0.2;
-      if (score < bs) { bs = score; best = c; }
-    }
-    if (best) { if (u.cover && u.cover !== best) u.cover.taken = null; best.taken = u; u.cover = best; }
-    return best;
-  }
-
   update(dt) {
     this.time += dt;
-    this.input.update(); this.world.budget = 1;
+    this.input.update(); this.world.budget = 2; this.tac.budget = 1;
     this.playerUpdate(dt); this.map.update(this.player.pos);
     for (const u of this.units) squadBrain(this, u, dt);
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }

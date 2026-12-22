@@ -144,6 +144,10 @@ export function buildValley(scene, hq) {
   // hay bales out in the cut fields
   for (const f of FIELDS) if (f[4] === 'barley' || f[4] === 'pasture') for (let i = 0; i < 7; i++) { const x = Math.round(f[0] + (rng() - 0.5) * (f[2] - 16)), z = Math.round(f[1] + (rng() - 0.5) * (f[3] - 16)); if (siteD(x, z) > 4 && roadD(x, z) > 3) prop(x, z, 1.5, 1.3, 1.25, '#b99a50'); }
 
+  const rock = []; const loose = (x, z) => { if (siteD(x, z) < 6 || roadD(x, z) < 3 || clash(x, z, 4, 4, 0)) return; const y = gy(x, z), t = rng();
+    if (t < 0.55) { const s = 0.8 + rng() * 0.55; rock.push({ x, y: y + 0.25, z, s, sy: s * 0.95, r: rng() * 6, c: pick(['#8d897e', '#7f7c73', '#979183']) }); solid(x - s, x + s, y - 1, y + s * 1.05, z - s, z + s); for (const [i, j] of [[s + 0.7, 0], [-s - 0.7, 0], [0, s + 0.7], [0, -s - 0.7]]) cov(x + i, z + j, 1); }
+    else { const v = rng() < 0.5, L = 2.4 + rng(), h = t < 0.8 ? 0.75 : 1, c = t < 0.8 ? '#6d5941' : '#7d7050', w = t < 0.8 ? 0.35 : 0.7; const q = v ? [x - w, x + w, z - L, z + L] : [x - L, x + L, z - w, z + w]; B.box(q[0], q[1], y - 0.4, y + h, q[2], q[3], c); solid(q[0], q[1], y - 1, y + Math.max(h, 0.85), q[2], q[3]); for (const s of [-1, 1]) for (const k of [-1.3, 0, 1.3]) cov(v ? x + s * (w + 0.7) : x + k, v ? z + k : z + s * (w + 0.7), 1); } };
+  for (let i = 0; i < 330; i++) loose((rng() - 0.5) * 1060, (rng() - 0.5) * 1060); for (const s of SITES.slice(1)) for (let i = 0; i < 26; i++) { const a = rng() * 6.283, r = s.r + 8 + rng() * 95; loose(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r); } for (let i = 0; i < 46; i++) { const a = rng() * 6.283, r = 128 + rng() * 80; loose(Math.cos(a) * r, Math.sin(a) * r); }
   // ---------- hedgerows, trees ----------
   const bush = [], oak = [], pine = [], veg = new Uint8Array(120 * 120), greens = ['#6b7d46', '#77874c', '#637542', '#828c52'], darks = ['#4c6446', '#465d42', '#556c4a'];
   const tree = (l, x, z, s, c) => { if (siteD(x, z) < 2 && l !== oak || roadD(x, z) < 2.2 || clash(x, z, 2, 2, 0, 1)) return; l.push({ x, y: gy(x, z) - 0.15, z, s, sy: s * (0.88 + rng() * 0.3), r: rng() * 6.3, c }); trees.push({ x, z, r: 0.34 * s }); };
@@ -161,6 +165,7 @@ export function buildValley(scene, hq) {
   const leaf = new THREE.MeshLambertMaterial({ vertexColors: true });
   scene.add(chunked(shape([[0, 6, 0, 2.2, 1], [1.7, 4.4, 0.6, 1.75], [-1.5, 4.8, 1.0, 1.8], [0.2, 4.1, -1.7, 1.7], [-1, 3.6, -0.6, 1.3], [0.6, 3.5, 1.7, 1.3]], [cyl(0.2, 0.36, 3.8)]), leaf, oak, 200), chunked(shape([], [cyl(0.14, 0.26, 2.4), cone(1.9, 3.4, 1.5, 0.62), cone(1.5, 3, 3.5, 0.8), cone(1.05, 2.8, 5.3, 1)]), leaf, pine, 200), chunked(shape([[0, 0, 0, 1]], []), leaf, bush, 200, hq));
 
+  { const q = new THREE.DodecahedronGeometry(1, 0); q.scale(1.15, 0.85, 1.05); const n = q.attributes.position.count; q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); scene.add(chunked(q, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), rock, 200)); }
   // roof tiles: rows drawn into a small repeating picture
   const rt = document.createElement('canvas'); rt.width = rt.height = 128; const r = rt.getContext('2d'); r.fillStyle = '#d9d9d9'; r.fillRect(0, 0, 128, 128); for (let j = 0; j < 8; j++) for (let i = -1; i < 8; i++) { const x = i * 16 + (j % 2) * 8, y = j * 16, v = 196 + Math.floor(rng() * 60); r.fillStyle = `rgb(${v},${v},${v})`; r.fillRect(x + 0.5, y, 15, 15); r.fillStyle = 'rgba(0,0,0,.42)'; r.fillRect(x, y + 13.5, 16, 2.5); r.fillStyle = 'rgba(0,0,0,.2)'; r.fillRect(x, y, 1, 16); }
   const rtx = new THREE.CanvasTexture(rt); rtx.wrapS = rtx.wrapT = THREE.RepeatWrapping; rtx.colorSpace = THREE.SRGBColorSpace; rtx.anisotropy = 4;

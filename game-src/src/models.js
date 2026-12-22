@@ -185,7 +185,7 @@ export function makeSoldier(team) {
 }
 
 // stride: phase (radians), amt 0..1 (walk→run), crouch 0..1, aimPitch radians (+ = up), ready: 1 = shouldered, 0 = low ready
-export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 1) {
+export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 1, prone = 0) {
   const P = s.userData.parts;
   const sw = Math.sin(stride) * (0.45 + amt * 0.35) * Math.min(1, amt * 1.5);
   P.legs[0].leg.rotation.x = sw - crouch * 1.15; P.legs[1].leg.rotation.x = -sw - crouch * 0.35;
@@ -201,7 +201,13 @@ export function poseSoldier(s, stride, amt, crouch, aimPitch, dead = 0, ready = 
     const k = Math.min(1, dead), e = k * k * (3 - 2 * k), f = s.userData.fall;
     s.rotation.x = f === 'back' ? -e * 1.5 : -e * 0.2; s.rotation.z = f === 'left' ? e * 1.45 : f === 'right' ? -e * 1.45 : 0;
     P.hips.position.y = 0.95 - e * 0.8; P.aim.rotation.x = -e * 0.9; P.legs[0].shin.rotation.x = e * 0.6;
-  } else { s.rotation.x = 0; s.rotation.z = 0; }
+  } else {
+    s.rotation.x = 0; s.rotation.z = 0;
+    if (prone > 0.01) { // flat on the belly, propped on the elbows, rifle forward
+      const e = prone; s.rotation.order = 'YXZ'; s.rotation.x = -e * 1.5; P.aim.rotation.x += e * (1.28 - P.aim.rotation.x + aimPitch); P.head.rotation.x += e * 1.05; P.torso.rotation.x += e * 0.22; P.hips.position.y -= e * 0.05;
+      const c = Math.sin(stride * 1.6) * 0.35 * Math.min(1, amt * 6) * e; P.legs[0].leg.rotation.x = c * 0.4; P.legs[1].leg.rotation.x = -c * 0.4; P.legs[0].leg.rotation.z = e * 0.22; P.legs[1].leg.rotation.z = -e * 0.22;
+    } else { P.legs[0].leg.rotation.z = P.legs[1].leg.rotation.z = 0; }
+  }
 }
 
 // ---------- First-person rifle (with hands) ----------

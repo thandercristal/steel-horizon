@@ -1,264 +1,286 @@
-// Squad-level tactics: shared contacts, bounding overwatch, flanking, suppressive fire, casualty care, callouts.
+// Infantry AI.
+// Squad: shares what it sees, picks one objective and sticks to it, moves along covered routes, and in a fight has one
+//   half shoot while the other half makes a short dash to the next cover. Falls back when it is losing.
+// Soldier: hides behind his cover, comes up or leans out to shoot, drops flat when caught in the open, runs from grenades.
 import * as THREE from 'three';
 import { poseSoldier } from './models.js';
 
-const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a);
 const gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
-const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Vector3();
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), _a = V(), _b = V(), _e = V();
 export const active = u => u && !u.dead && !u.downed;
 function turnTo(a, b, k) { let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2; return a + clamp(d, -k, k); }
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const free = c => !c.taken || !active(c.taken);
+const busy = u => u.order && u.order.type === 'revive';
 
-const FOLLOW_SLOTS = [[-3.5, 5], [3.5, 5.5], [0, 9], [-6, 10], [6, 10.5], [0, 14]];
-const WEDGE = [[0, 0], [-5, 5], [5, 5], [-10, 10], [10, 10], [0, 9]];
+// ======================= ground knowledge (built once per map) =======================
+const G = 4; // metres per tactical cell
+export class Tactics {
+  constructor(M) {
+    this.M = M; const W = M.world, n = this.n = Math.floor(W.size / G), cost = this.cost = new Float32Array(n * n).fill(2.6); this.half = W.half;
+    this.rep = new Int32Array(n * n).fill(-2); // a walkable spot in each cell, found when first needed
+    this.grid = new Map(); this.g = new Float32Array(n * n); this.from = new Int32Array(n * n); this.seen = new Uint32Array(n * n); this.run = 0; this.see = new Uint8Array(n * n); this.seeRun = new Uint32Array(n * n); this.budget = 0;
+    // the closer to something you can hide behind, the cheaper to walk there
+    for (const c of M.coverPts) {
+      const k = Math.floor(c.p.x / 8) + ',' + Math.floor(c.p.z / 8); (this.grid.get(k) || this.grid.set(k, []).get(k)).push(c);
+      const i = Math.floor((c.p.x + this.half) / G), j = Math.floor((c.p.z + this.half) / G);
+      for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) { const x = i + a, z = j + b; if (x < 0 || z < 0 || x >= n || z >= n) continue; const q = 1 + 0.42 * Math.max(Math.abs(a), Math.abs(b)); if (q < cost[z * n + x]) cost[z * n + x] = q; }
+    }
+    const L = M.map.veg; if (L) for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (L.g[Math.min(L.n - 1, Math.floor(j * G / L.c)) * L.n + Math.min(L.n - 1, Math.floor(i * G / L.c))]) cost[j * n + i] = Math.min(cost[j * n + i], 1.1);
+  }
+  idx(p) { const n = this.n, f = v => clamp(Math.floor((v + this.half) / G), 0, n - 1); return f(p.z) * n + f(p.x); }
+  spot(c) { // → fine path-grid cell inside tactical cell c, or -1
+    if (this.rep[c] !== -2) return this.rep[c]; const W = this.M.world, n = this.n, x = (c % n + 0.5) * G - this.half, z = (((c / n) | 0) + 0.5) * G - this.half; let best = -1, bd = 1e9;
+    for (let j = -2; j < 2; j++) for (let i = -2; i < 2; i++) { const q = W.cellAt(x + i + 0.5, z + j + 0.5), d = i * i + j * j; if (!W.nav[q] && d < bd) { bd = d; best = q; } } return this.rep[c] = best;
+  }
+  at(q) { const W = this.M.world; return V(q % W.N + 0.5 - W.half, 0, ((q / W.N) | 0) + 0.5 - W.half); }
+  coversNear(p, R) { const o = [], a = Math.floor((p.x - R) / 8), b = Math.floor((p.x + R) / 8), c = Math.floor((p.z - R) / 8), d = Math.floor((p.z + R) / 8); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) for (const q of this.grid.get(i + ',' + j) || []) if (flat(q.p, p) < R) o.push(q); return o; }
+  // route between two places that hugs cover; eyes = known enemy eye positions whose view should be avoided
+  route(a, b, eyes = []) {
+    const n = this.n, W = this.M.world, run = ++this.run, { g, from, seen, cost } = this, s = this.idx(a), t = this.idx(b), ti = t % n, tj = (t / n) | 0, heap = [], p = V();
+    const h = c => Math.hypot(c % n - ti, ((c / n) | 0) - tj) * 1.25;
+    const push = (c, f) => { let k = heap.length; heap.push([f, c]); while (k) { const q = (k - 1) >> 1; if (heap[q][0] <= f) break; heap[k] = heap[q]; k = q; } heap[k] = [f, c]; };
+    const pop = () => { const r = heap[0], e = heap.pop(), m = heap.length; if (m) { let k = 0; for (;;) { let q = 2 * k + 1; if (q >= m) break; if (q + 1 < m && heap[q + 1][0] < heap[q][0]) q++; if (heap[q][0] >= e[0]) break; heap[k] = heap[q]; k = q; } heap[k] = e; } return r[1]; };
+    const watched = c => { if (!eyes.length) return 0; if (this.seeRun[c] === run) return this.see[c]; this.seeRun[c] = run; const q = this.spot(c); let v = 0; if (q >= 0) { const w = this.at(q); p.set(w.x, W.height(w.x, w.z) + 1.1, w.z); for (const e of eyes) if (this.M.los(e, p)) { v = 1; break; } } return this.see[c] = v; };
+    g[s] = 0; from[s] = -1; seen[s] = run; push(s, h(s)); let best = s, bh = h(s), k = 0;
+    while (heap.length && k++ < 1500) {
+      const c = pop(); if (c === t) { best = c; break; } const hh = h(c); if (hh < bh) { bh = hh; best = c; } const ci = c % n, cj = (c / n) | 0, A = this.spot(c), pa = A >= 0 ? this.at(A) : a;
+      for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) { if (!x && !y) continue; const i = ci + x, j = cj + y; if (i < 1 || j < 1 || i >= n - 1 || j >= n - 1) continue; const m = j * n + i, B = this.spot(m); if (B < 0) continue;
+        const q = g[c] + (x && y ? 1.414 : 1) * (cost[m] + watched(m) * 3); if (seen[m] === run && g[m] <= q + 0.01) continue; const pb = this.at(B); if (!W.clear(pa.x, pa.z, pb.x, pb.z)) continue; seen[m] = run; g[m] = q; from[m] = c; push(m, q + h(m)); }
+    }
+    const o = []; for (let c = best; c >= 0; c = from[c]) { const q = this.spot(c); if (q >= 0) o.push(this.at(q)); } o.reverse(); if (best === t) o.push(V(b.x, 0, b.z)); if (!o.length) o.push(V(a.x, 0, a.z)); if (o.length < 2) o.push(V(b.x, 0, b.z));
+    let L = 0; o[0].d = 0; for (let i = 1; i < o.length; i++) { L += flat(o[i], o[i - 1]); o[i].d = L; } o.len = L; return o;
+  }
+  // how to shoot at `eye` from behind cover c: straight up over it, or by leaning out to one side
+  peek(c, eye) {
+    const W = this.M.world, y = c.p.y; if (this.M.los(_a.set(c.p.x, y + 1.5, c.p.z), eye)) return { up: true };
+    const dx = eye.x - c.p.x, dz = eye.z - c.p.z, L = Math.hypot(dx, dz) || 1, s0 = Math.random() < 0.5 ? 1 : -1;
+    for (const s of [s0, -s0]) for (const w of [0.9, 1.5, 2.1]) { const x = c.p.x - dz / L * s * w, z = c.p.z + dx / L * s * w; if (W.nav[W.cellAt(x, z)] || !W.clear(c.p.x, c.p.z, x, z)) break; if (this.M.los(_a.set(x, y + 1.35, z), eye)) return { x, z }; }
+    return null;
+  }
+  // best hiding place around `center` against the known threats [{eye}]. closerThan: must be nearer to the enemy than this
+  pick(u, center, R, threats, closerThan = 1e9, minFoe = 9) {
+    const l = [], M = this.M; for (const c of this.coversNear(center, R)) { if (!free(c) && c.taken !== u) continue; let bad = 0; for (const t of threats) { const d = flat(c.p, t.eye); if (d < minFoe) bad = 1e3; } if (bad || (threats[0] && flat(c.p, threats[0].eye) > closerThan)) continue; l.push([flat(c.p, u.pos) + flat(c.p, center) * 0.5, c]); }
+    l.sort((a, b) => a[0] - b[0]); let best = null, bs = 1e9, good = 0;
+    for (const [s, c] of l.slice(0, 14)) {
+      let k = s, pk = null; _e.set(c.p.x, c.p.y + 0.8, c.p.z); let open = false; for (let i = 0; i < threats.length; i++) if (M.los(threats[i].eye, _e)) { if (!i) { open = true; break; } k += 9; } if (open) continue;
+      if (threats[0]) { pk = this.peek(c, threats[0].eye); if (!pk) k += 22; } if (k < bs) { bs = k; best = { c, pk }; } if (pk && ++good >= 3) break;
+    }
+    return best;
+  }
+}
 
+// ======================= squad =======================
 export class Squad {
   // auto: fights on its own (every enemy squad, and friendly squads other than yours)
   constructor(mode, team, name, auto = team === 1) {
-    this.mode = mode; this.team = team; this.name = name; this.auto = auto;
-    this.members = []; this.contacts = new Map();
-    this.order = auto ? 'assault' : 'follow'; this.anchor = new THREE.Vector3();
-    this.boundTeam = 'A'; this.boundT = 0; this.contactT = 0; this.flank = null; this.thinkT = 0;
-    this.threat = null; this.replanT = 0;
+    this.mode = mode; this.team = team; this.name = name; this.auto = auto; this.members = []; this.contacts = new Map();
+    this.order = auto ? 'assault' : 'follow'; this.anchor = V(); this.thinkT = Math.random() * 0.5; this.threat = null; this.replanT = 0;
+    this.support = auto && Math.random() < 0.25; // some squads dig in at a good spot and cover the others
+    this.obj = null; this.objT = 0; this.path = null; this.prog = 0; this.turn = 'A'; this.turnT = 0; this.manT = rnd(2, 4); this.backT = 0; this.alarm = 0; this.start = 0;
   }
-  add(u) { u.squad = this; u.ft = this.members.length % 2 === 0 ? 'A' : 'B'; this.members.push(u); }
+  add(u) { u.squad = this; u.ft = this.members.length % 2 === 0 ? 'A' : 'B'; this.members.push(u); this.start = Math.max(this.start, this.members.length); }
   alive() { return this.members.filter(active); }
-  leader() { return this.alive()[0] || null; }
   centroid(out) { const a = this.alive(); out.set(0, 0, 0); if (!a.length) return out; for (const u of a) out.add(u.pos); return out.divideScalar(a.length); }
-
   report(enemy, by) {
-    const now = this.mode.time;
-    let c = this.contacts.get(enemy);
-    if (!c) {
-      c = { unit: enemy, pos: enemy.pos.clone(), t: now, first: now };
-      this.contacts.set(enemy, c);
-      if (!this.auto) this.mode.callContact(by, enemy);
-    }
-    c.pos.copy(enemy.pos); c.t = now;
+    const now = this.mode.time; let c = this.contacts.get(enemy);
+    if (!c) { c = { unit: enemy, pos: enemy.pos.clone(), t: now, first: now, eye: V() }; this.contacts.set(enemy, c); if (!this.auto) this.mode.callContact(by, enemy); }
+    c.pos.copy(enemy.pos); enemy.eye(c.eye || (c.eye = V())); c.t = c.los = now; this.alarm = now;
+  }
+  give(u, r, dash = false) { // send a soldier to a hiding place
+    if (u.cover && u.cover !== r.c) u.cover.taken = null; u.cover = r.c; r.c.taken = u; u.order = { type: 'cover', point: r.c.p, cover: r.c, pk: r.pk, dash }; u.hide = rnd(0.2, 0.9); u.show = 0;
   }
 
   think(dt) {
-    const M = this.mode, now = M.time, alive = this.alive();
-    for (const [e, c] of this.contacts) if (!active(e) || now - c.t > 25) this.contacts.delete(e);
-    if (!alive.length) return;
-    const cen = this.centroid(new THREE.Vector3());
-    // primary threat: freshest-nearest contact
-    let best = null, bs = 1e9;
-    for (const c of this.contacts.values()) { const s = flat(c.pos, cen) + (now - c.t) * 6; if (s < bs) { bs = s; best = c; } }
-    this.threat = best;
+    const M = this.mode, T = M.tac, now = M.time, alive = this.alive();
+    for (const [e, c] of this.contacts) { if (!c.eye) c.eye = V(c.pos.x, c.pos.y + 1.4, c.pos.z); if (!active(e) || now - c.t > 35) this.contacts.delete(e); }
+    if (!alive.length) return; const cen = this.centroid(V());
+    const known = [...this.contacts.values()].map(c => [flat(c.pos, cen) + (now - c.t) * 5, c]).sort((a, b) => a[0] - b[0]).map(q => q[1]); this.threat = known[0] || null;
+    this.medics(alive);
+    const men = alive.filter(u => !busy(u)); if (!men.length) return;
+    const pinned = men.reduce((q, u) => q + u.supp, 0) / men.length > 0.3, fresh = known.filter(c => now - (c.los || -99) < 13 || (now - c.t < 13 && (pinned || flat(c.pos, cen) < 55))); if (fresh.length) this.fight(dt, men, fresh.slice(0, 3), cen); else this.travel(dt, men, cen);
+  }
 
-    // casualty care: one medic per downed squadmate (the player counts for the friendly squad)
-    const patients = this.members.filter(u => u.downed && !u.dead);
-    if (!this.auto && M.player.downed && !M.player.dead) patients.push(M.player);
+  medics(alive) {
+    const M = this.mode, patients = this.members.filter(u => u.downed && !u.dead); if (!this.auto && M.player.downed && !M.player.dead) patients.push(M.player);
     for (const pt of patients) {
-      if (pt.medic && active(pt.medic) && pt.medic.order && pt.medic.order.type === 'revive') continue;
-      let med = null, md = 70;
-      for (const u of alive) { if (u.order && u.order.type === 'revive') continue; const d = flat(u.pos, pt.pos); if (d < md) { md = d; med = u; } }
+      if (pt.medic && active(pt.medic) && busy(pt.medic)) continue; let med = null, md = 70;
+      for (const u of alive) { if (busy(u)) continue; const d = flat(u.pos, pt.pos) + u.supp * 25; if (d < md) { md = d; med = u; } }
       if (med) { pt.medic = med; med.order = { type: 'revive', target: pt }; if (this.team === 0) M.callout(med, pt === M.player ? "Hang on, I'm coming to you!" : `Man down! I've got ${pt.name}.`); }
     }
+  }
 
-    // last survivors (or a wave dragging on) stop camping and push in
-    if (this.team === 1 && ((alive.length === 1 && M.enemyLeft <= 3) || M.time - (M.waveStart || 0) > 150)) {
-      const tgt = active(M.player) ? M.player.pos : (best ? best.pos : null);
-      if (tgt) for (const u of alive) if (!u.order || u.order.type !== 'revive') { if (!u.order || u.order.type !== 'goto' || flat(u.order.point, tgt) > 10) u.order = { type: 'goto', point: tgt.clone() }; }
-      if (tgt) return;
+  // ---------- nobody in sight: get to the objective without walking down the middle of a field ----------
+  travel(dt, men, cen) {
+    const M = this.mode, T = M.tac, now = M.time, hot = now - this.alarm < 25;
+    if (!this.auto && this.order === 'follow') return this.escort(men, hot);
+    this.objT -= dt;
+    if (!this.auto) { if (!this.obj || flat(this.obj, this.anchor) > 2) { this.obj = this.anchor.clone(); this.path = null; } }
+    else if (this.threat && !this.support && (!this.obj || flat(this.obj, this.threat.pos) > 30) && now - this.threat.t < 25) { this.obj = this.mode.world.place(this.threat.pos.clone()); this.path = null; this.held = false; this.objT = 30; }
+    else if (!this.obj || this.objT <= 0) this.choose(cen);
+    if (flat(cen, this.obj) < 14 || (this.path && this.prog >= this.path.len - 1 && flat(cen, this.obj) < 24)) { // there: take up positions and keep watch
+      for (const u of men) if (!u.order || (u.order.type !== 'cover' && u.order.type !== 'kneel') || flat(u.order.point, this.obj) > 24) { const r = T.pick(u, this.obj, 18, this.guess(12)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: this.ring(this.obj, men.indexOf(u), 5) }; }
+      if (this.auto && !this.held) { this.held = true; this.objT = this.support ? rnd(40, 70) : rnd(8, 16); } return;
     }
-    if (best) {
-      this.contactT += dt;
-      const dist = flat(cen, best.pos);
-      const advancing = this.auto ? dist > (M.enemyLeft <= 3 ? 12 : 28) : this.order === 'move' && flat(cen, this.anchor) > 8;
-      // ---- flanking: if the fight stalls, team B swings around
-      if (!this.flank && this.contactT > 14 && alive.length >= 3 && (this.auto || this.order === 'move') && dist > 25 && dist < 160 && Math.random() < 0.35) {
-        const dir = _a.copy(best.pos).sub(cen).setY(0).normalize();
-        const side = Math.random() < 0.5 ? 1 : -1, perp = _b.set(-dir.z * side, 0, dir.x * side);
-        const p = best.pos.clone().addScaledVector(perp, 32).addScaledVector(dir, -8);
-        this.flank = { side, point: p, t: 0 };
-        if (this.team === 0) M.callout(alive.find(u => u.ft === 'B') || alive[0], `Flanking ${side > 0 ? 'right' : 'left'}!`);
-      }
-      if (this.flank) { this.flank.t += dt; if (this.flank.t > 30) this.flank = null; }
-      // ---- bounding overwatch
-      this.boundT += dt;
-      const movers = alive.filter(u => u.ft === this.boundTeam && !(this.flank && u.ft === 'B') && !(u.order && u.order.type === 'revive'));
-      const moversDone = movers.every(u => u.order && u.order.type === 'cover' && flat(u.pos, u.order.point) < 1.2);
-      if (advancing && (moversDone || this.boundT > 9)) {
-        this.boundTeam = this.boundTeam === 'A' ? 'B' : 'A'; this.boundT = 0;
-        const next = alive.filter(u => u.ft === this.boundTeam && !(this.flank && u.ft === 'B'));
-        if (this.team === 0 && next.length && Math.random() < 0.6) M.callout(next[0], Math.random() < 0.5 ? 'Moving!' : 'Covering, move up!');
-        for (const u of next) { if (u.order && u.order.type === 'revive') continue; const c = M.findCover(u, best.unit, true); u.order = c ? { type: 'cover', point: c.p, cover: c } : { type: 'goto', point: stepToward(u.pos, best.pos, 12) }; }
-      }
-      for (const u of alive) {
-        if (u.order && u.order.type === 'revive') continue;
-        if (this.flank && u.ft === 'B') {
-          if (flat(u.pos, this.flank.point) > 4) u.order = { type: 'flank', point: this.flank.point };
-          else { const c = M.findCover(u, best.unit, true); u.order = c ? { type: 'cover', point: c.p, cover: c } : { type: 'overwatch' }; }
-          continue;
-        }
-        if (advancing) {
-          if (u.ft === this.boundTeam) {
-            if (!u.order || (u.order.type !== 'cover' && u.order.type !== 'goto')) { const c = M.findCover(u, best.unit, true); u.order = c ? { type: 'cover', point: c.p, cover: c } : { type: 'goto', point: stepToward(u.pos, best.pos, 12) }; }
-          } else if (!u.order || u.order.type === 'form' || u.order.type === 'goto' || u.order.type === 'flank') u.order = { type: 'overwatch' };
-        }
-        else if (!u.order || u.order.type === 'form' || u.order.type === 'goto' || (u.order.type === 'cover' && u.supp > 0.6 && u.order.cover && !M.coverGood(u.order.cover, best.unit))) {
-          // hold: take cover near the anchor (player / hold point / our position)
-          const c = M.findCover(u, best.unit, false, this.auto ? null : this.anchorFor(u));
-          u.order = c ? { type: 'cover', point: c.p, cover: c } : { type: 'overwatch' };
-        }
-      }
-    } else {
-      this.contactT = 0; this.flank = null;
-      // ---- no contact: move in formation
-      if (this.auto) {
-        this.replanT -= dt;
-        if (this.replanT <= 0) {
-          this.replanT = 10 + Math.random() * 6;
-          const foes = M.foesOf(this.team), f = foes.length ? foes[Math.floor(Math.random() * foes.length)].pos : _a.set(0, 0, 0);
-          this.anchor.set(f.x + (Math.random() - 0.5) * 50, 0, f.z + (Math.random() - 0.5) * 50);
-        }
-      } else if (this.order === 'follow') this.anchor.copy(M.player.pos);
-      const lead = alive[0];
-      const fwd = !this.auto && this.order === 'follow' ? M.player.yaw : Math.atan2(-(this.anchor.x - (lead ? lead.pos.x : 0)), -(this.anchor.z - (lead ? lead.pos.z : 0)));
-      alive.forEach((u, i) => {
-        if (u.order && u.order.type === 'revive') return;
-        const slot = (this.auto ? WEDGE : FOLLOW_SLOTS)[i % 6];
-        const s = Math.sin(fwd), c = Math.cos(fwd);
-        const base = !this.auto || i === 0 ? this.anchor : lead.pos;
-        const ox = slot[0] * c + slot[1] * s, oz = -slot[0] * s + slot[1] * c;
-        const target = this.auto && i === 0 ? this.anchor : new THREE.Vector3(base.x + ox, 0, base.z + oz);
-        u.order = { type: 'form', point: target.clone ? target.clone() : target };
-      });
+    if (!this.path) { if (T.budget <= 0) return; T.budget--; this.path = T.route(cen, this.obj); this.prog = 3; this.held = false; }
+    const P = this.path, spread = Math.max(...men.map(u => u.order && u.order.point ? flat(u.pos, u.order.point) : 0));
+    if (!hot) { // staggered file, jogging, well spaced
+      if (spread < 13) this.prog = Math.min(P.len, this.prog + 3.7 * dt);
+      men.forEach((u, i) => { u.order = { type: 'march', point: this.along(P, this.prog - i * 5.5, (i % 2 ? 1 : -1) * 2.2) }; }); return;
     }
+    // shooting nearby: one half moves at a time, from cover to cover
+    this.turnT += dt; const movers = men.filter(u => u.ft === this.turn), done = movers.every(u => u.order && u.order.point && flat(u.pos, u.order.point) < 1.3);
+    if (!movers.length || (done && this.turnT > 1.2) || this.turnT > 8) {
+      this.turn = this.turn === 'A' ? 'B' : 'A'; this.turnT = 0; const next = men.filter(u => u.ft === this.turn); this.prog = Math.min(P.len, this.prog + (next.length === men.length ? 10 : 12)); const c = this.along(P, this.prog, 0);
+      next.forEach((u, i) => { const r = T.pick(u, c, 9, this.guess(30)); if (r) this.give(u, r, true); else u.order = { type: 'kneel', point: this.along(P, this.prog - i * 4, i % 2 ? 2.5 : -2.5), dash: true }; });
+    }
+    for (const u of men) if (!u.order || u.order.type === 'march') { const r = T.pick(u, u.pos, 9, this.guess(30)); if (r) this.give(u, r); else u.order = { type: 'kneel', point: u.pos.clone() }; }
+  }
+  // one objective, kept for a good while
+  choose(cen) {
+    const M = this.mode, T = M.tac, C = M.c; this.path = null; this.held = false; this.objT = rnd(55, 85); let o;
+    const foes = M.foesOf(this.team), last = this.team === 1 && (M.enemyLeft <= 3 || M.time - (M.waveStart || 0) > 150);
+    if (last && active(M.player)) { o = M.player.pos; this.objT = 25; this.support = false; }
+    else if (!this.visited) { o = V(C.x + rnd(-38, 38), 0, C.z + rnd(-38, 38) + (this.team === 1 ? -12 : 12)); this.visited = true; }
+    else { const f = foes.length ? foes[Math.floor(Math.random() * foes.length)].pos : C, d = flat(f, cen) || 1, k = this.support ? clamp((d - 65) / d, 0, 1) : clamp((d - 25) / d, 0.2, 1); o = V(cen.x + (f.x - cen.x) * k + rnd(-22, 22), 0, cen.z + (f.z - cen.z) * k + rnd(-22, 22)); }
+    this.obj = M.world.place(V(o.x, 0, o.z));
+  }
+  // your own squad when nothing is happening: stay near you, but beside things instead of behind your back in a clump
+  escort(men, hot) {
+    const M = this.mode, T = M.tac, P = M.player, moving = Math.hypot(P.vel.x, P.vel.z) > 1.5; this.calm = moving ? 0 : (this.calm || 0) + 0.5; this.anchor.copy(P.pos); this.path = this.obj = null;
+    const S = [[-4, 4], [4, 5], [-7, 9], [7, 10], [0, 12], [-3, 15]], s = Math.sin(P.yaw), c = Math.cos(P.yaw);
+    men.forEach((u, i) => {
+      const q = S[i % 6], w = V(P.pos.x + q[0] * c + q[1] * s, 0, P.pos.z - q[0] * s + q[1] * c), far = flat(u.pos, P.pos);
+      if (this.calm < 1.5 || far > 26) { u.order = { type: 'march', point: M.world.place(w), hurry: far > 16 }; return; }
+      if (u.order && (u.order.type === 'cover' || u.order.type === 'kneel') && flat(u.order.point, P.pos) < 20) return; const r = T.pick(u, w, 9, this.guess(40)); if (r && flat(r.c.p, P.pos) > 1.5) this.give(u, r); else u.order = { type: 'kneel', point: M.world.place(w) };
+    });
+  }
+  ring(p, i, r) { const a = i * 2.4; return this.mode.world.place(V(p.x + Math.cos(a) * r, 0, p.z + Math.sin(a) * r)); }
+  along(P, d, side) { d = clamp(d, 0, P.len); let i = 1; while (i < P.length - 1 && P[i].d < d) i++; const a = P[i - 1], b = P[i], L = b.d - a.d || 1, k = clamp((d - a.d) / L, 0, 1), dx = (b.x - a.x) / L, dz = (b.z - a.z) / L, W = this.mode.world, x = a.x + (b.x - a.x) * k, z = a.z + (b.z - a.z) * k, o = V(x - dz * side, 0, z + dx * side); return W.nav[W.cellAt(o.x, o.z)] || !W.clear(x, z, o.x, o.z) ? V(x, 0, z) : o; }
+  // where trouble will probably come from while nothing has been seen
+  guess(dist) { const c = this.threat; if (c) return [c]; const M = this.mode, q = this.centroid(_b), t = M.c, d = Math.hypot(t.x - q.x, t.z - q.z), up = this.team === 0 ? -1 : 1, x = d > 30 ? (t.x - q.x) / d : 0, z = d > 30 ? (t.z - q.z) / d : up, X = q.x + x * (dist + 30), Z = q.z + z * (dist + 30); return [{ eye: V(X, M.terrain.height(X, Z) + 1.5, Z) }]; }
+
+  // ---------- contact ----------
+  fight(dt, men, foes, cen) {
+    const M = this.mode, T = M.tac, main = foes[0], dist = flat(cen, main.pos), P = M.player, mine = this.auto ? null : this.order === 'follow' ? P.pos : this.anchor; this.path = null; this.alarm = M.time; this.objT = Math.min(this.objT, 20); if (this.auto && !this.support) this.obj = main.pos.clone();
+    const covered = u => u.order && u.order.type === 'cover';
+    // 1. everybody gets behind something that really hides him from the main threat
+    for (const u of men) {
+      u.chk = (u.chk || 0) - dt; const o = u.order, leash = mine ? (this.order === 'follow' ? 24 : 18) : 0; let need = !covered(u);
+      if (!need && u.chk <= 0) { u.chk = rnd(1.6, 2.6); _e.set(o.cover.p.x, o.cover.p.y + 0.8, o.cover.p.z); if (M.los(main.eye, _e)) need = true; else if (!o.pk && flat(u.pos, o.point) < 1.5) { o.pk = T.peek(o.cover, main.eye); if (!o.pk && !this.support) { need = true; u.nudge = true; } } else if (o.pk && !o.pk.up && !M.los(_e.set(o.pk.x, o.cover.p.y + 1.35, o.pk.z), main.eye)) o.pk = T.peek(o.cover, main.eye); if (leash && flat(o.point, mine) > leash + 5) need = true; }
+      if (!need || (u.order && u.order.type === 'prone' && u.chk > 0)) continue;
+      let here = leash && flat(u.pos, mine) > leash ? mine : u.pos; const dm = flat(u.pos, main.pos); if (u.nudge && !leash && dm > 25) here = V(u.pos.x + (main.pos.x - u.pos.x) / dm * 11, 0, u.pos.z + (main.pos.z - u.pos.z) / dm * 11); u.nudge = false;
+      const r = T.pick(u, here, leash && here === mine ? 14 : 17, foes); if (r) this.give(u, r, true); else { u.order = { type: 'prone', point: leash && here === mine ? this.ring(mine, men.indexOf(u), 6) : u.pos.clone() }; } u.chk = rnd(1.6, 2.6);
+    }
+    // 2. losing badly: pull back once
+    this.backT -= dt; const n = men.length; if (this.auto && n <= this.start / 2 && foes.length >= n + 1 && this.backT <= 0 && M.enemyLeft > 3) { this.backT = 60; const k = 22 / (dist || 1), c = M.world.place(V(cen.x - (main.pos.x - cen.x) * k, 0, cen.z - (main.pos.z - cen.z) * k)); let any = false; for (const u of men) { const r = T.pick(u, c, 13, foes); if (r) { this.give(u, r, true); any = true; } } if (any) { this.manT = rnd(12, 18); if (this.team === 0) M.callout(men[0], 'Falling back!'); return; } }
+    // 3. fire and movement: half the squad shoots, the other half makes one short dash, then they swap
+    const moving = men.filter(u => u.order.dash && flat(u.pos, u.order.point) > 1.5); for (const u of men) u.coverFire = moving.length > 0 && !moving.includes(u);
+    this.manT -= dt; const stale = M.time - (M.lastHit || 0) > 25, push = this.auto ? !this.support || stale || dist > 80 || M.enemyLeft <= 3 : this.order === 'move' && flat(cen, this.anchor) > 9;
+    if (this.manT > 0 || !push || moving.length || T.budget <= 0) return; const calm = men.reduce((s, u) => s + u.supp, 0) / n; if (calm > (stale ? 0.8 : 0.6)) { this.manT = 1; return; }
+    const g = men.filter(u => u.ft === this.turn), team = g.length ? g : men, tc = V(); for (const u of team) tc.add(u.pos); tc.divideScalar(team.length); T.budget--;
+    let goal = main.pos; if (!this.auto) goal = this.anchor; else if (this.turn === 'B' && dist > 30 && n >= 3) { // the second team works its way round the side
+      if (!this.side) { this.side = Math.random() < 0.5 ? 1 : -1; if (this.team === 0) M.callout(team[0], `Going ${this.side > 0 ? 'right' : 'left'}, cover me!`); } const dx = (main.pos.x - cen.x) / dist, dz = (main.pos.z - cen.z) / dist, w = clamp(dist * 0.6, 22, 45); goal = M.world.place(V(main.pos.x - dz * this.side * w - dx * 8, 0, main.pos.z + dx * this.side * w - dz * 8)); if (flat(tc, goal) < 12) goal = main.pos; }
+    const R = T.route(tc, goal, foes.map(f => f.eye)); let sent = 0;
+    for (const reach of stale ? [24, 16, 11] : [17, 11, 24]) { const c = this.along(R, Math.min(R.len, reach), 0); for (const u of team) { if (u.order.dash && flat(u.pos, u.order.point) > 1.5) continue; const r = T.pick(u, c, 9, foes, 1e9, 7); if (r && r.c !== u.cover && flat(r.c.p, goal) < flat(u.pos, goal) - 3) { this.give(u, r, true); sent++; } } if (sent) break; }
+    // nothing to hide behind up there: sprint a few metres and drop flat
+    if (!sent && (dist > 24 || !this.auto)) team.forEach((u, i) => { if (u.supp > 0.7) return; if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'prone', point: this.along(R, Math.min(R.len, rnd(10, 14)), (i - (team.length - 1) / 2) * 3.5), dash: true }; u.chk = rnd(4, 6.5); sent++; });
+    this.turn = this.turn === 'A' ? 'B' : 'A'; this.manT = sent ? (stale ? rnd(1.5, 3) : rnd(3, 5.5)) : 1.5; if (sent && this.team === 0 && Math.random() < 0.6) M.callout(team[0], Math.random() < 0.5 ? 'Moving, cover me!' : 'Moving up!');
   }
 }
 
-function stepToward(from, to, d) { const v = _c.copy(to).sub(from).setY(0); const L = v.length(); return from.clone().addScaledVector(v.normalize(), Math.min(d, Math.max(0, L - 15))); }
-
-// Formation anchor for friendlies (near the player or hold/move point)
-Squad.prototype.anchorFor = function () { return this.order === 'follow' ? this.mode.player.pos : this.anchor; };
-
-// ======================= per-soldier brain =======================
+// ======================= soldier =======================
 export function aiUpdate(M, u, dt) {
   if (u.dead) { u.deadT += dt; poseSoldier(u.mesh, 0, 0, 0, 0, u.deadT * 2.5); return; }
   if (u.downed) { downedUpdate(M, u, dt); return; }
-  u.supp = Math.max(0, u.supp - dt * 0.35);
-  const sq = u.squad, eye = u.eye(new THREE.Vector3());
-  u.thinkT -= dt;
-  if (u.thinkT <= 0) {
-    u.thinkT = 0.25 + Math.random() * 0.15;
-    let best = null, bd = 1e9;
-    const fwdX = -Math.sin(u.yaw), fwdZ = -Math.cos(u.yaw);
-    for (const o of M.foesOf(u.team)) {
-      const dx = o.pos.x - u.pos.x, dz = o.pos.z - u.pos.z, d = Math.hypot(dx, dz);
-      if (d > 230) continue;
-      const known = sq && sq.contacts.has(o);
-      const inFov = (dx * fwdX + dz * fwdZ) / d > -0.25 || d < 12 || known;
-      if (!inFov || d > 200 * (o.crouch > 0.5 ? 0.65 : 1)) continue;
-      if (M.los(eye, o.chest(_a)) && d < bd) { bd = d; best = o; }
-    }
-    if (best) {
-      if (best !== u.target) { u.target = best; u.react = 0.3 + (1 - u.skill) * 0.8 + Math.random() * 0.3; }
-      u.seen = 1; if (sq) sq.report(best, u);
-    } else { u.seen = Math.max(-10, u.seen - 0.25); if (u.target && !active(u.target)) u.target = null; }
-    if (sq) sq.thinkT -= 0.3;
-  }
-  if (sq && sq.thinkT <= 0) { sq.thinkT = 0.5; sq.think(0.5); }
+  u.supp = Math.max(0, u.supp - dt * 0.3); const sq = u.squad, now = M.time, W = M.world;
+  look(M, u, dt); if (sq && (sq.thinkT -= dt / Math.max(1, sq.alive().length)) <= 0) { sq.thinkT = 0.5; sq.think(0.5); }
+  const o = u.order || (u.order = { type: 'kneel', point: u.pos.clone() }), threat = sq && sq.threat, fresh = threat && now - threat.t < 12;
 
-  // ---- movement from orders
-  const o = u.order || { type: 'overwatch' };
-  let goal = null, run = false, tol = 0.8;
+  // ---------- where to go ----------
+  let goal = o.point || null, speed = 0, tol = 0.55, crouch = 0, prone = false; const left = goal ? flat(u.pos, goal) : 0;
   if (o.type === 'revive') {
-    const pt = o.target;
-    if (!pt.downed || pt.dead) { u.order = null; }
-    else if (flat(u.pos, pt.pos) > 1.1) { goal = pt.pos; run = true; tol = 1.0; }
-    else {
-      u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt;
-      u.yaw = turnTo(u.yaw, Math.atan2(-(pt.pos.x - u.pos.x), -(pt.pos.z - u.pos.z)), dt * 5);
-      if (pt.reviveT >= 4) { M.revive(pt, u); u.order = null; u.reviving = null; }
-    }
-  } else if (o.point) {
-    goal = o.point; const d = flat(u.pos, goal);
-    run = o.type === 'flank' || (o.type !== 'form' && d > 5) || (o.type === 'form' && d > 14);
-    if (o.type === 'form' && d < 2.5) goal = null;
+    const pt = o.target; if (!pt.downed || pt.dead) { u.order = null; if (u.reviving) { u.reviving = null; } return pose(M, u, dt, 0); }
+    if (flat(u.pos, pt.pos) > 1.1) { goal = pt.pos; speed = 5.4; tol = 1; } else { goal = null; crouch = 1; u.reviving = pt; pt.beingRevived = true; pt.reviveT = (pt.reviveT || 0) + dt; u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - pt.pos.x, u.pos.z - pt.pos.z), dt * 5); if (pt.reviveT >= 4) { M.revive(pt, u); u.order = null; u.reviving = null; } }
+  } else {
+    if (u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
+    const far = left > tol; if (o.type === 'march') { speed = o.hurry || left > 12 ? 5.2 : left > 4 ? 3.8 : 2.4; tol = 1.1; } else if (o.type === 'prone') { prone = left < 3; speed = far ? (left > 3 ? 5.2 : 0.9) : 0; } else { speed = o.dash || fresh ? 5.6 : 3.6; if (!far || (left < 1.4 && o.type === 'kneel')) { speed = 0; crouch = 1; } }
+    // caught in the open with rounds cracking past: hit the dirt for a moment instead of jogging on
+    u.dirt = (u.dirt || 0) - dt; u.dirtCd = (u.dirtCd || 0) - dt; if (far && left > 6 && u.supp > 0.6 && u.dirtCd <= 0) { u.dirt = rnd(1.2, 2.6); u.dirtCd = 6; } if (u.dirt > 0) { prone = true; speed = 0; }
   }
-  if (o.type !== 'revive' && u.reviving) { u.reviving.beingRevived = false; u.reviving = null; }
+  // ---------- hiding and coming up to shoot ----------
+  let exposed = o.type !== 'cover', lean = null; const atCover = o.type === 'cover' && (flat(u.pos, o.point) < 0.7 || (u.leaning && flat(u.pos, o.point) < 3));
+  if (atCover) {
+    if (fresh && o.pk && u.reloadT <= 0) {
+      if (u.show > 0) { u.show -= dt; exposed = true; if (o.pk.up) crouch = 0; else { lean = o.pk; crouch = 0.35; } if (u.supp > 0.75 || u.show <= 0) { u.show = 0; u.hide = rnd(0.6, 1.6) * (u.coverFire ? 0.45 : 1) + u.supp * 1.5; } }
+      else { u.hide -= dt; crouch = 1; if (u.hide <= 0) { u.show = rnd(1.5, 3) * (u.coverFire ? 1.6 : 1); u.burst = 0; u.burstGap = rnd(0, 0.15); } if (u.mag < 11 && u.reloadT <= 0) u.reloadT = 2.5; }
+    } else crouch = 1;
+    if (lean) { goal = lean; speed = 3; tol = 0.3; u.leaning = true; } else if (u.leaning) { goal = o.point; speed = 3.6; tol = 0.4; if (flat(u.pos, o.point) < 0.5) u.leaning = false; }
+  } else u.leaning = false;
+  // a grenade beats every other plan
+  for (const n of M.nades) if (n.t < 2.6 && flat(n.pos, u.pos) < 7.5 && Math.abs(n.pos.y - u.pos.y) < 3) { const d = flat(n.pos, u.pos) || 1; goal = _b.set(u.pos.x + (u.pos.x - n.pos.x) / d * 5, 0, u.pos.z + (u.pos.z - n.pos.z) / d * 5); speed = 6; tol = 0.3; crouch = 0; prone = false; exposed = false; if (u.team === 0 && !u.yell) { u.yell = true; M.callout(u, 'Grenade!'); } }
+  if (prone && !(o.type === 'prone' || u.dirt > 0)) prone = false;
+
+  // ---------- walking ----------
   let moving = 0; u.vel.set(0, 0, 0);
-  if (goal) {
+  if (goal && speed > 0) {
     let dx = goal.x - u.pos.x, dz = goal.z - u.pos.z, d = Math.hypot(dx, dz);
     if (d > tol) {
-      u.navT = (u.navT || 0) - dt;
-      // route: straight when it's open, otherwise around walls and through doors (two searches per frame at most, shared)
-      const W = M.world, moved = !u.navGoal || Math.hypot(u.navGoal.x - goal.x, u.navGoal.z - goal.z) > 2.5;
-      if ((u.navT <= 0 || (moved && u.navT < 0.6)) && W.budget > 0) { u.navT = 1.2 + Math.random() * 0.6; u.navGoal = { x: goal.x, z: goal.z }; u.route = W.path(u.pos, goal); if (u.route) W.budget--; }
-      while (u.route && u.route.length && flat(u.pos, u.route[0]) < 0.45) u.route.shift();
-      u.way = u.route && u.route.length ? u.route[0] : null;
-      if (u.way) { dx = u.way.x - u.pos.x; dz = u.way.z - u.pos.z; d = Math.hypot(dx, dz) || 1; }
-      const sp = run ? 4.9 : 2.7;
-      const before = _b.copy(u.pos);
-      u.pos.x += dx / d * sp * dt; u.pos.z += dz / d * sp * dt;
-      M.collide(u.pos);
-      const prog = Math.hypot(u.pos.x - before.x, u.pos.z - before.z);
-      u.vel.set(u.pos.x - before.x, 0, u.pos.z - before.z).divideScalar(dt);
-      moving = prog / dt;
-      if (prog < sp * dt * 0.3) { u.stuckT += dt; if (u.stuckT > 1.2) { u.pos.x += (Math.random() - 0.5) * 0.8; u.pos.z += (Math.random() - 0.5) * 0.8; M.collide(u.pos); if (u.stuckT > 3) { u.stuckT = 0; u.order = null; u.route = null; u.navT = 0; } } } else u.stuckT = 0;
-      if (!(u.target && u.seen > 0 && !run)) u.yaw = turnTo(u.yaw, Math.atan2(-dx, -dz), dt * 6);
+      u.navT = (u.navT || 0) - dt; const jump = !u.navGoal || Math.hypot(u.navGoal.x - goal.x, u.navGoal.z - goal.z) > 1.5;
+      if ((u.navT <= 0 || (jump && u.navT < 0.9)) && W.budget > 0) { u.navT = 1.2 + Math.random() * 0.6; u.navGoal = { x: goal.x, z: goal.z }; u.route = W.path(u.pos, goal); if (u.route) W.budget--; }
+      while (u.route && u.route.length && flat(u.pos, u.route[0]) < 0.45) u.route.shift(); const w = u.route && u.route[0]; if (w) { dx = w.x - u.pos.x; dz = w.z - u.pos.z; d = Math.hypot(dx, dz) || 1; }
+      const sp = prone ? Math.min(speed, 0.9) : speed * (u.prone > 0.4 ? 0.25 : 1), x0 = u.pos.x, z0 = u.pos.z; let vx = dx / d, vz = dz / d;
+      for (const q of sq.members) if (q !== u && active(q)) { const ex = u.pos.x - q.pos.x, ez = u.pos.z - q.pos.z, e = Math.hypot(ex, ez); if (e < 1.5 && e > 0.01) { vx += ex / e * (1.5 - e) * 0.7; vz += ez / e * (1.5 - e) * 0.7; } }
+      u.pos.x += vx * sp * dt; u.pos.z += vz * sp * dt; M.collide(u.pos); u.vel.set((u.pos.x - x0) / dt, 0, (u.pos.z - z0) / dt); moving = Math.hypot(u.vel.x, u.vel.z);
+      if (moving < sp * 0.3) { u.stuckT += dt; if (u.stuckT > 1.2) { u.pos.x += rnd(-0.4, 0.4); u.pos.z += rnd(-0.4, 0.4); M.collide(u.pos); if (u.stuckT > 2.5) { u.stuckT = 0; if (!busy(u)) u.order = null; u.route = null; u.navT = 0; } } } else u.stuckT = 0;
+      if (!lean && !(u.leaning && fresh)) u.yaw = turnTo(u.yaw, Math.atan2(-dx, -dz), dt * 8);
     }
-  }
-  u.moveAmt += (clamp(moving / 4.5, 0, 1) - u.moveAmt) * clamp(dt * 8, 0, 1);
-  u.stride += moving * dt * 2.3;
+  } else u.stuckT = 0;
+  u.crouch += ((moving > 2.5 ? Math.min(crouch, 0.3) : crouch) - u.crouch) * clamp(dt * 7, 0, 1); u.prone += ((prone ? 1 : 0) - u.prone) * clamp(dt * 5, 0, 1);
+  shootUpdate(M, u, dt, exposed && (speed < 3.1 || o.type === 'prone'), moving, threat, fresh);
+  if (moving < 0.4 && !fresh && !u.reviving) { // keep watch: everyone his own direction
+    u.scanT = (u.scanT || 0) - dt; if (u.scanT <= 0) { u.scanT = rnd(2, 5); const g = sq.guess(40)[0].eye; u.scan = Math.atan2(u.pos.x - g.x, u.pos.z - g.z) + (sq.members.indexOf(u) % 5 - 2) * 0.5 + rnd(-0.3, 0.3); } if (u.scan !== undefined) u.yaw = turnTo(u.yaw, u.scan, dt * 1.6); }
+  pose(M, u, dt, moving);
+}
 
-  // ---- combat
-  const hasLos = u.target && active(u.target) && u.seen > 0;
-  const threat = sq && sq.threat;
-  const inCover = o.type === 'cover' && o.point && flat(u.pos, o.point) < 1.2;
-  const wantCrouch = (inCover || (o.type === 'overwatch' && u.supp > 0.25) || !!u.reviving) && moving < 0.5;
-  u.crouch += ((wantCrouch ? 1 : 0) - u.crouch) * clamp(dt * 6, 0, 1);
-  if (u.reloadT > 0) {
-    u.reloadT -= dt; if (u.reloadT <= 0) u.mag = 30;
-  } else if (!u.reviving && !run) {
-    let aimAt = null, suppressive = false;
-    if (hasLos) aimAt = u.target.chest(new THREE.Vector3());
-    else if (threat && M.time - threat.t < 8 && (o.type === 'overwatch' || inCover) && flat(u.pos, threat.pos) < 160) { aimAt = threat.pos.clone().setY(threat.pos.y + 1.1); suppressive = true; }
-    if (aimAt) {
-      const dx = aimAt.x - u.pos.x, dz = aimAt.z - u.pos.z, d = Math.hypot(dx, dz);
-      u.yaw = turnTo(u.yaw, Math.atan2(-dx, -dz), dt * 5);
-      u.pitch = Math.atan2(aimAt.y - eye.y, d);
-      u.react -= dt;
-      if (u.react <= 0 || suppressive) {
-        u.fireT -= dt;
-        if (u.burst > 0 && u.fireT <= 0) {
-          u.burst--; u.fireT = suppressive ? 0.16 : 0.11; u.mag--;
-          u.crouch = Math.min(u.crouch, 0.35); // peek over cover to shoot
-          const tgt = hasLos ? u.target : null;
-          const err = 0.004 + (1 - u.skill) * 0.012 + u.supp * 0.014 + (moving > 1 ? 0.012 : 0) + (tgt && Math.hypot(tgt.vel.x, tgt.vel.z) > 2 ? 0.007 : 0)
-            + (tgt === M.player && M.player.crouch > 0.5 ? 0.004 : 0) + d * 0.00005 + (suppressive ? 0.03 : 0);
-          const from = u.eye(new THREE.Vector3());
-          const dir = aimAt.sub(from).normalize(); dir.x += gauss() * err; dir.y += gauss() * err * 0.8; dir.z += gauss() * err; dir.normalize();
-          M.shoot(u, from, dir, tgt === M.player ? 9 + u.skill * 9 : 16 + u.skill * 8, Math.random() < 0.5);
-          M.audio.gunshot(from);
-          M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(new THREE.Vector3()), 0.35, dir);
-          if (u.mag <= 0) { u.reloadT = 2.6; u.burst = 0; if (u.team === 0 && Math.random() < 0.5) M.callout(u, 'Reloading!'); }
-        } else if (u.burst <= 0) {
-          u.burstGap -= dt;
-          if (u.burstGap <= 0) { u.burst = suppressive ? 3 + Math.floor(Math.random() * 4) : 2 + Math.floor(Math.random() * 4); u.burstGap = (suppressive ? 1.4 : 0.6) + Math.random() * 1.2 + u.supp * 1.5; }
-        }
-      }
-      // grenade a target hiding close by
-      if (!u.nadeUsed && threat && !hasLos && d > 10 && d < 28 && Math.random() < dt * 0.06) {
-        u.nadeUsed = true; M.throwNade(u.eye(new THREE.Vector3()), _a.set(dx, 0, dz).normalize().setY(0.38).normalize(), u);
-        if (u.team === 0) M.callout(u, 'Frag out!');
-      }
-    }
+function look(M, u, dt) {
+  u.thinkT -= dt; if (u.thinkT > 0) return; u.thinkT = 0.25 + Math.random() * 0.15; const sq = u.squad, eye = u.eye(V()), fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw); let best = null, bd = 1e9;
+  for (const o of M.foesOf(u.team)) {
+    const dx = o.pos.x - u.pos.x, dz = o.pos.z - u.pos.z, d = Math.hypot(dx, dz); if (d > 230) continue; const known = sq.contacts.has(o); if (!((dx * fx + dz * fz) / d > -0.2 || d < 12 || known)) continue;
+    const v = Math.hypot(o.vel.x, o.vel.z), hid = (o.prone > 0.5 ? 0.4 : o.crouch > 0.5 ? 0.62 : 1) * (v > 3 ? 1.15 : 1); if (d > 195 * hid * (known ? 1.25 : 1)) continue;
+    if (M.los(eye, o.chest(_a)) || M.los(eye, o.eye(_a))) { sq.report(o, u); const s = d - (o === u.target ? 15 : 0); if (s < bd) { bd = s; best = o; } }
   }
-  u.ready = (u.ready || 0) + (((threat || hasLos) ? 1 : 0) - (u.ready || 0)) * clamp(dt * 5, 0, 1);
-  u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw;
-  poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch, hasLos || threat ? u.pitch : 0, 0, u.ready);
+  if (best) { if (best !== u.target) { u.target = best; u.react = 0.25 + (1 - u.skill) * 0.7 + Math.random() * 0.25; } u.seen = 1; } else { u.seen = 0; if (u.target && !active(u.target)) u.target = null; }
+}
+
+function shootUpdate(M, u, dt, may, moving, threat, fresh) {
+  if (u.reloadT > 0) { u.reloadT -= dt; if (u.reloadT <= 0) u.mag = 30; return; } if (u.reviving) return;
+  const has = u.target && active(u.target) && u.seen > 0; let aim = null, blind = false;
+  if (has) aim = u.target.chest(V()); else if (fresh && M.time - threat.t < 9 && flat(u.pos, threat.pos) < 170) { aim = V(threat.pos.x, threat.pos.y + 1, threat.pos.z); blind = true; }
+  if (!aim) return; const eye = u.eye(V()), dx = aim.x - u.pos.x, dz = aim.z - u.pos.z, d = Math.hypot(dx, dz);
+  if (moving < 3.2) { u.yaw = turnTo(u.yaw, Math.atan2(-dx, -dz), dt * 6); u.pitch = Math.atan2(aim.y - eye.y, d); }
+  if (!may) return; u.react -= dt; if (u.react > 0 && !blind) return; if (u.crouch > 0.6 && u.prone < 0.5 && u.order && u.order.type === 'cover') return; // still on the way up
+  u.fireT -= dt;
+  if (u.burst > 0) { if (u.fireT <= 0) {
+    u.burst--; u.fireT = blind ? 0.15 : 0.11; u.mag--; const t = has ? u.target : null;
+    u.aimT = has ? Math.min(1, (u.aimT || 0) + 0.12) : 0;
+    const err = (0.003 + (1 - u.skill) * 0.0095) * (1 - 0.45 * u.aimT) + u.supp * 0.01 + (moving > 1 ? 0.012 : 0) - (u.prone > 0.5 ? 0.0015 : 0) + (t && Math.hypot(t.vel.x, t.vel.z) > 2 ? 0.006 : 0) + (t && (t.crouch > 0.5 || t.prone > 0.5) ? 0.003 : 0) + d * 0.00005 + (blind ? 0.02 : 0);
+    const dir = aim.sub(eye).normalize(); dir.x += gauss() * err; dir.y += gauss() * err * 0.8; dir.z += gauss() * err; dir.normalize();
+    M.shoot(u, eye, dir, t === M.player ? 9 + u.skill * 9 : 34 + u.skill * 8, Math.random() < 0.5); M.audio.gunshot(eye); M.fx.muzzle(u.mesh.userData.muzzle.getWorldPosition(V()), 0.35, dir);
+    if (u.mag <= 0) { u.reloadT = 2.6; u.burst = 0; u.show = 0; u.hide = 2.8; if (u.team === 0 && Math.random() < 0.5) M.callout(u, 'Reloading!'); }
+  } } else if ((u.burstGap -= dt) <= 0) { u.burst = blind ? 2 + Math.floor(Math.random() * 3) : 3 + Math.floor(Math.random() * 3); u.burstGap = (blind ? (u.coverFire ? 0.9 : 2.2) : 0.35) * (u.coverFire ? 0.6 : 1) + Math.random() * 0.7 + u.supp; }
+  if (!u.nadeUsed && threat && !has && d > 10 && d < 30 && Math.random() < dt * 0.12) { u.nadeUsed = true; M.throwNade(u.eye(V()), _a.set(dx, 0, dz).normalize().setY(0.38).normalize(), u); if (u.team === 0) M.callout(u, 'Frag out!'); }
+}
+
+function pose(M, u, dt, moving) {
+  u.moveAmt += (clamp(moving / 5, 0, 1) - u.moveAmt) * clamp(dt * 8, 0, 1); u.stride += moving * dt * 2.3; const hot = M.time - (u.squad ? u.squad.alarm : 0) < 20;
+  u.ready = (u.ready || 0) + ((hot && moving < 4.5 ? 1 : 0) - (u.ready || 0)) * clamp(dt * 6, 0, 1);
+  const k = u.prone * 0.85; u.mesh.position.set(u.pos.x + Math.sin(u.yaw) * k, u.pos.y + u.prone * 0.12, u.pos.z + Math.cos(u.yaw) * k); u.mesh.rotation.y = u.yaw;
+  poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch * (1 - u.prone), hot ? u.pitch : 0, 0, u.ready, u.prone);
 }
 
 function downedUpdate(M, u, dt) {
-  if (!u.beingRevived) u.bleed -= dt;
-  u.beingRevived = false; // re-set each frame by a medic who's working on them
-  if (u.bleed <= 0) { M.kill(u, u.downedBy); return; }
-  u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw;
-  // lying, weakly moving
-  poseSoldier(u.mesh, 0, 0, 0, 0, 1, 0);
-  u.mesh.userData.parts.aim.rotation.x = -0.9 + Math.sin(M.time * 2 + u.pos.x) * 0.15;
+  if (!u.beingRevived) u.bleed -= dt; u.beingRevived = false; u.prone = 0; if (u.bleed <= 0) { M.kill(u, u.downedBy); return; }
+  u.mesh.position.copy(u.pos); u.mesh.rotation.y = u.yaw; poseSoldier(u.mesh, 0, 0, 0, 0, 1, 0); u.mesh.userData.parts.aim.rotation.x = -0.9 + Math.sin(M.time * 2 + u.pos.x) * 0.15;
 }
