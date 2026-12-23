@@ -64,12 +64,12 @@ export class PowerLog {
   constructor(G) { this.G = G; this.m = null; }
   // called for every picture. ms: how long our own code worked on it
   tick(m, now, ms) {
-    if (!canPower() || this.G.testing || !m.cq) return; if (m !== this.m) { this.m = m; this.at = now; this.R = []; this.n = this.ms = this.live = this.fing = 0; touches = 0; }
+    if (!canPower() || this.G.testing || !(m.cq || m.raid) || (m.op && m.op.planning)) return; if (m !== this.m) { this.m = m; this.at = now; this.R = []; this.n = this.ms = this.live = this.fing = 0; touches = 0; }
     this.n++; this.ms += ms; if (m.lively) this.live++; if (down) this.fing++; const s = (now - this.at) / 1000; if (s < 1) return; this.at = now;
     if (s < 2) { let q; try { q = read(); } catch (e) { return; } const A = m.air && m.air.flying; this.R.push([+q.w.toFixed(3), q.t, q.plug, Math.round(this.n / s), +(this.ms / this.n).toFixed(1), +(this.fing / this.n).toFixed(2), +(this.live / this.n).toFixed(2), A ? 2 : m.player.vehicle ? 1 : 0, Math.round(touches / s), Math.round(q.hz)]); }
-    this.n = this.ms = this.live = this.fing = 0; touches = 0; if (this.R.length % 15 === 0) this.save(); if (this.R.length > 3600) this.R.shift();
+    this.n = this.ms = this.live = this.fing = 0; touches = 0; if (this.R.length % 5 === 0) this.save(); if (this.R.length > 3600) this.R.shift();
   }
-  save() { if (this.R && this.R.length >= 30) try { localStorage.setItem(LOG, JSON.stringify({ R: this.R, q: this.G.settings.quality, f: this.G.settings.fps, v: this.G.version || '' })); } catch (e) { } }
+  save() { if (this.R && this.R.length >= 10) try { localStorage.setItem(LOG, JSON.stringify({ R: this.R, q: this.G.settings.quality, f: this.G.settings.fps, v: this.G.version || '' })); } catch (e) { } }
 }
 export const lastLog = () => { try { return JSON.parse(localStorage.getItem(LOG)); } catch (e) { return null; } };
 export function showLog(o, done) {

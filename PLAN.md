@@ -109,3 +109,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 
 ## v1.8.1 (build 51)
 - Operation got the phone hot. New "Operation power test" in Settings: same idea as the power test, with helicopters and night vision as steps of their own. Nothing in the game itself changed yet.
+
+## v1.8.2 (build 52)
+- Operation is locked in the menu with a page that says why (it makes phones too hot). Holding the line for three seconds opens it for testing.
+- Heat, part one: tree lists were rebuilt twice in every picture during the helicopter ride, shadows were drawn that nobody sees from inside, the cabin was drawn after the world behind it. All gone.
+- The recorder "Power while you play" keeps battles from ten seconds on.

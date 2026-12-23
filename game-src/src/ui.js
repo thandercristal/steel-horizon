@@ -31,7 +31,7 @@ export class UI {
     const S = this.game.settings, g = S.groundSetup, a = S.airSetup, p = this.plate();
     el('div', 'title', p, 'Steel Horizon');
     const mode = (name, desc, fn) => { el('div', 'mode', p, `<b>${name}</b><span>${desc}</span>`).onclick = fn; };
-    const w = savedWar(); mode('Operation', `Your own plan at night, ${(g.of ?? 19) + 1} against ${g.oe ?? 22}`, () => { g.type0 = g.type === 'raid' || g.type === 'op' ? g.type0 : g.type; g.type = 'op'; this.setup('ground'); }); mode('Night raid', `${(g.rf ?? 4) + 1} of you, ${RAIDJOB[g.job || 'any']}`, () => { g.type0 = g.type === 'raid' || g.type === 'op' ? g.type0 : g.type; g.type = 'raid'; this.setup('ground'); });
+    const w = savedWar(); { /* locked while it makes phones hot. Holding the line for three seconds opens it anyway, for testing */ const go = () => { g.type0 = g.type === 'raid' || g.type === 'op' ? g.type0 : g.type; g.type = 'op'; this.setup('ground'); }, m = el('div', 'mode locked', p, '<b>Operation</b><span>Locked for now, it makes phones too hot</span>'); let t = 0, held = false; m.addEventListener('pointerdown', () => { held = false; t = setTimeout(() => { held = true; go(); }, 3000); }); for (const e of ['pointerup', 'pointercancel', 'pointerleave']) m.addEventListener(e, () => clearTimeout(t)); m.onclick = () => { if (!held) this.lockedNote(); }; } mode('Night raid', `${(g.rf ?? 4) + 1} of you, ${RAIDJOB[g.job || 'any']}`, () => { g.type0 = g.type === 'raid' || g.type === 'op' ? g.type0 : g.type; g.type = 'raid'; this.setup('ground'); });
     mode('Ground battle', g.type === 'raid' || g.type === 'op' ? 'War, conquest, battles and waves' : g.type === 'war' ? `War, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${w ? `${CMAP[w.cmap] || CMAP.valley}, round ${w.round}` : CMAP[g.cmap] || CMAP.valley}` : g.type === 'conquest' ? `Conquest, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${CMAP[g.cmap] || CMAP.valley}` : `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => { if (g.type === 'raid' || g.type === 'op') g.type = g.type0 || 'war'; this.setup('ground'); });
     mode('Air battle', `${a.wingmen + 1} against ${a.enemies}${a.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('air'));
     mode('Free flight', 'Take off and go anywhere', () => this.game.start('free'));
@@ -41,6 +41,8 @@ export class UI {
     el('div', 'link', l, 'How to play').onclick = () => this.help(home);
     el('div', 'version', this.menu, version);
   }
+
+  lockedNote() { const p = this.plate(), back = () => this.mainMenu(); this.head(p, 'Operation is locked', back); el('div', 'locknote', p, 'This mode is new, and right now it makes phones much too hot. Nothing is wrong with your phone.<br><br>It opens again as soon as that is fixed. Everything else works as always.'); el('div', 'cta start', this.menu, 'OK').onclick = back; }
 
   opt(box, label, opts, get, set) {
     const r = el('div', 'opt', box); el('label', '', r, label); const g = el('div', 'seg', r);
