@@ -1,7 +1,7 @@
 // Models of the ground vehicles. Forward is -z, x is right, y is up, ground at 0.
 // Built from side profiles with real wheel arches, sloped cabins and bolted-on parts; the paint shader adds camouflage patches, dust low down and worn edges.
 import * as THREE from 'three';
-import { detailTexture } from './build.js';
+import { detailTexture, cluster } from './build.js';
 
 const PI = Math.PI;
 export const bx = (w, h, d, x, y, z, rx = 0, ry = 0, rz = 0) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); if (ry) g.rotateY(ry); if (rz) g.rotateZ(rz); g.translate(x, y, z); return g; };
@@ -142,5 +142,10 @@ const TPL = {};
 export function vehicleModel(kind, team) {
   const C = COL[team], T = TPL[kind + team] || (TPL[kind + team] = Object.assign(kind === 'apc' ? apc(C) : kind === 'truck' ? truck(C) : humvee(C), { mat: paint(C.cam2, C.cam3, C.dust), matT: paint(C.cam2, C.cam3, C.dust, 2), matW: paint(C.cam2, C.cam3, C.dust, 4) })), g = new THREE.Group(), mk = (geo, p, m = T.mat) => { const q = new THREE.Mesh(geo, m); q.castShadow = q.receiveShadow = true; p.add(q); return q; };
   const body = new THREE.Group(); g.add(body); mk(T.hull, body); const tur = new THREE.Group(); tur.position.set(...T.tAt); body.add(tur); mk(T.turret, tur, T.matT); const gun = new THREE.Group(); gun.position.set(...T.gAt); tur.add(gun); mk(T.gun, gun, T.matT); const mz = new THREE.Object3D(); mz.position.z = -T.mz; gun.add(mz);
-  const wheels = T.wAt.map(([x, z]) => { const w = mk(T.wheel, body, T.matW); w.position.set(x, T.wr, z); return w; }); g.userData = { body, tur, gun, mz, wheels, wr: T.wr }; return g;
+  const wheels = T.wAt.map(([x, z]) => { const w = mk(T.wheel, body, T.matW); w.position.set(x, T.wr, z); return w; }); g.userData = { body, tur, gun, mz, wheels, wr: T.wr, T, low: false }; return g;
+}
+// far away: body and wheels in one simple piece, a simple turret, no barrel
+export function vehicleDetail(g, low) {
+  const D = g.userData, T = D.T; if (D.low === low) return; D.low = low; if (low && !T.lo) { const w = T.wAt.map(([x, z]) => { const q = T.wheel.clone(); q.translate(x, T.wr, z); return q; }), all = new THREE.BufferGeometry(), L = [T.hull, ...w].map(q => q.index ? q.toNonIndexed() : q); for (const k in T.hull.attributes) { const s = T.hull.attributes[k], A = L.map(q => q.attributes[k] ? q.attributes[k].array : new Float32Array(q.attributes.position.count * s.itemSize)), d = new Float32Array(A.reduce((n, q) => n + q.length, 0)); let o = 0; for (const q of A) { d.set(q, o); o += q.length; } all.setAttribute(k, new THREE.BufferAttribute(d, s.itemSize)); } T.lo = [cluster(all, 0.24), cluster(T.turret, 0.2)]; }
+  D.body.children[0].geometry = low ? T.lo[0] : T.hull; D.tur.children[0].geometry = low ? T.lo[1] : T.turret; for (const w of D.wheels) w.visible = !low; for (const o of D.gun.children) if (o.isMesh) o.visible = !low;
 }

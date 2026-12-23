@@ -21,6 +21,8 @@ class Game {
     try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); const o = JSON.parse(localStorage.getItem('sh-settings') || '{}'); if (!o.cooled) this.settings.fps = 40; } catch (e) { } // once, after the phone got too hot
     const root = document.getElementById('app');
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
+    { // the phone may rest between two pictures: the next one is asked for just before it is due, not 120 times a second
+      let id = 0; const R = this.renderer; R.setAnimationLoop = f => { const me = ++id; if (!f) return; const run = t => { if (me !== id) return; f(t); const w = (this.next || 0) - performance.now() - 7; if (w > 5) setTimeout(() => requestAnimationFrame(run), w); else requestAnimationFrame(run); }; requestAnimationFrame(run); }; }
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -106,12 +108,12 @@ class Game {
   }
   frame(t) {
     // frame limit: half the frames is half the heat on a 120 Hz screen. A paused picture hardly needs any.
-    const gap = this.mode && this.paused ? 150 : !this.mode ? 1000 / 30 : this.settings.fps === 120 ? 0 : 1000 / (this.settings.fps === 40 ? 40 : 60);
+    const gap = this.mode && this.paused ? 150 : !this.mode ? 1000 / 30 : this.settings.fps === 120 ? 0 : 1000 / this.settings.fps;
     if (gap) { if (t < this.next - 1.5) return; this.next = Math.max(t, (this.next || 0) + gap); if (this.next - t < gap * 0.5) this.next += gap; }
     let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     const m = this.mode;
     if (m && !this.paused) {
-      const steps = dt > (m instanceof GroundMode ? 0.029 : 1 / 50) ? 2 : 1; // at 40 pictures a second one step of thinking is enough
+      const steps = dt > (m instanceof GroundMode && !(m.air && m.air.flying) ? 0.037 : 1 / 50) ? 2 : 1; // at 40 pictures a second one step of thinking is enough
       for (let i = 0; i < steps; i++) m.update(dt / steps);
       this.input.endFrame();
       if (!m.mapUi) { if (m.shadowTick) m.shadowTick(this.renderer); this.renderer.render(m.scene, m.camera); } // nothing to draw behind the big map

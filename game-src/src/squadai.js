@@ -336,7 +336,7 @@ export function aiUpdate(M, u, dt) {
   if (u.dead) { lying(M, u, dt, 0); return; }
   if (u.downed) { downedUpdate(M, u, dt); return; }
   u.supp = Math.max(0, u.supp - dt * 0.3); if (u.limp > 0) u.limp -= dt; const sq = u.squad, now = M.time, W = M.world;
-  look(M, u, dt); if (sq && (sq.thinkT -= dt / Math.max(1, sq.alive().length)) <= 0) { sq.thinkT = 0.5; sq.think(0.5); }
+  const dice = !!(sq && sq.farOn) && !(u.role === 'rocketeer' && u.rockets > 0); if (dice) u.seen = 0; else look(M, u, dt); /* see farwar.js */ if (sq && (sq.thinkT -= dt / Math.max(1, sq.alive().length)) <= 0) { const k = sq.farOn ? 0.9 : 0.5; sq.thinkT = k; sq.think(k); }
   const o = u.order || (u.order = { type: 'kneel', point: spotOf(u) }), threat = sq && sq.threat, fresh = threat && now - threat.t < 12;
 
   // ---------- where to go ----------
@@ -392,6 +392,7 @@ export function aiUpdate(M, u, dt) {
       if (want > 0.5 && moving > 0.3 && !lean && !engage && !(u.leaning && fresh) && !(goal && goal.face)) swing(u, Math.atan2(-m.x, -m.z), dt, 7, 6.5);
     } else { m.x = m.z = 0; u.stuckT = 0; } }
   u.crouch += ((moving > 2.5 ? Math.min(crouch, 0.3) : crouch) - u.crouch) * clamp(dt * 7, 0, 1); u.prone += ((prone ? 1 : 0) - u.prone) * clamp(dt * 5, 0, 1);
+  if (dice) { u.aiming = false; if (u.reloadT > 0) u.reloadT -= dt; u.mesh.position.set(u.pos.x, u.pos.y, u.pos.z); u.stride += moving * dt * 1.6; if (moving < 0.4 && threat) u.yaw = turnTo(u.yaw, Math.atan2(u.pos.x - threat.pos.x, u.pos.z - threat.pos.z), dt * 3); return; }
   shootUpdate(M, u, dt, exposed && (speed < 3.1 || o.type === 'prone'), moving, threat, fresh);
   if (moving < 0.4 && !u.reviving && !u.aiming) keepWatch(M, u, dt, sq); else if (!u.aiming) u.pitch += (0 - u.pitch) * clamp(dt * 4, 0, 1);
   pose(M, u, dt, moving);
@@ -474,7 +475,7 @@ function pose(M, u, dt, moving) {
   // the legs go where he goes, the rifle stays where he looks: sideways and backwards steps
   let sd = 0; if (moving > 0.4 && u.prone < 0.3) { const a = Math.atan2(-u.vel.x, -u.vel.z) - u.yaw; sd = Math.atan2(Math.sin(a), Math.cos(a)); u.back = Math.abs(sd) > (u.back ? 1.5 : 1.9); if (u.back) sd -= Math.sign(sd) * Math.PI; sd = clamp(sd, -1.05, 1.05); } else u.back = false; u.side = (u.side || 0) + (sd - (u.side || 0)) * clamp(dt * 7, 0, 1);
   const k = u.prone * 0.85; u.mesh.position.set(u.pos.x + Math.sin(u.yaw) * k, u.pos.y + u.prone * 0.12, u.pos.z + Math.cos(u.yaw) * k); u.mesh.rotation.y = u.yaw;
-  poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch * (1 - u.prone), u.pitch, 0, u.ready, u.prone, u.side); if (u.prone < 0.1) u.mesh.rotation.z = u.roll = (u.roll || 0) + (clamp((u.yv || 0) * moving * 0.006, -0.12, 0.12) - (u.roll || 0)) * clamp(dt * 5, 0, 1);
+  if (u.mesh.visible || !M.cq || u.rise > 0) poseSoldier(u.mesh, u.stride, u.moveAmt, u.crouch * (1 - u.prone), u.pitch, 0, u.ready, u.prone, u.side); if (u.prone < 0.1) u.mesh.rotation.z = u.roll = (u.roll || 0) + (clamp((u.yv || 0) * moving * 0.006, -0.12, 0.12) - (u.roll || 0)) * clamp(dt * 5, 0, 1);
   if (u.rise > 0) { u.rise -= dt; poseFall(u.mesh, Math.max(0, u.rise) * 0.7, u.fall, 0.6); } // getting back on his feet
   else if (u.fl > 0) { u.fl = Math.max(0, u.fl - dt * 2.4); if (u.prone < 0.5) flinch(u.mesh, u.fl, u.hit.x, u.hit.z, u.hit.part); }
 }

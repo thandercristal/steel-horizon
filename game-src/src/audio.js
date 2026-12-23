@@ -10,7 +10,7 @@ export class Audio {
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
-    const ctx = this.ctx = new C({ latencyHint: 'interactive' });
+    const ctx = this.ctx = new C({ latencyHint: 'balanced' });
     // master → "ears" lowpass (muffles after blasts) → compressor → out
     this.master = ctx.createGain(); this.master.gain.value = this.vol;
     this.ears = ctx.createBiquadFilter(); this.ears.type = 'lowpass'; this.ears.frequency.value = 20000; this.ears.Q.value = 0.5;
@@ -100,9 +100,17 @@ export class Audio {
     this.osc(o, at, { f0: 160 * k, f1: 45, dur: 0.11 / k, gain: 0.9 });
   }
   // someone else's gunshot at a world position (delayed, muffled, panned, echoing)
+  farShots(b) {
+    const F = this.farBank || (this.farBank = []); if (F[b]) return F[b]; const l = F[b] = [], O = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!O) return l; const far = [0.5, 0.75, 1][b];
+    for (let i = 0; i < 4; i++) { const c = new O(1, 22050 * 1.1, 22050), real = this.ctx; this.ctx = c; try { this.nburst(c.destination, 0.001, { dur: 0.008, freq: 4200 * (1 - far * 0.85) + 300, q: 0.5, gain: 0.6, decay: 0.06 + far * 0.25, type: 'lowpass' }); this.osc(c.destination, 0.001, { f0: 130, f1: 45, dur: 0.1 + far * 0.2, gain: 0.5 + far * 0.4 }); this.nburst(c.destination, 0.25 + Math.random() * 0.3, { dur: 0.05, freq: 420, q: 0.4, gain: 0.1, decay: 0.3, type: 'lowpass' }); } finally { this.ctx = real; } c.startRendering().then(r => l.push(r)).catch(() => { }); }
+    return l;
+  }
   gunshot(p, big = 1) {
     if (!this.ctx) return;
     const w = this.where(p), at = this.t + w.delay;
+    if (w.dist > 120) { // far shots are made once and then played back: the same sound for a tenth of the work
+      const b = w.dist < 190 ? 0 : w.dist < 270 ? 1 : 2, l = this.farShots(b); if (l.length) { if (at < (this.farAt || 0) + 0.035 && at > (this.farAt || 0) - 1) return; this.farAt = at; this.play(l[Math.floor(Math.random() * l.length)], { gain: Math.min(1, 9 / (8 + w.dist)) * big, pan: w.pan, wet: 0.3 + Math.min(1, w.dist / 300) * 0.5, at, rate: 0.95 + Math.random() * 0.1 }); return; }
+    }
     const near = Math.max(0, 1 - w.dist / 60), far = Math.min(1, w.dist / 300);
     const gain = Math.min(1, 9 / (8 + w.dist)) * big;
     const o = this.out(gain, w.pan, 0.3 + far * 0.5, at);

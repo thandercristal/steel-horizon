@@ -102,16 +102,23 @@ const M_place = (M, x, z) => M.world.place(V(x, 0, z));
 import { buildSoldier, poseSoldier, soldierDetail, warmSoldiers } from './models.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 const POSES = { stand: [0, 0, 0, 0, 0, 1, 0], run: [0.5, 1, 0.1, 0, 0, 0.4, 0], run2: [3.64, 1, 0.1, 0, 0, 0.4, 0], crouch: [0, 0, 1, 0, 0, 1, 0], prone: [0, 0, 0, 0, 0, 1, 1], dead: [0, 0, 0, 0, 2.5, 0, 0] };
+function boxes(l) {
+  const P = [], N = [], C = []; for (const g of l) { g.computeBoundingBox(); const b = g.boundingBox, c = g.attributes.color, m = [0, 0, 0]; if (b.max.y - b.min.y < 0.02) continue; for (let i = 0; i < c.count; i++) { m[0] += c.getX(i); m[1] += c.getY(i); m[2] += c.getZ(i); } const q = new THREE.BoxGeometry(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z).toNonIndexed(), p = q.attributes.position, n = q.attributes.normal; for (let i = 0; i < p.count; i++) { P.push(p.getX(i) + (b.min.x + b.max.x) / 2, p.getY(i) + (b.min.y + b.max.y) / 2, p.getZ(i) + (b.min.z + b.max.z) / 2); N.push(n.getX(i), n.getY(i), n.getZ(i)); C.push(m[0] / c.count, m[1] / c.count, m[2] / c.count); } }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
+}
 export class FarSoldiers {
   constructor(scene, max = 64) {
     warmSoldiers(); this.set = {}; this.m = new THREE.Matrix4(); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
     for (const t of [0, 1]) for (const k in POSES) { const s = buildSoldier(t ? 'red' : 'blue', 'rifleman'); poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
-      const im = this.set[t + k] = new THREE.InstancedMesh(mergeGeometries(l), mat, max); im.count = 0; im.frustumCulled = false; scene.add(im); s.traverse(o => o.geometry && o.geometry.dispose()); }
-    this.max = max;
+      const im = this.set[t + k] = new THREE.InstancedMesh(mergeGeometries(l), mat, max); im.count = 0; im.frustumCulled = false; im.userData.boxes = boxes(l); scene.add(im); s.traverse(o => o.geometry && o.geometry.dispose()); }
+    /* still further: every part of him is a box in his colours */ this.tiny = {}; for (const k in this.set) { const g = this.set[k].userData.boxes, im = this.tiny[k] = new THREE.InstancedMesh(g, mat, max); im.count = 0; im.frustumCulled = false; scene.add(im); }
+    this.max = max; this.i = 0;
   }
-  sync(units, eye, dist, near = 38) {
-    for (const k in this.set) this.set[k].count = 0;
-    for (const u of units) { const d2 = u.pos.distanceToSquared(eye), far = d2 > dist * dist; u.mesh.visible = !far; if (!far) { const L = u.mesh.userData.lod, n = near * (L && L.on ? 1.08 : 0.95); soldierDetail(u.mesh, d2 < n * n); continue; } const v = Math.hypot(u.vel.x, u.vel.z), im = this.set[u.team + (u.dead || u.downed ? 'dead' : u.prone > 0.5 ? 'prone' : v > 1.5 ? (Math.cos(u.stride) > 0 ? 'run' : 'run2') : u.crouch > 0.5 ? 'crouch' : 'stand')]; if (im.count >= this.max) continue; this.m.makeRotationY(u.yaw).setPosition(u.mesh.position); im.setMatrixAt(im.count++, this.m); }
-    for (const k in this.set) this.set[k].instanceMatrix.needsUpdate = true;
+  // M, cam: whoever is outside the picture, or behind houses and hills, is not drawn. A few are looked at again every time
+  sync(units, eye, dist, near = 38, M = null, cam = null) {
+    for (const k in this.set) this.set[k].count = this.tiny[k].count = 0; let half = -1, dx = 0, dy = 0, dz = 0; if (cam) { const e = cam.matrixWorld.elements, t = Math.tan(cam.fov * Math.PI / 360), w = t * cam.aspect; half = Math.cos(Math.atan(Math.hypot(t, w))) - 0.02; dx = -e[8]; dy = -e[9]; dz = -e[10]; } const box = 115 * dist / 75;
+    if (M && units.length) for (let n = 0; n < 5; n++) { const u = units[this.i = (this.i + 1) % units.length], d2 = u.pos.distanceToSquared(eye); if (d2 < dist * dist || eye.y - u.pos.y > 90) { u.gone = 0; continue; } const L = this.look || (this.look = new THREE.Vector3()), k = 0.45, h = u.dead || u.downed || u.prone > 0.5 ? 0.5 : 1.75; const see = M.los(eye, L.set(u.pos.x + u.vel.x * k, u.pos.y + h, u.pos.z + u.vel.z * k)) || M.los(eye, L.set(u.pos.x, u.pos.y + h * 0.55, u.pos.z)); u.gone = see ? 0 : (u.gone || 0) + 1; }
+    for (const u of units) { const d2 = u.pos.distanceToSquared(eye), far = d2 > dist * dist; u.mesh.visible = !far; if (!far) { const L = u.mesh.userData.lod, n = near * (L && L.on ? 1.08 : 0.95); soldierDetail(u.mesh, d2 < n * n); continue; } if (u.gone > 1) continue; if (cam) { const x = u.pos.x - eye.x, y = u.pos.y + 1 - eye.y, z = u.pos.z - eye.z; if ((x * dx + y * dy + z * dz) / Math.sqrt(d2) < half) continue; } const v = Math.hypot(u.vel.x, u.vel.z), im = (d2 > box * box ? this.tiny : this.set)[u.team + (u.dead || u.downed ? 'dead' : u.prone > 0.5 ? 'prone' : v > 1.5 ? (Math.cos(u.stride) > 0 ? 'run' : 'run2') : u.crouch > 0.5 ? 'crouch' : 'stand')]; if (im.count >= this.max) continue; this.m.makeRotationY(u.yaw).setPosition(u.mesh.position); im.setMatrixAt(im.count++, this.m); }
+    for (const k in this.set) { const a = this.set[k], b = this.tiny[k]; a.visible = a.count > 0; b.visible = b.count > 0; if (a.count) a.instanceMatrix.needsUpdate = true; if (b.count) b.instanceMatrix.needsUpdate = true; }
   }
 }

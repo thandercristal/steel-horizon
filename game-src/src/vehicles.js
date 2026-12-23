@@ -2,7 +2,7 @@
 // Each has its own crew (driver and gunner). Its body is real cover: bullets stop at it, people walk around it, and squads advance behind it.
 // A vehicle looks like a Unit to the rest of the game (pos, vel, eye, chest, target ...), so squads can see it, fear it and shoot at it.
 import * as THREE from 'three';
-import { vehicleModel } from './vehmodels.js';
+import { vehicleModel, vehicleDetail } from './vehmodels.js';
 import { active } from './squadai.js';
 
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), gauss = () => (Math.random() + Math.random() + Math.random() - 1.5) / 1.5;
@@ -78,7 +78,7 @@ export class Vehicle {
 
   // what is left: a charred, glowing hull. The turret and a wheel or two are thrown clear, burning pieces rain down, ammunition keeps going off
   wreck() {
-    const M = this.M, D = this.mesh.userData, S = M.scene; this.burnMat = M.wreckMat(); this.mesh.traverse(o => { if (o.isMesh) o.material = this.burnMat; }); this.flyers = []; const s = D.wr * 0.72;
+    vehicleDetail(this.mesh, false); this.mesh.visible = true; const M = this.M, D = this.mesh.userData, S = M.scene; this.burnMat = M.wreckMat(); this.mesh.traverse(o => { if (o.isMesh) o.material = this.burnMat; }); this.flyers = []; const s = D.wr * 0.72;
     const toss = (o, up, out, r) => { S.attach(o); const a = Math.random() * 6.283; this.flyers.push({ o, wheel: o !== D.tur, q: null, vel: V(Math.cos(a) * out, up, Math.sin(a) * out), spin: V(rnd(-4, 4), rnd(-2, 2), rnd(-4, 4)), r, e: 0 }); };
     toss(D.tur, rnd(9, 12.5), rnd(2, 4.5), this.kind === 'apc' ? 0.45 : 0.4); D.wheels.forEach((w, i) => { if (i % 3 === (this.kind === 'apc' ? 1 : 0)) toss(w, rnd(5, 9), rnd(4, 8), D.wr * 0.4); else w.scale.setScalar(0.86); }); this.mesh.position.y -= s * 0.35; D.body.rotation.z += rnd(-0.05, 0.05);
     this.bits = []; for (let i = 0; i < 9; i++) { const a = Math.random() * 6.283, q = rnd(5, 13); this.bits.push({ pos: this.chest(V()), vel: V(Math.cos(a) * q, rnd(7, 16), Math.sin(a) * q), t: rnd(3, 7), e: 0 }); } this.popT = rnd(1, 2);

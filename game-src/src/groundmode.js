@@ -10,6 +10,8 @@ import { AirWar, RADIO } from './jets.js';
 import { Crew } from './crew.js';
 import { Motor, Rally, MINE } from './trucks.js';
 import { Ways } from './ways.js';
+import { FarWar } from './farwar.js';
+import { vehicleDetail } from './vehmodels.js';
 import { buildAlps, ALPS } from './alps.js';
 import { makeViewGun, poseGun, flashTex } from './viewguns.js';
 import { FX, Tracers } from './fx.js';
@@ -197,7 +199,8 @@ export class GroundMode {
   }
   vehicleLost(v) { if (this.friends.veh === v) this.friends.veh = null; if (this.cq) { this.cq.tickets[v.team] = Math.max(0, this.cq.tickets[v.team] - 3); (this.vQueue = this.vQueue || []).push({ kind: v.kind, team: v.team, mine: v.mine, at: this.time + 75 }); } }
   vehiclesUpdate(dt) {
-    this.vBudget = 1; if (!this.vehicles.length && !this.vQueue) return; this.crew.tick(dt); if (this.motor) this.motor.update(dt); for (const v of this.vehicles) v.update(dt);
+    this.vBudget = 1; if (!this.vehicles.length && !this.vQueue) return; this.crew.tick(dt); if (this.motor) this.motor.update(dt); { const C = this.camera, cd = C.getWorldDirection(_v2), dx = cd.x, dz = cd.z, z = 72 / C.fov; this.vFrame = (this.vFrame || 0) + 1; for (let i = 0; i < this.vehicles.length; i++) { const v = this.vehicles[i], x = v.pos.x - C.position.x, zz = v.pos.z - C.position.z, d2 = x * x + zz * zz; v.lag = (v.lag || 0) + dt; /* one that you cannot see moves in bigger steps */
+      const n = v === this.player.vehicle || d2 < 8100 ? 1 : v.unseen >= 4 || x * dx + zz * dz < 0 ? 4 : d2 > 40000 * z * z ? 2 : 1; if ((this.vFrame + i) % n) continue; v.update(Math.min(v.lag, 0.12)); v.lag = 0; } }
     if ((this.assignT -= dt) <= 0) { // every crew works with one squad
       this.assignT = 3; for (const v of this.vehicles) if (v.dead && v.deadT > 95 && v.pos.distanceTo(this.player.pos) > 25) { v.clear(); v.gone = true; } this.vehicles = this.vehicles.filter(v => !v.gone);
       for (const v of this.vehicles) { if (v.kind === 'truck') continue; if (v.dead || v.mine || v.boss) { if (v.sq) { v.sq.veh = null; v.sq = null; } continue; } if (v.sq && v.sq.alive().length && this.squads.includes(v.sq)) { v.sq.veh = v; continue; } let b = null, bd = 1e9; for (const q of this.squads) { if (q.team !== v.team || !q.auto || (q.veh && !q.veh.dead && q.veh !== v) || q.alive().length < 2) continue; const d = q.centroid(new THREE.Vector3()).distanceTo(v.pos) + (q.support ? 80 : 0); if (d < bd) { bd = d; b = q; } } v.sq = b; if (b) b.veh = v; }
@@ -733,9 +736,10 @@ export class GroundMode {
     this.time += dt;
     this.input.update(); this.world.budget = 2; this.tac.budget = 1;
     this.playerUpdate(dt); this.sky.position.copy(this.camera.position); this.vehiclesUpdate(dt); if (this.ways) { this.ways.tick(); this.rally.update(dt); } if (this.air) { this.air.update(dt); this.air.haze(dt); } const up = this.air && this.air.flying && this.air.alt > 25; if (!up) this.map.update(this.player.pos);
-    // soldiers far from you think and move in bigger steps
-    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); if (this.map.hider) this.map.hider.tick(this.camera.position, up); if (this.map.nearUpdate) { this.map.wind(this.time); if (this.frame % 8 === 4 && !(up && this.wasUp)) { this.camera.getWorldDirection(_v); this.map.nearUpdate(up ? _v2.set(0, 0, 1e5) : this.camera.position, _v, this.time); this.wasUp = up; } } this.frame++; if (this.warm && this.frame > 30) this.warm.visible = false; /* drawn long enough to be ready; after that it is only a black speck in the middle of the view */ const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % (d2 > 160000 ? 8 : d2 > 48400 ? 4 : d2 > 14400 ? 3 : 2) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
-    { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(130, 62 * z) : 75, (this.game.settings.quality === 'high' ? 38 : 24) * z); }
+    if (this.cq) (this.farWar || (this.farWar = new FarWar(this))).tick(dt); this.vehicleView(); const cd = this.camera.getWorldDirection(this.camDir || (this.camDir = new THREE.Vector3())), CP = this.camera.position;
+    // soldiers far from you think and move in bigger steps, and so do those behind your back unless they are after you
+    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); if (this.map.hider) this.map.hider.tick(this.camera.position, up); if (this.map.nearUpdate) { this.map.wind(this.time); if (this.frame % 8 === 4 && !(up && this.wasUp)) { this.camera.getWorldDirection(_v); this.map.nearUpdate(up ? _v2.set(0, 0, 1e5) : this.camera.position, _v, this.time); this.wasUp = up; } } this.frame++; if (this.warm && this.frame > 30) this.warm.visible = false; /* drawn long enough to be ready; after that it is only a black speck in the middle of the view */ const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % ((u.squad && u.squad.farOn) || d2 > 160000 ? 8 : d2 > 48400 ? 4 : (d2 > 14400 ? 3 : 2) + (u.gone > 1 && d2 > 8100 && u.target !== this.player ? 2 : u.squad !== this.friends && u.target !== this.player && (u.pos.x - CP.x) * cd.x + (u.pos.z - CP.z) * cd.z < 0 ? 2 : 0)) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
+    { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(130, 62 * z) : 75, (this.game.settings.quality === 'high' ? 38 : 24) * z, this, this.camera); }
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }
     this.markers = this.markers.filter(m => m.t > 0 && active(m.unit));
     // remove old bodies
@@ -769,6 +773,11 @@ export class GroundMode {
     this.drawHud(enemies);
   }
 
+  // vehicles: simple shapes far away, nothing at all behind houses and hills, shadows only close by
+  vehicleView() {
+    const C = this.camera.position, z = 72 / this.camera.fov, n = this.vehicles.length; for (let i = 0; i < n; i++) { const v = this.vehicles[i], d = v.pos.distanceTo(C), s = d < 75; if (!v.dead) vehicleDetail(v.mesh, d > (v.mesh.userData.low ? 74 : 80) * z); if (v.castS !== s) { v.castS = s; v.mesh.traverse(o => { if (o.isMesh) o.castShadow = s; }); }
+      if (d < 60 || v === this.player.vehicle || C.y - v.pos.y > 90) { v.unseen = 0; v.mesh.visible = true; continue; } if ((this.frame + i) % 6) continue; let see = false; const k = (v.gk = ((v.gk || 0) + 1) % 5), a = v.K.L * 0.46, b = v.K.W * 0.46, p = [[0, 0], [b, -a], [-b, a], [-b, -a], [b, a]]; for (const q of [k, (k + 2) % 5]) { v.out(p[q][0], p[q][1], _v2); _v2.y = v.pos.y + v.K.H * (q ? 0.8 : 1.1); if (this.los(C, _v2)) { see = true; break; } } v.unseen = see ? 0 : (v.unseen || 0) + 1; v.mesh.visible = v.unseen < 4; }
+  }
   // everybody of ours, and the enemies we can see right now
   blips() {
     const p = this.player, spotted = new Set(); for (const u of this.units) if (u.team === 0 && !u.dead && u.target && u.seen > 0) spotted.add(u.target);
@@ -778,11 +787,12 @@ export class GroundMode {
     const p = this.player, cq = this.cq; if (this.mapUi && this.mapUi.radio && (p.dead || p.downed)) this.closeMap(); if (this.mapUi) { this.mapUi.tick(); return; } if (this.air && this.air.flying) { this.air.draw(); return; }
     const moving = Math.hypot(p.vel.x, p.vel.z);
     const car = p.vehicle && !p.dead ? p.vehicle : null;
-    this.hud.set({
+    const sp = this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, hk = (car ? 1 : 0) + (p.dead ? 2 : 0) + (p.downed ? 4 : 0) + (this.ads > 0.5 ? 8 : 0) + (this.ads > 0.8 ? 16 : 0) + (car ? p.seat : ''); this.hud.quick(this.crossAt(), sp, ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360); // what moves with every picture
+    if (hk !== this.hk || (this.hudN = (this.hudN || 0) + 1) % 4 === 0) { this.hk = hk; this.hud.set({ // and what is read: ten times a second
       car: car && { hp: Math.max(0, car.hp / car.K.hp * 100), name: car.name, mag: car.K.gun.none ? '' : car.mag, gun: p.seat === 'ride' ? 'Riding' : p.seat === 'gun' ? car.K.gun.name : 'Driving', rel: car.reloadT > 0 ? 1 - car.reloadT / car.K.gun.reload : 0, seat: p.seat },
       hp: Math.round(p.hp), ammo: p.ammo, reserve: p.reserve, nades: p.nades, reload: this.reloadT > 0 ? 1 - this.reloadT / this.gun.d.reload : 0, gun: this.gun.d.name, scope: this.gun.d.scope && this.ads > 0.8 && !p.dead && !p.downed, smoke: !!this.cls.smoke,
-      rocket: !!this.gun.d.rocket, xh: this.crossAt(), spread: this.ads > 0.5 ? 0 : 14 + moving * 3 + this.recoil * 200, ads: this.ads > 0.5,
-      heading: ((-p.yaw * 180 / Math.PI) % 360 + 360) % 360, wave: this.wave, enemies, kills: this.kills,
+      rocket: !!this.gun.d.rocket, ads: this.ads > 0.5,
+      wave: this.wave, enemies, kills: this.kills,
       cq: cq ? { points: cq.points, here: active(p) ? cq.points.find(q => Math.hypot(q.x - p.pos.x, q.z - p.pos.z) < q.r) : null } : null,
       battle: cq ? { us: cq.tickets[0], them: cq.tickets[1] } : this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,
       crouch: this.crouching, dead: p.dead, supp: this.supp,
@@ -791,7 +801,7 @@ export class GroundMode {
       filling: this.supplies.near && this.supplies.t > 0 ? this.supplies.t / 0.8 : 0, hint: this.supplies.state || '',
       roster: this.friends.members.filter(u => !u.dead).map(u => ({ name: u.name, on: u === this.picked, post: !!u.post, state: u.downed ? 'down' : u.order && u.order.type === 'revive' ? 'medic' : 'ok' })),
       order: this.friends.order,
-    });
+    }); }
     const near = cq && (cq.big ? cq.points.filter(q => { const d = Math.hypot(q.x - p.pos.x, q.z - p.pos.z); return d < 260 || (d < 1300 && cq.open(0, q) && (q.owner !== 0 || q.n[1] > 0)); })  : cq.points); // on the big map only the places that matter from here
     if ((this.radT = (this.radT || 0) + 1) % 4 === 1) { const blips = this.blips().map(u => ({ dx: u.pos.x - p.pos.x, dz: u.pos.z - p.pos.z, team: u.team, v: u.vehicle })); for (const d of this.supplies.list) if (this.supplies.ours(d) && Math.hypot(d.p.x - p.pos.x, d.p.z - p.pos.z) < 100) blips.push({ dx: d.p.x - p.pos.x, dz: d.p.z - p.pos.z, team: 2 });
     this.hud.radar(blips, p.yaw, this.map, p.pos, near, cq && cq.line); } // the small map: 15 times a second is plenty

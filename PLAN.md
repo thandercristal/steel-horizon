@@ -48,3 +48,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 
 ## v1.4.1 Heat test (40): done
 - `heat.js`, Settings > "If your phone gets warm": plays both big maps by itself, leaves out one part at a time and shows milliseconds per picture. The mountain pass still runs hotter than Farm country on the phone although it draws fewer triangles, so triangles are not what to look at. Next: fix what the player's screenshot shows; if it stays hotter, drop the map.
+
+## v1.4.2 Runs cooler (41)
+- `farwar.js`: squads far from the player and unseen fight as a group with dice; they become full soldiers before he can see them.
+- Vehicles: simple shapes when far, not drawn behind houses, bigger steps when unseen (`v.unseen`; `v.gone` means "remove it", never reuse that name).
+- Far soldiers are boxes beyond about 115 m, unseen ones are not posed. Far gunshots are rendered once and played back.
+- Trees, pines and bushes have simpler far shapes. Fewer HUD changes. The phone rests between pictures; "30, coolest" frame limit.
+- Measured on a PC, 30 v 30 on Farm country: about 25% less thinking work and 25 to 45% fewer shapes. Heat itself can only be tested on the phone.

@@ -2,6 +2,7 @@
 import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
 const pct = v => Math.round(v * 100) + '%';
+const setCls = (e, v) => { if (e._c !== v) { e._c = v; e.className = v; } }, setSty = (e, k, v) => { const q = '_s' + k; if (e[q] !== v) { e[q] = v; e.style[k] = v; } }, setAt = (e, x, y) => { const t = `translate(${Math.round(x * 2) / 2}px,${Math.round(y * 2) / 2}px)`; if (e._t !== t) { e._t = t; e.style.transform = t; } }, far5 = d => d > 60 ? Math.round(d / 10) * 10 : d; // only touch the screen when something really changed
 const setText = (e, v) => { if (e._v !== v) { e._v = v; e.textContent = v; } };
 const PLACE = { town: 'town', farms: 'farmland', ridge: 'ridge', village: 'desert village', pines: 'pine forest', alpvillage: 'alpine village' };
 const TIME = { day: 'daylight', sunset: 'sunset', fog: 'fog' };
@@ -108,7 +109,7 @@ export class UI {
     el('div', 'group', box, 'Screen and sound');
     slide('Button visibility', 'btnOpacity', 0.3, 1);
     pick('Graphics', 'quality', [['low', 'Smoother'], ['high', 'Better looking']]);
-    pick('Frame limit', 'fps', [[40, '40, coolest'], [60, '60'], [120, '120, hot']]);
+    pick('Frame limit', 'fps', [[30, '30, coolest'], [40, '40'], [60, '60'], [120, '120, hot']]);
     slide('Volume', 'volume', 0, 1);
     pick('Speakers', 'mono', [[false, 'Stereo'], [true, 'Mono, one speaker']]);
     if (!this.game.mode) { el('div', 'group', box, 'If your phone gets warm'); const r = el('div', 'opt', box); el('label', '', r, 'Heat test, 2 minutes'); const b = el('div', 'seg', r), k = el('div', '', b, 'Start and put the phone down'); k.onclick = () => this.game.heatTest(() => this.settings(back)); }
@@ -333,30 +334,29 @@ export class UI {
     const radar = this.makeRadar(h, 110), pool = [], ptm = [], B = this.game.input.gb;
     return {
       set: s => {
-        K.x.style.setProperty('--s', Math.min(60, s.spread) + 'px'); K.x.style.display = (s.car ? s.car.seat !== 'gun' : s.ads || s.rocket) || s.dead || s.downed ? 'none' : '';
-        { const t = s.xh ? `translate(${s.xh[0].toFixed(1)}px,${s.xh[1].toFixed(1)}px)` : ''; if (h._xh !== t) { h._xh = t; K.x.style.transform = t; } }
-        K.strip.style.transform = `translateX(${-(s.heading + 360) * (40 / 15)}px)`;
-        const V = s.car; setText(K.ammo, V ? V.mag : s.ammo); setText(K.res, V ? '' : s.reserve); K.ammo.className = !V && s.ammo <= 6 ? 'low' : '';
+        setSty(K.x, 'display', (s.car ? s.car.seat !== 'gun' : s.ads || s.rocket) || s.dead || s.downed ? 'none' : '');
+        const V = s.car; setText(K.ammo, V ? V.mag : s.ammo); setText(K.res, V ? '' : s.reserve); setCls(K.ammo, !V && s.ammo <= 6 ? 'low' : '');
         setText(K.gun, V ? V.gun : s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); K.ros.style.display = s.scope ? 'none' : ''; } setText(K.hint, s.car || s.downed || s.dead ? '' : s.hint); B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
-        { const q = V ? V.hp : s.hp; K.hp.style.width = q + '%'; K.hpb.className = 'bar' + (q < 35 ? ' low' : '') + (V ? ' car' : ''); }
-        K.force.className = 'force' + (s.battle ? '' : ' wv');
-        if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); K.ub.style.flex = s.battle.us; K.tb.style.flex = s.battle.them; } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
+        { const q = V ? V.hp : s.hp; setSty(K.hp, 'width', Math.round(q) + '%'); setCls(K.hpb, 'bar' + (q < 35 ? ' low' : '') + (V ? ' car' : '')); }
+        setCls(K.force, 'force' + (s.battle ? '' : ' wv'));
+        if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); setSty(K.ub, 'flex', s.battle.us); setSty(K.tb, 'flex', s.battle.them); } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
         setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); B.map.e.style.display = s.cq ? '' : 'none';
         if (s.cq) { const ph = s.cq.points.map(q => `<b class="o${q.owner}${q.n[0] && q.n[1] ? ' hot' : ''}${q.free && !q.free[0] ? ' lk' : ''}">${q.id}</b>`).join(''); if (K.pts._h !== ph) { K.pts._h = ph; K.pts.innerHTML = ph; K.pts.classList.toggle('many', s.cq.points.length > 7); } }
         const q = s.cq && s.cq.here; K.cap.style.display = q && !(q.owner === 0 && q.p >= 1) ? '' : 'none'; if (q) { const n = q.n; setText(K.capt, q.free && !q.free[0] ? `${q.name} is behind their line. Take a place next to it first` : n[0] && n[1] ? (n[0] > n[1] ? `Pushing them out of ${q.name}` : n[0] < n[1] ? `Outnumbered at ${q.name}` : `Fighting over ${q.name}`) : `Taking ${q.name}`); K.capf.style.width = Math.abs(q.p) * 100 + '%'; K.capf.style.background = q.p < 0 ? 'var(--them)' : 'var(--us)'; }
         const pr = V ? V.rel : s.revProg > 0 ? s.revProg : s.reload > 0 ? s.reload : s.filling; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
-        K.vig.style.opacity = s.dead ? 0.85 : s.downed ? 0.75 : Math.max(0, (60 - s.hp) / 60) * 0.8; K.sup.style.opacity = Math.min(0.9, s.supp * 1.1);
+        { const v = s.dead ? 0.85 : s.downed ? 0.75 : Math.round(Math.max(0, (60 - s.hp) / 60) * 8) / 10, u = Math.round(Math.min(0.9, s.supp * 1.1) * 10) / 10; setSty(K.vig, 'opacity', v); setSty(K.vig, 'visibility', v ? 'visible' : 'hidden'); setSty(K.sup, 'opacity', u); setSty(K.sup, 'visibility', u ? 'visible' : 'hidden'); } // whole-screen layers: gone when not needed
         K.down.style.display = s.downed ? '' : 'none';
         if (s.downed) { setText(K.dt, 'Wounded, ' + s.bleed + ' s'); setText(K.ds, s.beingRevived ? 'You are being patched up' : 'Hold on, a squadmate is coming'); }
         const rh = s.roster.map(r => `<div class="rm ${r.state}${r.on ? ' on' : ''}${r.post ? ' post' : ''}" data-n="${r.name}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
+      quick: (xh, spread, heading) => { const s = Math.round(Math.min(60, spread)); if (h._sp !== s) { h._sp = s; K.x.style.setProperty('--s', s + 'px'); } const t = xh ? `translate(${xh[0].toFixed(1)}px,${xh[1].toFixed(1)}px)` : ''; if (h._xh !== t) { h._xh = t; K.x.style.transform = t; } setSty(K.strip, 'transform', `translateX(${Math.round(-(heading + 360) * (40 / 15) * 2) / 2}px)`); },
       show: v => { h.style.display = v ? '' : 'none'; },
       radar,
       impact: o => { K.imp.style.display = o ? '' : 'none'; if (!o) return; K.imp.style.transform = `translate(${o.x}px,${o.y}px)`; K.imp.className = 'imp' + (o.foe ? ' foe' : '') + (o.near ? ' near' : ''); setText(K.impd, o.near ? 'Too close' : o.d + ' m'); },
-      points: list => { while (ptm.length < list.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = list[i], hide = !t || t.behind || t.d < 25; m.style.display = hide ? 'none' : ''; if (hide) return; m.className = 'ptm o' + t.owner; m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.id); setText(m.lastChild, t.d + ' m'); }); },
+      points: list => { while (ptm.length < list.length) ptm.push(el('div', 'ptm', h, '<b></b><span></span>')); ptm.forEach((m, i) => { const t = list[i], hide = !t || t.behind || t.d < 25 || t.x < -60 || t.x > innerWidth + 60; setSty(m, 'display', hide ? 'none' : ''); if (hide) return; setCls(m, 'ptm o' + t.owner); setAt(m, t.x, t.y); setText(m.firstChild, t.id); setText(m.lastChild, far5(t.d) + ' m'); }); },
       markers: list => {
         while (pool.length < list.length) pool.push(el('div', 'cmk', h, '<span></span>'));
-        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind) { m.style.display = 'none'; return; } m.style.display = ''; m.style.opacity = t.a; m.className = 'cmk' + (t.order ? ' ord' : '') + (t.old ? ' old' : ''); m.style.transform = `translate(${t.x}px,${t.y}px)`; setText(m.firstChild, t.mute ? '' : (t.n ? t.n + ' ' : '') + t.d + ' m'); });
+        pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind || t.x < -60 || t.x > innerWidth + 60) { setSty(m, 'display', 'none'); return; } setSty(m, 'display', ''); setSty(m, 'opacity', Math.round(t.a * 10) / 10); setCls(m, 'cmk' + (t.order ? ' ord' : '') + (t.old ? ' old' : '')); setAt(m, t.x, t.y); setText(m.firstChild, t.mute ? '' : (t.n ? t.n + ' ' : '') + far5(t.d) + ' m'); });
       },
       remove: () => h.remove(),
     };

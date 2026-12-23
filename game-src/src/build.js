@@ -66,15 +66,21 @@ export function wallDetail(mat, scale, amt) {
   mat.customProgramCacheKey = () => 'wall' + scale + '_' + amt; return mat;
 }
 // instanced copies split into map chunks so off-screen parts are skipped. spots: [{x,y,z,s,sy,r,c}]
+// A simpler version of a shape: corners that fall into the same small cube become one, and what collapses is dropped. Keeps outline and colours, for things far away.
+export function cluster(geo, cell) {
+  const g = geo.index ? geo.toNonIndexed() : geo, p = g.attributes.position, ids = new Map(), rep = [], id = new Int32Array(p.count), P = []; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = Math.round(x / cell) + ',' + Math.round(y / cell) + ',' + Math.round(z / cell); let q = ids.get(k); if (q === undefined) { ids.set(k, q = P.length); P.push([0, 0, 0, 0]); } const a = P[q]; a[0] += x; a[1] += y; a[2] += z; a[3]++; id[i] = q; }
+  const seen = new Set(); for (let i = 0; i < p.count; i += 3) { const a = id[i], b = id[i + 1], c = id[i + 2]; if (a === b || b === c || a === c) continue; const k = [a, b, c].sort((x, y) => x - y).join(); if (seen.has(k)) continue; seen.add(k); rep.push(i, i + 1, i + 2); }
+  const o = new THREE.BufferGeometry(); for (const n in g.attributes) { const s = g.attributes[n], w = s.itemSize, d = new Float32Array(rep.length * w); rep.forEach((i, j) => { for (let q = 0; q < w; q++) d[j * w + q] = s.array[i * w + q]; }); o.setAttribute(n, new THREE.BufferAttribute(d, w, s.normalized)); } const q = o.attributes.position; rep.forEach((i, j) => { const a = P[id[i]]; q.setXYZ(j, a[0] / a[3], a[1] / a[3], a[2] / a[3]); }); o.computeVertexNormals(); return o;
+}
 // low: a simpler shape for chunks far from the eye, swapped by lodUpdate
-export function lodUpdate(groups, p, far = 120) { for (const g of groups) for (const m of g.children) { const u = m.userData; if (!u.low) continue; const s = m.boundingSphere, d = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius * 0.62, want = d > far * (u.isLow ? 0.92 : 1); if (want !== u.isLow) { u.isLow = want; m.geometry = want ? u.low : u.high; } } }
-export function chunked(geo, mat, spots, chunk = 130, shadow = true, low = null) {
+export function lodUpdate(groups, p, far = 120) { for (const g of groups) for (const m of g.children) { const u = m.userData; if (!u.low) continue; const s = m.boundingSphere, d = Math.hypot(s.center.x - p.x, s.center.z - p.z) - s.radius * 0.62; if (u.tiny) { const k = d > 250 ? 2 : d > far ? 1 : 0; if (k !== u.k) { u.k = k; m.geometry = k === 2 ? u.tiny : k ? u.low : u.high; m.castShadow = u.cast && k === 0; } continue; } const want = d > (u.far || far) * (u.isLow ? 0.92 : 1); if (want !== u.isLow) { u.isLow = want; m.geometry = want ? u.low : u.high; } } }
+export function chunked(geo, mat, spots, chunk = 130, shadow = true, low = null, tiny = null, far = 0) {
   const g = new THREE.Group(), by = new Map(), m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
   for (const o of spots) { const k = Math.floor(o.x / chunk) + ',' + Math.floor(o.z / chunk); (by.get(k) || by.set(k, []).get(k)).push(o); }
   for (const l of by.values()) {
     const im = new THREE.InstancedMesh(geo, mat, l.length);
     l.forEach((o, i) => { m.compose(p.set(o.x, o.y, o.z), q.setFromAxisAngle(up, o.r || 0), s.set(o.s, o.sy || o.s, o.s)); im.setMatrixAt(i, m); im.setColorAt(i, _c.set(o.c || 0xffffff)); o.im = im; o.i = i; });
-    im.castShadow = shadow; im.computeBoundingSphere(); if (low) im.userData = { low, high: geo, isLow: false }; im.matrixAutoUpdate = false; g.add(im);
+    im.castShadow = shadow; im.computeBoundingSphere(); if (low) im.userData = { low, high: geo, isLow: false, tiny, far, cast: shadow }; im.matrixAutoUpdate = false; g.add(im);
   }
   return g;
 }
