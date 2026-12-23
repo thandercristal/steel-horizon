@@ -10,6 +10,7 @@ import { Audio } from './audio.js';
 import { UI } from './ui.js';
 import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
+import { HeatTest } from './heat.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
 const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, invertLook: false, recoil: 1, feel: 'light', fps: 40, cooled: 1, aimHelp: true, ff: false, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
@@ -30,9 +31,9 @@ class Game {
     this.mode = null; this.paused = false;
     this.menuScene();
     addEventListener('resize', () => this.resize()); this.resize();
-    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode && !this.paused) this.pause(); if (this.audio.ctx) document.hidden ? this.audio.ctx.suspend() : this.audio.ctx.resume(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode && !this.paused && !this.testing) this.pause(); if (this.audio.ctx) document.hidden ? this.audio.ctx.suspend() : this.audio.ctx.resume(); });
     // Android back button (from the app shell)
-    window.onAndroidBack = () => { if (this.mode) { this.paused ? this.quit() : this.pause(); return true; } return false; };
+    window.onAndroidBack = () => { if (this.testing) return true; if (this.mode) { this.paused ? this.quit() : this.pause(); return true; } return false; };
     this.last = performance.now();
     this.renderer.setAnimationLoop(t => this.frame(t));
     window.__game = this; window.__ai = squadBrain; window.__mk = makeSoldier; window.__pose = poseSoldier; window.__det = soldierDetail; window.__fall = poseFall; window.__fl = flinch; window.__cf = chooseFall; window.__Bank = Bank; window.__jet = makeStrikeJet;
@@ -60,7 +61,9 @@ class Game {
     this.ui.message('', 0);
     this.applyQuality();
   }
-  start(kind) {
+  heatTest(done) { this.version = VERSION; return new HeatTest(this, done); }
+  // setup: only for the heat test, the player's own choice stays as it is
+  start(kind, setup = null) {
     this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
     try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => { }); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
     this.ui.clearMenus(); this.ui.loading(true);
@@ -68,7 +71,7 @@ class Game {
       if (this.backdrop) { this.backdrop.dispose(); this.backdrop = null; }
       if (this.mode) { this.mode.dispose(); this.mode = null; }
       this.kind = kind;
-      this.mode = kind === 'ground' ? new GroundMode(this, this.settings.groundSetup) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free', setup: this.settings.airSetup });
+      this.mode = kind === 'ground' ? new GroundMode(this, setup || this.settings.groundSetup) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free', setup: this.settings.airSetup });
       this.paused = false; this.ui.loading(false); this.resize();
       document.body.classList.add('ingame');
     }, 30);

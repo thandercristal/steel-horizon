@@ -59,7 +59,7 @@ export function buildValley(scene, hq) {
   line(ROADS[0][1], 0.22, '#d9d6c6', [3, 4]);
   g.setLineDash([]); g.strokeStyle = 'rgba(70,66,58,.35)'; g.lineWidth = 1; for (let i = 0; i <= 21; i++) { g.beginPath(); g.moveTo(px(-21 + i * 2), px(4)); g.lineTo(px(-21 + i * 2), px(23)); g.moveTo(px(-21 + i * 2), px(-25)); g.lineTo(px(-21 + i * 2), px(-4)); g.stroke(); }
   const pix = g.getImageData(0, 0, K, K).data, tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  terrain.mesh.material.dispose(); terrain.mesh.material = withDetail(new THREE.MeshLambertMaterial({ map: tex }), 0.42, 0.42); terrain.mesh.renderOrder = 5; scene.add(split(terrain.mesh, 300)); // the ground is drawn last, so nothing is painted under houses and people
+  terrain.mesh.material.dispose(); terrain.mesh.material = withDetail(new THREE.MeshLambertMaterial({ map: tex }), 0.42, 0.42); terrain.mesh.renderOrder = 5; const soil = [split(terrain.mesh, 300)]; scene.add(...soil); // the ground is drawn last, so nothing is painted under houses and people
 
   // ---------- builders ----------
   const kit = makeKit({ gy, W, cover, prints, roadD, rng, cov }), { B, roofB, near, fine, solid, shade, frame, wall, gable, door, corners, print, clash, house, barn, lowWall, prop, sandbags, car, T } = kit;
@@ -111,9 +111,11 @@ export function buildValley(scene, hq) {
   for (let i = 0; i < 150; i++) { const x = (rng() - 0.5) * 1100, z = (rng() - 0.5) * 1100; if (!inField(x, z, -2) && siteD(x, z) > 5) tree(oak, x, z, 0.8 + rng() * 0.7, pick(greens)); }
   const { shape, cyl, cone } = plantShapes();
   const leaf = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const c0 = scene.children.length;
   const lods = [chunked(shape([[0, 6, 0, 2.2, 1], [1.7, 4.4, 0.6, 1.75], [-1.5, 4.8, 1.0, 1.8], [0.2, 4.1, -1.7, 1.7], [-1, 3.6, -0.6, 1.3], [0.6, 3.5, 1.7, 1.3]], [cyl(0.2, 0.36, 3.8)]), leaf, oak, 120, true, shape([[0, 5.7, 0, 2.5], [1.5, 4.3, 0.2, 1.95], [-1.3, 4.5, 0.5, 2]], [cyl(0.2, 0.36, 3.8)]))]; scene.add(lods[0], chunked(shape([], [cyl(0.14, 0.26, 2.4), cone(1.9, 3.4, 1.5, 0.62), cone(1.5, 3, 3.5, 0.8), cone(1.05, 2.8, 5.3, 1)]), leaf, pine, 200), chunked(shape([[0, 0, 0, 1]], []), leaf, bush, 200, hq));
 
   { const q = new THREE.DodecahedronGeometry(1, 0); q.scale(1.15, 0.85, 1.05); const n = q.attributes.position.count; q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); scene.add(chunked(q, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), rock, 200)); }
+  const woods = scene.children.slice(c0); // for the heat test: what belongs to what
   const parts = kit.finish(scene, hq), leaves = new NearLeaves(scene, { oak, pine, bush }, hq);
   const nearUpdate = (p, dir, t) => { leaves.time.value = t; leaves.update(p, dir); for (const g of parts) for (const m of g.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < g.far + s.radius * 0.6; } };
 
@@ -124,5 +126,5 @@ export function buildValley(scene, hq) {
   W.buildNav();
   const ground = (x, z) => { if (roadD(x, z) < 0 || Math.abs(z - STRIP.rz) < STRIP.rw / 2) return 'road'; const c = colAt(x, z); return c[0] - c[2] < 24 ? 'road' : c[1] > c[0] - 4 ? 'grass' : 'dirt'; };
   const hider = new Hider({ gy, W }); for (const g of kit.big) for (const m of g.children) hider.mesh(m);
-  return { hider, hf, grass, leaves, ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => lodUpdate(lods, p), roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75], strip: STRIP, park: -70, airSpawn: { x: -62, z: 521, vx: 7, vz: 502 }, airAmmo: { x: -34, z: 508 } };
+  return { parts: { trees: [...woods, ...leaves.sets.map(q => q.im)], houses: [...kit.big, ...parts], ground: soil }, hider, hf, grass, leaves, ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => lodUpdate(lods, p), roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75], strip: STRIP, park: -70, airSpawn: { x: -62, z: 521, vx: 7, vz: 502 }, airAmmo: { x: -34, z: 508 } };
 }

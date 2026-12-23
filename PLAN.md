@@ -45,3 +45,6 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - `trucks.js`: 2 trucks a side (3 with many vehicles) carry squads; the player can call one and pick the destination on the map. Also the rally point.
 - `squadai.js`: formations by ground (line in woods, wedge in fields, both sides of a road, file along hedges), pace by danger, open ground crossed one half at a time, smoke when shot at.
 - Fixed: men stuck on bridge walls, squads restarting their walk, waiting behind a parked vehicle, your vehicles not turning with you (two lines of `crew.js` were commented out by accident).
+
+## v1.4.1 Heat test (40): done
+- `heat.js`, Settings > "If your phone gets warm": plays both big maps by itself, leaves out one part at a time and shows milliseconds per picture. The mountain pass still runs hotter than Farm country on the phone although it draws fewer triangles, so triangles are not what to look at. Next: fix what the player's screenshot shows; if it stays hotter, drop the map.
