@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { makeSky, addLights } from './world.js';
 import { buildVillage } from './village.js';
 import { buildValley, PLACES } from './valley.js';
+import { COUNTRY } from './country.js';
 import { makeSoldier } from './models.js';
 import { chooseFall } from './falls.js';
 import { Supplies } from './supplies.js';
@@ -91,7 +92,7 @@ export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets
 export class GroundMode {
   constructor(game, setup) {
     this.setup = Object.assign({}, GROUND_DEFAULT, setup);
-    this.war = null; if (this.setup.type === 'war') Object.assign(this.setup, { type: 'conquest', war: true, veh: Math.max(1, this.setup.veh), cmap: this.setup.cmap === 'alps' ? 'alps' : 'valley' });
+    this.war = null; if (this.setup.type === 'war') Object.assign(this.setup, { type: 'conquest', war: true, veh: Math.max(1, this.setup.veh), cmap: ['alps', 'country'].includes(this.setup.cmap) ? this.setup.cmap : 'valley' });
     if (this.setup.type === 'conquest') Object.assign(this.setup, { map: 'town', friends: this.setup.cf, enemies: this.setup.ce });
     this.game = game; this.audio = game.audio; this.input = game.input; this.time = 0;
     const hq = game.settings.quality === 'high';
@@ -105,7 +106,7 @@ export class GroundMode {
     this.sunDir = sunDir;
 
     // ----- map: a = the map, c = where on it the fighting happens
-    const big = this.setup.map !== 'village', alps = this.setup.type === 'conquest' ? this.setup.cmap === 'alps' : !!ALPS[this.setup.map], a = this.map = !big ? buildVillage(scene, hq) : alps ? buildAlps(scene, hq) : buildValley(scene, hq);
+    const big = this.setup.map !== 'village', alps = this.setup.type === 'conquest' ? this.setup.cmap === 'alps' : !!ALPS[this.setup.map], a = this.map = !big ? buildVillage(scene, hq) : alps ? buildAlps(scene, hq) : buildValley(scene, hq, this.setup.type === 'conquest' && this.setup.cmap === 'country' ? COUNTRY : undefined);
     this.c = !big ? { x: 0, z: 0, r: 105 } : alps ? ALPS[this.setup.map] || ALPS.alpvillage : PLACES[this.setup.map] || PLACES.town; if (a.viewFar) this.camera.far = a.viewFar;
     this.terrain = a.terrain; this.world = a.world; this.coverPts = a.coverPts; this.trees = a.trees; this.half = a.size / 2; this.halfZ = (a.sizeZ || a.size) / 2;
     { const f = a.fogMul && a.fogMul[this.setup.time] || a.fog; scene.fog.near *= f[0]; scene.fog.far *= f[1]; }
@@ -155,7 +156,7 @@ export class GroundMode {
   // ----- map screen: where to come in after a death, or just a look at the battle
   openMap(spawn = false) {
     if (this.mapUi) return; this.input.setLayout('none');
-    this.mapUi = this.game.ui.mapScreen({ map: this.map, front: this.cq.line, view: this.map.sizeZ !== undefined && this.map.sizeZ < this.map.size ? this.cq.view : this.air && this.cq.view > 300 ? 590 : this.air ? 560 : this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), lock: q.owner !== 0 && !this.cq.open(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], air: this.air && { x: this.map.park, z: this.map.strip.rz }, rally: this.rally && this.rally.at && { x: this.rally.at.x, z: this.rally.at.z, ok: this.rally.ok() }, tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }),
+    this.mapUi = this.game.ui.mapScreen({ map: this.map, front: this.cq.line, view: this.map.sizeZ !== undefined && this.map.sizeZ < this.map.size ? this.cq.view : this.cq.view > 600 ? this.cq.view : this.air && this.cq.view > 300 ? 590 : this.air ? 560 : this.cq.view, spawn, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: this.cq.canSpawn(0, q), lock: q.owner !== 0 && !this.cq.open(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], air: this.air && { x: this.map.park, z: this.map.strip.rz }, rally: this.rally && this.rally.at && { x: this.rally.at.x, z: this.rally.at.z, ok: this.rally.ok() }, tickets: this.cq.tickets, wait: Math.max(0, this.respawnT), me: active(this.player) ? { x: this.player.pos.x, z: this.player.pos.z, yaw: this.player.yaw } : null, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }),
       cls: { list: CLASSES, get: () => this.setup.cls, set: k => { this.setup.cls = this.game.settings.groundSetup.cls = k; this.game.saveSettings(); } },
       done: id => { if (spawn && this.respawnT > 0) return; this.closeMap(); if (spawn) this.cq.deploy(id === 'air' || id === 'rally' ? id : this.cq.points.find(q => q.id === id) || null); } });
   }
@@ -168,7 +169,7 @@ export class GroundMode {
   // in the truck: where should it go?
   openRide() {
     if (this.mapUi || !this.motor || !this.motor.mine) return; this.input.setLayout('none'); const p = this.player;
-    this.mapUi = this.game.ui.mapScreen({ map: this.map, front: this.cq.line, ride: true, view: this.map.sizeZ < this.map.size ? this.cq.view : this.cq.view > 300 ? 590 : this.cq.view, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: true, lock: q.owner !== 0 && !this.cq.open(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], tickets: this.cq.tickets, wait: 0, me: { x: p.pos.x, z: p.pos.z, yaw: p.yaw }, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }), done: to => { this.closeMap(); if (to) this.motor.send(to); } }); this.mapUi.radio = true;
+    this.mapUi = this.game.ui.mapScreen({ map: this.map, front: this.cq.line, ride: true, view: this.map.sizeZ < this.map.size ? this.cq.view : this.cq.view > 600 ? this.cq.view : this.cq.view > 300 ? 590 : this.cq.view, state: () => ({ points: this.cq.points.map(q => ({ id: q.id, name: q.name, x: q.x, z: q.z, r: q.r, owner: q.owner, p: q.p, ok: true, lock: q.owner !== 0 && !this.cq.open(0, q), fight: q.n[0] > 0 && q.n[1] > 0 })), base: this.cq.base[0], tickets: this.cq.tickets, wait: 0, me: { x: p.pos.x, z: p.pos.z, yaw: p.yaw }, units: this.blips().map(u => ({ x: u.pos.x, z: u.pos.z, team: u.team, v: u.vehicle })) }), done: to => { this.closeMap(); if (to) this.motor.send(to); } }); this.mapUi.radio = true;
   }
   closeMap() { if (!this.mapUi) return; this.mapUi.remove(); this.mapUi = null; if (!this.game.paused) this.input.setLayout(this.air && this.air.flying ? 'jet' : 'ground'); }
   spawnPlayer(at = null) {

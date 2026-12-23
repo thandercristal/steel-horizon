@@ -10,43 +10,47 @@ import { Hider } from './hider.js';
 import { makeKit, makeGrass, makeAirfield, plantShapes } from './kit.js';
 import { NearLeaves } from './leaves.js';
 import { split } from './cheapshade.js';
+import { makeFields, countryPlaces, avenues } from './country.js';
 
-const S = 1200, H2 = S / 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const SITES = [ // flat ground for buildings: center, flat radius, blend radius
-  { n: 'town', x: 0, z: 0, r: 122, b: 60 }, { n: 'west farm', x: -330, z: 160, r: 42, b: 40 }, { n: 'east farm', x: 300, z: 230, r: 42, b: 40 },
-  { n: 'hamlet', x: -270, z: -260, r: 40, b: 40 }, { n: 'outpost', x: 200, z: -290, r: 30, b: 45 }];
+const SITES0 = [ // flat ground for buildings: center, flat radius, blend radius
+  { n: 'town', x: 0, z: 0, r: 122, b: 60 }, { n: 'west farm', t: 'farm', o: 1, x: -330, z: 160, r: 42, b: 40 }, { n: 'east farm', t: 'farm', o: -1, x: 300, z: 230, r: 42, b: 40 },
+  { n: 'hamlet', t: 'hamlet', x: -270, z: -260, r: 40, b: 40 }, { n: 'outpost', t: 'outpost', x: 200, z: -290, r: 30, b: 45 }];
 // the airfield south of your base: level ground, and the runway along x
-export const STRIP = { x0: -600, x1: 600, z0: 470, z1: 600, rz: 536, rw: 34, rx: 565 };
-const stripD = (x, z, far = 0) => Math.hypot(Math.max(0, Math.abs(x) - 600 - far), Math.max(0, STRIP.z0 - z, z - STRIP.z1));
+const STRIP0 = { x0: -600, x1: 600, z0: 470, z1: 600, rz: 536, rw: 34, rx: 565 };
 export const PLACES = { town: { x: 0, z: 0, r: 135 }, farms: { x: -330, z: 160, r: 105 }, ridge: { x: 200, z: -290, r: 105 } };
-const ROADS = [ // [width, points]
+const ROADS0 = [ // [width, points]
   [6.4, [[-620, 70], [-480, 95], [-390, 95], [-300, 88], [-210, 40], [-122, 0], [122, 0], [200, -8], [290, 60], [360, 150], [470, 180], [620, 160]]],
   [5.2, [[40, 0], [40, -112], [70, -190], [150, -245], [200, -262], [290, -330], [330, -450], [350, -620]]],
   [5.2, [[-34, 0], [-34, 112], [-60, 200], [-40, 330], [-80, 440], [-60, 500]]],
   [3.6, [[-390, 95], [-345, 125], [-335, 165]]], [3.6, [[360, 150], [325, 190], [305, 225]]], [3.6, [[40, -112], [-60, -175], [-170, -205], [-262, -240], [-330, -330], [-400, -480]]]];
-const FIELDS = [ // center, size, crop
+const FIELDS0 = [ // center, size, crop
   [-215, -75, 150, 100, 'wheat'], [-430, 5, 170, 110, 'plow'], [-195, 185, 140, 130, 'barley'], [-445, 300, 170, 120, 'wheat'], [-250, 330, 160, 110, 'rape'], [165, 130, 130, 120, 'wheat'], [455, 60, 170, 110, 'rape'],
   [450, 310, 150, 140, 'plow'], [210, 375, 200, 110, 'barley'], [45, 235, 120, 120, 'pasture'], [-110, -300, 110, 110, 'plow'], [-430, -140, 150, 120, 'barley'], [-60, -120, 100, 76, 'pasture'], [330, -80, 150, 90, 'pasture'], [60, 420, 90, 110, 'wheat']];
-const WOODS = [[-440, -430, 150, 100], [430, -440, 150, 110], [90, -430, 130, 85], [500, -150, 80, 110], [-535, 190, 50, 90], [285, -215, 60, 40], [110, -300, 40, 60]];
+const WOODS0 = [[-440, -430, 150, 100], [430, -440, 150, 110], [90, -430, 130, 85], [500, -150, 80, 110], [-535, 190, 50, 90], [285, -215, 60, 40], [110, -300, 40, 60]];
 const CROP = { wheat: '#b8a066', plow: '#7a6248', barley: '#98a066', rape: '#bdb04a', pasture: '#7c8a52' };
 
-export function buildValley(scene, hq) {
+const SMALL = { S: 1200, seg: [260, 200], K: 2048, M: 512, SITES: SITES0, STRIP: STRIP0, ROADS: ROADS0, FIELDS: FIELDS0, WOODS: WOODS0, hills: [[[60, -400], [330, -230], 95, 30], [[-560, 230], [-430, 420], 90, 13]], loose: 330, lone: 150, oz: 0, fog: [1.6, 1.75] };
+
+// C: which country. Without it the 1.2 km one above, see country.js for the big one
+export function buildValley(scene, hq, C = SMALL) {
+  if (!C.FIELDS) C.FIELDS = makeFields(C); const { S, SITES, STRIP, ROADS, FIELDS, WOODS, oz } = C, H2 = S / 2, big2 = S > 1500, stripD = (x, z, far = 0) => Math.hypot(Math.max(0, Math.abs(x) - 600 - far), Math.max(0, STRIP.z0 - z, z - STRIP.z1));
   const N = makeNoise(77), rng = mulberry(11), segD = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   const roadD = (x, z) => { let m = 1e9; for (const [w, p] of ROADS) for (let i = 1; i < p.length; i++) m = Math.min(m, segD(x, z, p[i - 1], p[i]) - w / 2); return m; };
-  const big = (x, z) => 14 + N.fbm(x / 420, z / 420, 3) * 22 + 30 * Math.exp(-((segD(x, z, [60, -400], [330, -230]) / 95) ** 2)) + 13 * Math.exp(-((segD(x, z, [-560, 230], [-430, 420]) / 90) ** 2)) + smooth(480, 600, Math.max(Math.abs(x), Math.abs(z))) * 34;
+  const big = (x, z) => C.hills.reduce((h, [a, b, w, t]) => h + t * Math.exp(-((segD(x, z, a, b) / w) ** 2)), 14 + N.fbm(x / 420, z / 420, 3) * 22) + smooth(H2 - 120, H2, Math.max(Math.abs(x), Math.abs(z))) * 34;
   for (const s of SITES) s.y = big(s.x, s.z);
-  STRIP.y = big(0, 440) - 1; const hf = (x, z) => {
+  STRIP.y = big(0, STRIP.z0 - 30) - 1; const hf = (x, z) => {
     let h = big(x, z) + N.fbm(x / 70, z / 70, 3) * 3.2 * smooth(2, 26, roadD(x, z));
     for (const s of SITES) h = s.y + (h - s.y) * smooth(s.r, s.r + s.b, Math.hypot(x - s.x, z - s.z)); return STRIP.y + (h - STRIP.y) * smooth(2, 62, stripD(x, z, 1900));
   };
-  const terrain = new Terrain({ size: S, segments: hq ? 260 : 200, heightFn: hf, colorFn: c => c.setRGB(1, 1, 1) }), gy = (x, z) => terrain.height(x, z);
+  const terrain = new Terrain({ size: S, segments: C.seg[hq ? 0 : 1], heightFn: hf, colorFn: c => c.setRGB(1, 1, 1) }), gy = (x, z) => terrain.height(x, z);
   const W = new BoxWorld(S, gy), cover = [], prints = [], trees = [], cov = (x, z, h) => { const c = { p: new THREE.Vector3(x, gy(x, z), z), h, taken: null }; cover.push(c); return c; };
   const siteD = (x, z) => { let m = 1e9; for (const s of SITES) m = Math.min(m, Math.hypot(x - s.x, z - s.z) - s.r); return Math.min(m, stripD(x, z) - 1); };
 
   // ---------- ground picture: base colors, fields, roads ----------
-  const K = 2048, k = K / S, cv = document.createElement('canvas'); cv.width = cv.height = K; const g = cv.getContext('2d', { willReadFrequently: true }), px = v => (v + H2) * k;
-  { const M = 512, im = g.createImageData(M, M), t = document.createElement('canvas'); t.width = t.height = M;
+  const K = C.K, k = K / S, cv = document.createElement('canvas'); cv.width = cv.height = K; const g = cv.getContext('2d', { willReadFrequently: true }), px = v => (v + H2) * k;
+  { const M = C.M, im = g.createImageData(M, M), t = document.createElement('canvas'); t.width = t.height = M;
     for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const x = (i + 0.5) / M * S - H2, z = (j + 0.5) / M * S - H2, n = N.fbm(x / 60, z / 60, 3), sl = Math.hypot(gy(x + 3, z) - gy(x - 3, z), gy(x, z + 3) - gy(x, z - 3)) / 6, r = smooth(0.42, 0.65, sl), o = (j * M + i) * 4; let w = 0; for (const f of WOODS) w = Math.max(w, 1 - smooth(0.8, 1.15, Math.hypot((x - f[0]) / f[2], (z - f[1]) / f[3])));
       const R = 116 + n * 36, G = 121 + n * 22, B = 74 + n * 16; im.data[o] = (R + (124 - R) * r) * (1 - w * 0.32); im.data[o + 1] = (G + (116 - G) * r) * (1 - w * 0.34); im.data[o + 2] = (B + (98 - B) * r) * (1 - w * 0.2); im.data[o + 3] = 255; }
     t.getContext('2d').putImageData(im, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(t, 0, 0, K, K); }
@@ -66,7 +70,7 @@ export function buildValley(scene, hq) {
   const kit = makeKit({ gy, W, cover, prints, roadD, rng, cov }), { B, roofB, near, fine, solid, shade, frame, wall, gable, door, corners, print, clash, house, barn, lowWall, prop, sandbags, car, T } = kit;
 
   // ---------- airfield ----------
-  const airfield = () => makeAirfield(kit, { scene, y: STRIP.y, S: STRIP, solid, cov, sandbags, rng });
+  const airfield = () => makeAirfield(kit, { scene, y: STRIP.y, S: STRIP, solid, cov, sandbags, rng, oz });
 
   // ---------- town ----------
   const { pick, style } = kit;
@@ -85,11 +89,12 @@ export function buildValley(scene, hq) {
   for (const [x, z, v] of [[-22, 1.5, 1], [24, -1.5, 1], [6, -12, 0], [-8, 12, 0], [40, -24, 0], [-34, 26, 0], [-88, 0, 1], [88, -1, 1], [44, -88, 0], [-30, 90, 0]]) sandbags(x, z, v);
   prop(4, 4 + 7, 3.2, 3.2, 0.9, '#a8a294'); for (let i = 0; i < 22; i++) { const x = Math.round((rng() - 0.5) * 190), z = Math.round((rng() - 0.5) * 190); if (Math.hypot(x, z) < 105 && roadD(x, z) > 1.5) prop(x, z, 1.1, 1.1, 1.1, pick(['#7a5c38', '#86663f', '#5c6a4c'])); }
   // ---------- farms, hamlet, outpost ----------
-  for (const s of [SITES[1], SITES[2]]) { const { x, z } = s, o = s.n === 'west farm' ? 1 : -1; house(x - o * 16, z - 18, 0, 12, 8, 2, { ...style(), wall: '#c9b79a' }); barn(x + o * 18, z + 2, 0); barn(x - o * 18, z + 16, 1, 10, 14); lowWall(x - 30, z - 32, x + 30, z - 32); lowWall(x - 32, z - 30, x - 32, z + 6); lowWall(x + 32, z - 30, x + 32, z + 30); sandbags(x, z - 24, 0); sandbags(x + o * 3, z + 24, 0); car(x + o * 4, z - 8, 1, '#8c3b2c');
+  for (const s of SITES.filter(q => q.t === 'farm')) { const { x, z, o } = s; house(x - o * 16, z - 18, 0, 12, 8, 2, { ...style(), wall: '#c9b79a' }); barn(x + o * 18, z + 2, 0); barn(x - o * 18, z + 16, 1, 10, 14); lowWall(x - 30, z - 32, x + 30, z - 32); lowWall(x - 32, z - 30, x - 32, z + 6); lowWall(x + 32, z - 30, x + 32, z + 30); sandbags(x, z - 24, 0); sandbags(x + o * 3, z + 24, 0); car(x + o * 4, z - 8, 1, '#8c3b2c');
     const y = gy(x, z), q = []; for (let i = 0; i < 12; i++) q.push([Math.cos(i / 6 * Math.PI) * 2.2, -Math.sin(i / 6 * Math.PI) * 2.2]); const cx = x + o * 30, cz = z - 14; for (let i = 0; i < 12; i++) { const a = q[i], b = q[(i + 1) % 12]; B.quad([cx + a[0], y - 1, cz + a[1]], [cx + b[0], y - 1, cz + b[1]], [cx + b[0], y + 9, cz + b[1]], [cx + a[0], y + 9, cz + a[1]], '#a9adad'); B.tri([cx + a[0], y + 9, cz + a[1]], [cx + b[0], y + 9, cz + b[1]], [cx, y + 11, cz], '#8d9293'); } solid(cx - 1.9, cx + 1.9, y - 1, y + 10, cz - 1.9, cz + 1.9); }
-  for (const [x, z, f, w] of [[-284, -276, 1, 10], [-256, -278, 0, 8], [-250, -242, 3, 10], [-286, -244, 1, 8], [-268, -302, 0, 12]]) house(x, z, f, w, 8, 1 + (rng() < 0.5), style()); lowWall(-300, -290, -300, -236); lowWall(-240, -290, -240, -256); sandbags(-268, -258, 0);
-  { const con = { wall: '#8f938c', trim: '#7c807a', sh: null, base: '#7c807a', floor: '#7f827d', flat: true }; house(188, -302, 0, 8, 6, 1, con); house(214, -298, 3, 8, 6, 1, con); const y = gy(200, -290), c = '#b9bcbc'; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) B.box(200 + i - 0.09, 200 + i + 0.09, y - 1, y + 34, -290 + j - 0.09, -290 + j + 0.09, c); for (let h = 2; h < 34; h += 2.5) { B.box(199, 201, y + h, y + h + 0.09, -291.05, -290.95, h % 5 ? c : '#a8412f'); B.box(199, 201, y + h, y + h + 0.09, -289.05, -288.95, c); B.box(198.95, 199.05, y + h, y + h + 0.09, -291, -289, c); B.box(200.95, 201.05, y + h, y + h + 0.09, -291, -289, h % 5 ? c : '#a8412f'); } solid(198.9, 201.1, y - 1, y + 3, -291.1, -288.9);
-    for (const [x, z, v] of [[186, -276, 0], [198, -272, 0], [212, -277, 0], [178, -290, 1], [178, -302, 1], [226, -288, 1], [194, -314, 0], [208, -313, 0]]) sandbags(x, z, v); for (const [x, z] of [[206, -284], [193, -289], [204, -304]]) prop(x, z, 1.4, 1.4, 1.2, '#5c6a4c'); }
+  for (const s of SITES.filter(q => q.t === 'hamlet')) { const hx = s.x + 270, hz = s.z + 260; for (const [x, z, f, w] of [[-284, -276, 1, 10], [-256, -278, 0, 8], [-250, -242, 3, 10], [-286, -244, 1, 8], [-268, -302, 0, 12]]) house(x + hx, z + hz, f, w, 8, 1 + (rng() < 0.5), style()); lowWall(-300 + hx, -290 + hz, -300 + hx, -236 + hz); lowWall(-240 + hx, -290 + hz, -240 + hx, -256 + hz); sandbags(-268 + hx, -258 + hz, 0); }
+  for (const s0 of SITES.filter(q => q.t === 'outpost')) { const ox = s0.x - 200, oy = s0.z + 290, con = { wall: '#8f938c', trim: '#7c807a', sh: null, base: '#7c807a', floor: '#7f827d', flat: true }; house(188 + ox, -302 + oy, 0, 8, 6, 1, con); house(214 + ox, -298 + oy, 3, 8, 6, 1, con); const y = gy(200 + ox, -290 + oy), c = '#b9bcbc'; for (const [i, j] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) B.box(200 + i - 0.09 + ox, 200 + i + 0.09 + ox, y - 1, y + 34, -290 + j - 0.09 + oy, -290 + j + 0.09 + oy, c); for (let h = 2; h < 34; h += 2.5) { B.box(199 + ox, 201 + ox, y + h, y + h + 0.09, -291.05 + oy, -290.95 + oy, h % 5 ? c : '#a8412f'); B.box(199, 201, y + h, y + h + 0.09, -289.05, -288.95, c); B.box(198.95 + ox, 199.05 + ox, y + h, y + h + 0.09, -291 + oy, -289 + oy, c); B.box(200.95 + ox, 201.05 + ox, y + h, y + h + 0.09, -291 + oy, -289 + oy, h % 5 ? c : '#a8412f'); } solid(198.9 + ox, 201.1 + ox, y - 1, y + 3, -291.1 + oy, -288.9 + oy);
+    for (const [x, z, v] of [[186, -276, 0], [198, -272, 0], [212, -277, 0], [178, -290, 1], [178, -302, 1], [226, -288, 1], [194, -314, 0], [208, -313, 0]]) sandbags(x + ox, z + oy, v); for (const [x, z] of [[206, -284], [193, -289], [204, -304]]) prop(x + ox, z + oy, 1.4, 1.4, 1.2, '#5c6a4c'); }
+  if (big2) countryPlaces(C, { row, house, barn, lowWall, sandbags, car, prop, clash, style, pick, rng, roadD });
   // hay bales out in the cut fields
   for (const f of FIELDS) if (f[4] === 'barley' || f[4] === 'pasture') for (let i = 0; i < 7; i++) { const x = Math.round(f[0] + (rng() - 0.5) * (f[2] - 16)), z = Math.round(f[1] + (rng() - 0.5) * (f[3] - 16)); if (siteD(x, z) > 4 && roadD(x, z) > 3) prop(x, z, 1.5, 1.3, 1.25, '#b99a50'); }
 
@@ -97,19 +102,20 @@ export function buildValley(scene, hq) {
   const rock = []; const loose = (x, z) => { kit.MT = 'stone'; if (siteD(x, z) < 6 || roadD(x, z) < 3 || clash(x, z, 4, 4, 0)) return; const y = gy(x, z), t = rng();
     if (t < 0.55) { const s = 0.8 + rng() * 0.55; rock.push({ x, y: y + 0.25, z, s, sy: s * 0.95, r: rng() * 6, c: pick(['#8d897e', '#7f7c73', '#979183']) }); solid(x - s, x + s, y - 1, y + s * 1.05, z - s, z + s); for (const [i, j] of [[s + 0.7, 0], [-s - 0.7, 0], [0, s + 0.7], [0, -s - 0.7]]) cov(x + i, z + j, 1); }
     else { kit.MT = t < 0.8 ? 'wood' : 'dirt'; const v = rng() < 0.5, L = 2.4 + rng(), h = t < 0.8 ? 0.75 : 1, c = t < 0.8 ? '#6d5941' : '#7d7050', w = t < 0.8 ? 0.35 : 0.7; const q = v ? [x - w, x + w, z - L, z + L] : [x - L, x + L, z - w, z + w]; B.box(q[0], q[1], y - 0.4, y + h, q[2], q[3], c); solid(q[0], q[1], y - 1, y + Math.max(h, 0.85), q[2], q[3]); for (const s of [-1, 1]) for (const k of [-1.3, 0, 1.3]) cov(v ? x + s * (w + 0.7) : x + k, v ? z + k : z + s * (w + 0.7), 1); } };
-  for (let i = 0; i < 330; i++) loose((rng() - 0.5) * 1060, (rng() - 0.5) * 1060); for (const s of SITES.slice(1)) for (let i = 0; i < 26; i++) { const a = rng() * 6.283, r = s.r + 8 + rng() * 95; loose(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r); } for (let i = 0; i < 46; i++) { const a = rng() * 6.283, r = 128 + rng() * 80; loose(Math.cos(a) * r, Math.sin(a) * r); }
+  for (let i = 0; i < C.loose; i++) loose((rng() - 0.5) * (S - 140), (rng() - 0.5) * (S - 140)); for (const s of SITES.slice(1)) for (let i = 0; i < 26; i++) { const a = rng() * 6.283, r = s.r + 8 + rng() * 95; loose(s.x + Math.cos(a) * r, s.z + Math.sin(a) * r); } for (let i = 0; i < 46; i++) { const a = rng() * 6.283, r = 128 + rng() * 80; loose(Math.cos(a) * r, Math.sin(a) * r); }
   // ---------- hedgerows, trees ----------
   kit.MT = 'leaf';
-  const bush = [], oak = [], pine = [], veg = new Uint8Array(120 * 120), greens = ['#6b7d46', '#77874c', '#637542', '#828c52'], darks = ['#4c6446', '#465d42', '#556c4a'];
+  const bush = [], oak = [], pine = [], VN = S / 10, veg = new Uint8Array(VN * VN), greens = ['#6b7d46', '#77874c', '#637542', '#828c52'], darks = ['#4c6446', '#465d42', '#556c4a'];
   const tree = (l, x, z, s, c) => { if (siteD(x, z) < 2 && l !== oak || stripD(x, z) < 6 || roadD(x, z) < 2.2 || clash(x, z, 2, 2, 0, 1)) return; l.push({ x, y: gy(x, z) - 0.15, z, s, sy: s * (0.88 + rng() * 0.3), r: rng() * 6.3, c }); trees.push({ x, z, r: 0.34 * s }); };
   for (const [x, z, w, d] of FIELDS) for (const [ax, az, bx, bz] of [[x - w / 2, z - d / 2, x + w / 2, z - d / 2], [x - w / 2, z + d / 2, x + w / 2, z + d / 2], [x - w / 2, z - d / 2, x - w / 2, z + d / 2], [x + w / 2, z - d / 2, x + w / 2, z + d / 2]]) {
     if (rng() < 0.22) continue; const v = ax === bx, L = v ? bz - az : bx - ax, n = Math.floor(L / 4), gap = Math.floor(rng() * n), stone = rng() < 0.25; if (stone) { v ? lowWall(ax, az + 2, ax, az + L * 0.6) : lowWall(ax + 2, az, ax + L * 0.6, az); continue; }
     for (let i = 0; i < n; i++) { if (Math.abs(i - gap) < 2 || i % 11 === 5) continue; const X = v ? ax : ax + i * 4 + 2, Z = v ? az + i * 4 + 2 : az; if (roadD(X, Z) < 4 || siteD(X, Z) < 3 || clash(X, Z, 5, 5, 0)) continue; const y = gy(X, Z), h = 1.5; solid(v ? X - 0.6 : X - 2, v ? X + 0.6 : X + 2, y - 1, y + h, v ? Z - 2 : Z - 0.6, v ? Z + 2 : Z + 0.6); for (const q of [-1.2, 1.2]) cov(v ? X + q : X, v ? Z : Z + q, h); for (let j = 0; j < 4; j++) { const o = -1.6 + j * 1.05; bush.push({ x: v ? X + (rng() - 0.5) * 0.4 : X + o, y: y + 0.55, z: v ? Z + o : Z + (rng() - 0.5) * 0.4, s: 0.95 + rng() * 0.3, sy: 1 + rng() * 0.35, r: rng() * 6, c: pick(greens) }); } if (i % 4 === 1 && rng() < 0.6) tree(oak, v ? X + 1.4 : X, v ? Z : Z + 1.4, 0.9 + rng() * 0.6, pick(greens)); }
   }
-  for (const [x, z, a, b] of WOODS) { const n = Math.floor(Math.PI * a * b / (hq ? 85 : 150)); for (let i = 0; i < n; i++) { const t = rng() * 6.283, r = Math.sqrt(rng()), X = x + Math.cos(t) * r * a, Z = z + Math.sin(t) * r * b; if (Math.max(Math.abs(X), Math.abs(Z)) > 585 || inField(X, Z, -3)) continue; rng() < 0.45 ? tree(pine, X, Z, 1.1 + rng() * 0.7, pick(darks)) : tree(oak, X, Z, 0.9 + rng() * 0.6, pick(greens)); if (rng() < 0.3 && roadD(X, Z) > 3) bush.push({ x: X + 2, y: gy(X + 2, Z) + 0.25, z: Z, s: 0.6 + rng() * 0.5, r: rng() * 6, c: pick(greens) }); }
-    for (let j = 0; j < 120; j++) for (let i = 0; i < 120; i++) if (Math.hypot((i * 10 - 595 - x) / a, (j * 10 - 595 - z) / b) < 0.95) veg[j * 120 + i] = 1; }
+  for (const [x, z, a, b] of WOODS) { const n = Math.floor(Math.PI * a * b / (hq ? 85 : 150)); for (let i = 0; i < n; i++) { const t = rng() * 6.283, r = Math.sqrt(rng()), X = x + Math.cos(t) * r * a, Z = z + Math.sin(t) * r * b; if (Math.max(Math.abs(X), Math.abs(Z)) > H2 - 15 || inField(X, Z, -3)) continue; rng() < 0.45 ? tree(pine, X, Z, 1.1 + rng() * 0.7, pick(darks)) : tree(oak, X, Z, 0.9 + rng() * 0.6, pick(greens)); if (rng() < 0.3 && roadD(X, Z) > 3) bush.push({ x: X + 2, y: gy(X + 2, Z) + 0.25, z: Z, s: 0.6 + rng() * 0.5, r: rng() * 6, c: pick(greens) }); }
+    for (let j = 0; j < VN; j++) for (let i = 0; i < VN; i++) if (Math.hypot((i * 10 - H2 + 5 - x) / a, (j * 10 - H2 + 5 - z) / b) < 0.95) veg[j * VN + i] = 1; }
   for (let i = 0; i < 26; i++) { const x = (rng() - 0.5) * 220, z = (rng() - 0.5) * 220; if (Math.hypot(x, z) < 118) tree(oak, x, z, 0.8 + rng() * 0.4, pick(greens)); }
-  for (let i = 0; i < 150; i++) { const x = (rng() - 0.5) * 1100, z = (rng() - 0.5) * 1100; if (!inField(x, z, -2) && siteD(x, z) > 5) tree(oak, x, z, 0.8 + rng() * 0.7, pick(greens)); }
+  for (let i = 0; i < C.lone; i++) { const x = (rng() - 0.5) * (S - 100), z = (rng() - 0.5) * (S - 100); if (!inField(x, z, -2) && siteD(x, z) > 5) tree(oak, x, z, 0.8 + rng() * 0.7, pick(greens)); }
+  if (big2) avenues(C, rng, (x, z, s) => { if (siteD(x, z) > 2 && Math.abs(x) < H2 - 20 && Math.abs(z) < H2 - 20) tree(oak, x, z, s, pick(greens)); });
   const { shape, cyl, cone } = plantShapes();
   const leaf = new THREE.MeshLambertMaterial({ vertexColors: true });
   // far off: a pine is two cones with five sides, a bush is a box without a floor, pulled in at the top
@@ -118,18 +124,18 @@ export function buildValley(scene, hq) {
   const c0 = scene.children.length;
   const lods = [chunked(shape([[0, 6, 0, 2.2, 1], [1.7, 4.4, 0.6, 1.75], [-1.5, 4.8, 1.0, 1.8], [0.2, 4.1, -1.7, 1.7], [-1, 3.6, -0.6, 1.3], [0.6, 3.5, 1.7, 1.3]], [cyl(0.2, 0.36, 3.8)]), leaf, oak, 120, true, shape([[0, 5.7, 0, 2.5], [1.5, 4.3, 0.2, 1.95], [-1.3, 4.5, 0.5, 2]], [cyl(0.2, 0.36, 3.8)]), shape([[0, 4.9, 0, 2.95]], []))]; lods.push(chunked(shape([], [cyl(0.14, 0.26, 2.4), cone(1.9, 3.4, 1.5, 0.62), cone(1.5, 3, 3.5, 0.8), cone(1.05, 2.8, 5.3, 1)]), leaf, pine, 150, true, flatCone([[1.9, 4.2, 1.5, 0.66], [1.35, 4.3, 3.8, 0.92]]), null, 130), chunked(shape([[0, 0, 0, 1]], []), leaf, bush, 120, hq, flatBush(), null, 95)); scene.add(...lods);
 
-  { const q = new THREE.DodecahedronGeometry(1, 0); q.scale(1.15, 0.85, 1.05); const n = q.attributes.position.count; q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); scene.add(chunked(q, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), rock, 200)); }
+  let rocks; { const q = new THREE.DodecahedronGeometry(1, 0); q.scale(1.15, 0.85, 1.05); const n = q.attributes.position.count; q.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3)); rocks = chunked(q, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }), rock, big2 ? 120 : 200); scene.add(rocks); }
   const woods = scene.children.slice(c0); // for the heat test: what belongs to what
   const parts = kit.finish(scene, hq), leaves = new NearLeaves(scene, { oak, pine, bush }, hq);
-  const nearUpdate = (p, dir, t) => { leaves.time.value = t; leaves.update(p, dir); for (const g of parts) for (const m of g.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < g.far + s.radius * 0.6; } };
+  const nearUpdate = (p, dir, t) => { leaves.time.value = t; leaves.update(p, dir); if (big2) for (const m of rocks.children) { const s = m.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < 190 + s.radius; } /* a stone further off is a speck */ for (const g of parts) for (const m of g.children) { const s = m.geometry.boundingSphere; m.visible = Math.hypot(s.center.x - p.x, s.center.z - p.z) < g.far + s.radius * 0.6; } };
 
   // ---------- grass and crops around the player ----------
   const colAt = (x, z) => { const i = (clamp(Math.floor(px(z)), 0, K - 1) * K + clamp(Math.floor(px(x)), 0, K - 1)) * 4; return [pix[i], pix[i + 1], pix[i + 2]]; };
-  const { grass, update } = makeGrass(scene, { hq, gy, W, inField, colAt, half: 595, bare: (x, z, c, f) => Math.abs(z - STRIP.rz) < STRIP.rw / 2 + 0.5 || (z > 493 && z < 521 && x > -196 && x < 56) || c[0] - c[2] < 24 || (c[1] < c[0] - 4 && !(f && f[4] !== 'plow')) || (f && f[4] === 'plow') || (siteD(x, z) < 0 && c[1] < c[0]) });
+  const { grass, update } = makeGrass(scene, { hq, gy, W, inField, colAt, half: H2 - 5, bare: (x, z, c, f) => Math.abs(z - STRIP.rz) < STRIP.rw / 2 + 0.5 || (z > 493 + oz && z < 521 + oz && x > -196 && x < 56) || c[0] - c[2] < 24 || (c[1] < c[0] - 4 && !(f && f[4] !== 'plow')) || (f && f[4] === 'plow') || (siteD(x, z) < 0 && c[1] < c[0]) });
   scene.add(new THREE.AmbientLight(0xfff6e8, 0.75)); // keeps rooms readable
   W.buildNav();
   const ground = (x, z) => { if (roadD(x, z) < 0 || Math.abs(z - STRIP.rz) < STRIP.rw / 2) return 'road'; const c = colAt(x, z); return c[0] - c[2] < 24 ? 'road' : c[1] > c[0] - 4 ? 'grass' : 'dirt'; };
   const hider = new Hider({ gy, W }); for (const g of kit.big) for (const m of g.children) if (!m.userData.joined) hider.mesh(m);
   const farTrees = new FarTrees(lods); let shapes = true;
-  return { parts: { trees: [...woods, ...leaves.sets.map(q => q.im)], houses: [...kit.big, ...parts], ground: soil }, hider, hf, grass, leaves, ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => { if (lodUpdate(lods, p)) shapes = true; }, farTrees: (cam, dir, all) => { farTrees.tick(cam, dir, shapes, all); shapes = false; }, roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75], strip: STRIP, park: -70, airSpawn: { x: -62, z: 521, vx: 7, vz: 502 }, airAmmo: { x: -34, z: 508 } };
+  return { parts: { trees: [...woods, ...leaves.sets.map(q => q.im)], houses: [...kit.big, ...parts], ground: soil }, hider, hf, grass, leaves, ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => { if (lodUpdate(lods, p)) shapes = true; }, farTrees: (cam, dir, all) => { farTrees.far = all || !big2 ? 1e9 : scene.fog.far + 20; farTrees.tick(cam, dir, shapes, all); shapes = false; }, roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: VN, c: 10 }, prints, img: cv, update, fog: C.fog, strip: STRIP, park: -70, airSpawn: { x: -62, z: 521 + oz, vx: 7, vz: 502 + oz }, airAmmo: { x: -34, z: 508 + oz } };
 }

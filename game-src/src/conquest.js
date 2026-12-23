@@ -9,6 +9,8 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const CONQUEST = {
   valley: { view: 455, base: [[-30, 385], [-45, -405]], points: [['A', 'West farm', -330, 160, 36, 0], ['B', 'Hamlet', -268, -258, 36, 1], ['C', 'Town', 0, 10, 38, -1], ['D', 'East farm', 300, 230, 36, 0], ['E', 'Outpost', 200, -288, 34, 1]],
     links: ['0A', '0D', 'AB', 'AC', 'DC', 'DE', 'CB', 'CE', 'B1', 'E1'] }, // which places touch: only places next to land you hold can be taken
+  country: { view: 1165, base: [[0, 985], [-20, -1090]], points: [['A', 'South farm', -460, 600, 38, 0], ['B', 'Mill village', 440, 520, 42, 0], ['C', 'West farm', -820, 50, 38, 0], ['D', 'Town', 0, 10, 42, -1], ['E', 'Depot', 820, 90, 38, -1], ['F', 'Hamlet', -500, -540, 38, 1], ['G', 'Radio hill', 300, -600, 36, 1], ['H', 'East village', 940, -520, 42, 1], ['I', 'North farm', 620, -960, 38, 1]],
+    links: ['0A', '0B', 'AB', 'AC', 'AD', 'BD', 'BE', 'CD', 'CF', 'DF', 'DG', 'DE', 'EH', 'EG', 'FG', 'GH', 'GI', 'HI', 'F1', 'G1', 'I1'] },
   alps: { view: 625, base: [[-472, 172], [596, -120]], points: [['A', 'Sawmill', -430, -132, 38, 0], ['B', 'West bridge', -225, 95, 36, 0], ['C', 'The village', 0, 12, 38, -1], ['D', 'Castle ruin', 243, 92, 32, -1], ['E', 'Forest camp', 480, 235, 38, 1], ['F', 'Alpine farms', 405, -186, 38, 1]],
     links: ['0A', '0B', 'AB', 'AC', 'BC', 'CD', 'CF', 'DE', 'DF', 'EF', 'E1', 'F1'] },
   town: { view: 235, base: [[-25, 200], [45, -200]], points: [['A', 'West end', -80, -2, 28, -1], ['B', 'Square', 0, 10, 28, -1], ['C', 'East end', 80, 0, 28, -1]] },
@@ -42,6 +44,7 @@ export class Conquest {
   // a place for a new squad, or null: then they come a little later
   appear(team) {
     const M = this.M, e = team === 0 && M.war && M.war.entry(), L = []; if (e) L.push(() => M_place(M, e.x + rnd(-9, 9), e.z + rnd(-9, 9))); if (this.byTruck(team)) L.unshift(() => this.spot(team, null));
+    if (team === 1 && M.war && M.half > 900) { const p = M.war.stage(); if (p) return p; }
     const f = this.front(team, this.base[team]), Q = this.points.filter(q => this.canSpawn(team, q)).map(q => [flat(q.pos, f) + rnd(0, 160), q]); Q.push([flat(this.base[team], f) + rnd(0, 120), null]); Q.sort((a, b) => a[0] - b[0]); for (const [, q] of Q) L.push(() => this.spot(team, q)); for (const g of L) for (let i = 0; i < 4; i++) { const p = g(); if (this.hidden(team, p)) return p; } return null;
   }
   spot(team, q) { // q = a point, or null for the base

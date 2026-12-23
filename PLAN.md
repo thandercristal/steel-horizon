@@ -86,3 +86,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - War: when a fight is won, enemy squads near the place leave (`withdraw`, `squad.leave`) and stop fighting on the way.
 - New squads only appear where the player cannot see them, enemies at least 250 m from him and 230 m from the convoy (`hidden`, `appear` in `conquest.js`); otherwise they come a little later.
 - Next, on the player's word: a big Farm country of about 2.5 x 2.5 km.
+
+## v1.6 Big country (48)
+- `country.js`: a 2.4 km farm map with nine places 500 to 900 m apart, tree-lined roads, two villages, a depot and ten farmhouses. `buildValley(scene, hq, C)` builds either country; the 1.2 km one is unchanged (hash check).
+- Nothing beyond the fog is drawn (`far` in `joined.js`); small rocks only within 190 m.
+- War on big maps: enemies come in behind the place that is fought over (`stage`), unseen squads far away are moved to the fight while the convoy drives (`gather`). Orders prefer places about 700 m away.
+- Tested by machine: twelve long convoy routes without a stuck truck, a 17 minute war, jets.
+- Next (approved): more kinds of orders and big moments, a livelier convoy, a card after each round. Not wanted: soldiers that grow with the war.
