@@ -11,7 +11,7 @@ import { UI } from './ui.js';
 import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 import { HeatTest } from './heat.js';
-import { PowerTest } from './power.js';
+import { PowerTest, PowerLog } from './power.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
 const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, invertLook: false, recoil: 1, feel: 'light', fps: 'smart', cooled: 2, aimHelp: true, ff: false, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
@@ -33,7 +33,7 @@ class Game {
     this.audio = new Audio(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
     this.ui = new UI(root, this);
     this.input = new Input(root); this.input.applyLayout(this.settings.layouts); document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
-    this.mode = null; this.paused = false;
+    this.mode = null; this.paused = false; this.version = VERSION; this.log = new PowerLog(this);
     this.menuScene();
     addEventListener('resize', () => this.resize()); this.resize();
     document.addEventListener('visibilitychange', () => { if (document.hidden && this.mode && !this.paused && !this.testing) this.pause(); if (this.audio.ctx) document.hidden ? this.audio.ctx.suspend() : this.audio.ctx.resume(); });
@@ -101,7 +101,7 @@ class Game {
   }
   quit() {
     if (window.__updateReady && window.Android && Android.reload) { Android.reload(); return; }
-    this.ui.clearMenus(); this.mode.dispose(); this.mode = null; this.paused = false;
+    this.log.save(); this.ui.clearMenus(); this.mode.dispose(); this.mode = null; this.paused = false;
     document.body.classList.remove('ingame');
     this.menuScene();
   }
@@ -115,12 +115,13 @@ class Game {
     const gap = this.mode && this.paused ? 150 : !this.mode ? 1000 / 30 : this.settings.fps === 120 ? 0 : 1000 / (this.settings.fps === 'smart' ? (this.mode.lively === false ? 30 : 40) : this.settings.fps);
     if (gap) { if (t < this.next - 1.5) return; this.next = Math.max(t, (this.next || 0) + gap); if (this.next - t < gap * 0.5) this.next += gap; }
     let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
-    const m = this.mode;
+    const m = this.mode, c0 = performance.now();
     if (m && !this.paused) {
       const steps = dt > (m instanceof GroundMode && !(m.air && m.air.flying) ? 0.037 : 1 / 50) ? 2 : 1; // at 40 pictures a second one step of thinking is enough
       for (let i = 0; i < steps; i++) m.update(dt / steps);
       this.input.endFrame();
       if (!m.mapUi) { if (m.shadowTick) m.shadowTick(this.renderer); this.renderer.render(m.scene, m.camera); } // nothing to draw behind the big map
+      if (m instanceof GroundMode) this.log.tick(m, c0, performance.now() - c0);
     } else if (!m && this.backdrop) {
       this.backdropFly(dt);
       this.renderer.render(this.backdrop.scene, this.backdrop.camera);

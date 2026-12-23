@@ -1,5 +1,5 @@
 // Menus, settings, messages and HUDs (plain DOM over the 3D canvas). Look: see style.css. Icons: icons.js.
-import { canPower, lastPower, showPower } from './power.js';
+import { canPower, lastPower, showPower, lastLog, showLog } from './power.js';
 import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
 const pct = v => Math.round(v * 100) + '%';
@@ -114,7 +114,8 @@ export class UI {
     slide('Volume', 'volume', 0, 1);
     pick('Speakers', 'mono', [[false, 'Stereo'], [true, 'Mono, one speaker']]);
     if (!this.game.mode) { el('div', 'group', box, 'If your phone gets warm'); const r = el('div', 'opt', box); el('label', '', r, 'Heat test, 2 minutes'); const b = el('div', 'seg', r), k = el('div', '', b, 'Start and put the phone down'); k.onclick = () => this.game.heatTest(() => this.settings(back));
-      const r2 = el('div', 'opt', box); el('label', '', r2, 'Power test, 5 minutes'); const b2 = el('div', 'seg', r2), k2 = el('div', '', b2, canPower() ? 'Start and put the phone down' : 'Needs the new app'), l = lastPower(); if (canPower()) k2.onclick = () => this.game.powerTest(e => { this.settings(back); if (e) this.message(e, 5); }); if (l) { const k3 = el('div', '', b2, 'Last result'); k3.onclick = () => { this.clearMenus(); showPower(l, () => this.settings(back)); }; } }
+      const r2 = el('div', 'opt', box); el('label', '', r2, 'Power test, 9 minutes'); const b2 = el('div', 'seg', r2), k2 = el('div', '', b2, canPower() ? 'Start and put the phone down' : 'Needs the new app'), l = lastPower(); if (canPower()) k2.onclick = () => this.game.powerTest(e => { this.settings(back); if (e) this.message(e, 5); }); if (l) { const k3 = el('div', '', b2, 'Last result'); k3.onclick = () => { this.clearMenus(); showPower(l, () => this.settings(back)); }; }
+      const L = lastLog(); if (canPower()) { const r4 = el('div', 'opt', box); el('label', '', r4, 'Power while you play'); const b4 = el('div', 'seg', r4), k4 = el('div', '', b4, L ? 'Show my last battle' : 'Play a battle first'); if (L) k4.onclick = () => { this.clearMenus(); showLog(L, () => this.settings(back)); }; } }
   }
 
   help(back) {

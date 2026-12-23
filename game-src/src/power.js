@@ -9,7 +9,7 @@ function read() { const [a, v, t, plug, hz] = Android.power().split(',').map(Num
 
 export class PowerTest {
   constructor(G, done) {
-    this.G = G; this.done = done; this.stop = false; this.off = ''; this.keep = JSON.parse(JSON.stringify(G.settings.groundSetup)); G.testing = true; G.renderer.setAnimationLoop(null); this.S = window.__powerS || [10, 16]; // seconds to settle, seconds to measure
+    this.G = G; this.done = done; this.stop = false; this.off = ''; this.keep = JSON.parse(JSON.stringify(G.settings.groundSetup)); G.testing = true; G.renderer.setAnimationLoop(null); this.S = window.__powerS || [15, 30]; // seconds to settle, seconds to measure
     const h = this.h = el('pwr', document.body); this.note = el('', h, 'Starting'); const x = el('px', h, 'Stop'); x.onclick = () => { this.stop = true; }; this.hide = () => { if (document.hidden) this.stop = true; }; document.addEventListener('visibilitychange', this.hide);
     this.run().catch(e => { this.err = String(e && e.message || e); }).then(() => this.end());
   }
@@ -29,6 +29,7 @@ export class PowerTest {
     const m = this.m = G.mode, p = m.player; m.closeMap(); m.cq.deploy(null); for (let i = 0; i < 20; i++) { for (let k = 0; k < 60; k++) { p.hp = 100; m.update(1 / 30); G.input.endFrame(); } await wait(0); if (this.stop) return; }
     p.pos.set(-20, 0, 210); m.world.place(p.pos); p.pos.y = m.terrain.height(p.pos.x, p.pos.z); this.t0 = q.t; this.res = []; const [a, b] = this.S, total = STEPS.length * (a + b); let gone = 0;
     for (const [k, label] of STEPS) {
+      if (k === 'shadow' && G.settings.quality !== 'high') { gone += a + b; continue; }
       this.set(k); const n0 = this.n || 0, at = performance.now(), W = []; let hz = 0;
       while (performance.now() - at < (a + b) * 1000) { await wait(500); if (this.stop) return; const s = (performance.now() - at) / 1000, left = Math.max(0, Math.round(total - gone - s)); this.note.textContent = `${label[0].toUpperCase() + label.slice(1)}. ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left, do not touch the screen`; q = read(); if (q.plug) throw new Error('The phone was plugged in, so the test stopped'); if (s > a) { W.push(q.w); hz = q.hz; } }
       gone += a + b; W.sort((x, y) => x - y); const c = Math.floor(W.length * 0.15), mid = W.slice(c, W.length - c); this.res.push({ k, w: avg(mid), hz, t: q.t, fps: ((this.n || 0) - n0) / (a + b) });
@@ -48,6 +49,29 @@ export class PowerTest {
 export const lastPower = () => { try { return JSON.parse(localStorage.getItem(LAST)); } catch (e) { return null; } };
 export function showPower(o, done) {
   const f = v => v.toFixed(2), top = Math.max(0.1, ...Object.values(o.cut)), h = el('heat out', document.body); el('heatt', h, 'Power test, done. Take a screenshot of this');
-  el('heatr', h, `<table><tr><th>What it uses</th><th>Watts</th><th>Part of all</th></tr><tr class="all"><td>Everything, screen and phone too</td><td class="n">${f(o.all)}</td><td class="n">100%</td></tr>${ROWS.map(([k, t]) => { const v = o.cut[k]; return `<tr${t.startsWith('of') ? ' class="sub"' : ''}><td>${t}</td><td class="n">${f(v)}<i style="width:${Math.max(0, v) / top * 60}%"></i></td><td class="n">${Math.round(v / o.all * 100)}%</td></tr>`; }).join('')}<tr><td>Phone and screen with the game stopped</td><td class="n">${f(o.idle)}</td><td class="n">${Math.round(o.idle / o.all * 100)}%</td></tr></table>`);
+  el('heatr', h, `<table><tr><th>What it uses</th><th>Watts</th><th>Part of all</th></tr><tr class="all"><td>Everything, screen and phone too</td><td class="n">${f(o.all)}</td><td class="n">100%</td></tr>${ROWS.filter(([k]) => o.cut[k] !== undefined).map(([k, t]) => { const v = o.cut[k]; return `<tr${t.startsWith('of') ? ' class="sub"' : ''}><td>${t}</td><td class="n">${f(v)}<i style="width:${Math.max(0, v) / top * 60}%"></i></td><td class="n">${Math.round(v / o.all * 100)}%</td></tr>`; }).join('')}<tr><td>Phone and screen with the game stopped</td><td class="n">${f(o.idle)}</td><td class="n">${Math.round(o.idle / o.all * 100)}%</td></tr></table>`);
   el('heats', h, `Anything below ${f(Math.max(0.05, o.noise))} W may be chance. Full game: ${o.bases.map(f).join(' ')} W. Battery ${o.t0} to ${o.t1} °C. Screen ${Math.round(o.hz)} and ${Math.round(o.hz2)} Hz, ${o.fps.toFixed(0)} pictures a second, ${o.px} on ${o.scr}. ${o.v}`); const b = el('cta', h, 'Done'); b.onclick = () => { h.remove(); done && done(); };
+}
+
+// ---------- the recorder: every second of a real battle ----------
+// The battery's own meter is slow and jumpy, so single seconds mean little. Averages over minutes do.
+const LOG = 'sh-powerlog'; let touches = 0, down = 0; for (const [t, d] of [['pointerdown', 1], ['pointerup', -1], ['pointercancel', -1]]) addEventListener(t, () => { down = Math.max(0, down + d); }, true); addEventListener('pointermove', () => { touches++; }, true);
+export class PowerLog {
+  constructor(G) { this.G = G; this.m = null; }
+  // called for every picture. ms: how long our own code worked on it
+  tick(m, now, ms) {
+    if (!canPower() || this.G.testing || !m.cq) return; if (m !== this.m) { this.m = m; this.at = now; this.R = []; this.n = this.ms = this.live = this.fing = 0; touches = 0; }
+    this.n++; this.ms += ms; if (m.lively) this.live++; if (down) this.fing++; const s = (now - this.at) / 1000; if (s < 1) return; this.at = now;
+    if (s < 2) { let q; try { q = read(); } catch (e) { return; } const A = m.air && m.air.flying; this.R.push([+q.w.toFixed(3), q.t, q.plug, Math.round(this.n / s), +(this.ms / this.n).toFixed(1), +(this.fing / this.n).toFixed(2), +(this.live / this.n).toFixed(2), A ? 2 : m.player.vehicle ? 1 : 0, Math.round(touches / s), Math.round(q.hz)]); }
+    this.n = this.ms = this.live = this.fing = 0; touches = 0; if (this.R.length % 15 === 0) this.save(); if (this.R.length > 3600) this.R.shift();
+  }
+  save() { if (this.R && this.R.length >= 30) try { localStorage.setItem(LOG, JSON.stringify({ R: this.R, q: this.G.settings.quality, f: this.G.settings.fps, v: this.G.version || '' })); } catch (e) { } }
+}
+export const lastLog = () => { try { return JSON.parse(localStorage.getItem(LOG)); } catch (e) { return null; } };
+export function showLog(o, done) {
+  const f = (v, n = 2) => v === null ? '-' : v.toFixed(n), h = el('heat out tight', document.body), R = o.R.filter(r => !r[2] && r[0] > 0), col = (L, i) => L.length ? avg(L.map(r => r[i])) : null; el('heatt', h, 'Your last battle. Take a screenshot of this');
+  const row = (t, L, cls = '') => !L.length ? '' : `<tr class="${cls}"><td>${t}</td><td class="n">${L.length < 60 ? Math.round(L.length) + ' s' : (L.length / 60).toFixed(1) + ' min'}</td><td class="n">${f(col(L, 0))}</td><td class="n">${f(col(L, 3), 0)}</td><td class="n">${f(col(L, 4), 1)}</td><td class="n">${f(L.length ? L[L.length - 1][1] : null, 1)}</td></tr>`, parts = [], k = Math.max(1, Math.ceil(R.length / 60 / 4)); for (let i = 0; i < R.length; i += k * 60) { const L = R.slice(i, i + k * 60); if (L.length > 20 || !i) parts.push(row(`Minute ${Math.round(i / 60) + 1}${k > 1 ? ' to ' + (Math.round(i / 60) + k) : ''}`, L)); }
+  el('heatr', h, `<table><tr><th>When</th><th>How long</th><th>Watts</th><th>Pictures</th><th>Work, ms</th><th>°C</th></tr>${row('Whole battle', R, 'all')}${parts.join('')}${row('Finger on the screen', R.filter(r => r[5] > 0.6))}${row('No finger', R.filter(r => r[5] < 0.1))}${row('Fighting', R.filter(r => r[6] > 0.6))}${row('Calm', R.filter(r => r[6] < 0.1))}${row('In a vehicle', R.filter(r => r[7] === 1))}${row('Flying', R.filter(r => r[7] === 2))}</table>`);
+  let ch = 0; for (let i = 1; i < R.length; i++) if (Math.abs(R[i][0] - R[i - 1][0]) > 0.02) ch++; const T = o.R.length - R.length;
+  el('heats', h, `${o.q === 'high' ? 'Better looking' : 'Smoother'}, frame limit ${o.f}. Screen ${f(col(R, 9), 0)} Hz, ${f(col(R, 8), 0)} finger moves a second. Started at ${R.length ? R[0][1] : '-'} °C. Meter changed ${ch} of ${R.length} times.${T ? ' ' + T + ' s left out, on the charger.' : ''} ${o.v}`); const b = el('cta', h, 'Done'); b.onclick = () => { h.remove(); done && done(); };
 }

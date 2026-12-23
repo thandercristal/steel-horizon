@@ -217,3 +217,4 @@ body.mapopen .hud, body.mapopen .feed, body.panel .mapscr { display: none; }
 /* power test */
 .pwr { position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 14px; padding: 6px 8px 6px 14px; border-radius: 4px; color: var(--chalk); background: rgba(16,22,25,.86); font: 500 15px/1.2 var(--body); white-space: nowrap; } .pwr .px { padding: 8px 14px; border-radius: 4px; color: #182024; background: var(--chalk); font: 800 17px/1 var(--cond); }
 body.nohud .hud, body.nohud .controls, body.nohud .feed, body.nohud .msg { display: none; }
+.heat.tight .heatr td, .heat.tight .heatr th { white-space: nowrap; padding-top: 4px; padding-bottom: 4px; } .heat.tight .heatr td:first-child { width: 34%; } .heat.tight .heatr table { font-size: 14px; }

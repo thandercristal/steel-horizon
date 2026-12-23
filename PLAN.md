@@ -65,3 +65,7 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - `power.js`: plays a battle at 30 pictures a second, switches one part off at a time and reads the battery's current and voltage (`Android.power()`), so the page layer, sound and screen are counted too. `Android.hz(n)` asks for a screen refresh rate.
 - Particle buffers only send what is in use (before: about 190 KB for every picture, also with no smoke). The canvas is opaque now, so it is not mixed with the page behind it.
 - Known from the code check: the page puts several full-screen layers over the 3D picture at the phone's full sharpness. To be decided after the power test.
+
+## v1.4.5 Power recorder (44)
+- `PowerLog` in `power.js` writes down watts, temperature, pictures per second, work per picture and finger use for every second of a conquest battle; Settings shows the last battle.
+- First power test (S25+, "Smoother", 30 pictures a second, hands off): 1.75 W in all, the battery cooled from 32.2 to 31 °C. The single rows are noise: the shadow step changed nothing at that setting and still showed 0.20 W. The steps are longer now and that step is left out.
