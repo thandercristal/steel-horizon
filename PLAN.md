@@ -106,3 +106,6 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - New jet and helicopter sounds (endless loops in `jetrec.js`, JET_LOOPS), setting "Sudden loud sounds" (softer by default).
 - Israeli markings (`marks.js`): roundels on jets and helicopters, white V on the vehicles, sand grey paint.
 - Later: a real Israeli map, tunnels you can walk in.
+
+## v1.8.1 (build 51)
+- Operation got the phone hot. New "Operation power test" in Settings: same idea as the power test, with helicopters and night vision as steps of their own. Nothing in the game itself changed yet.

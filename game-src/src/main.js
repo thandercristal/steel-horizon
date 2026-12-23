@@ -66,7 +66,7 @@ class Game {
     this.ui.message('', 0);
     this.applyQuality();
   }
-  powerTest(done) { this.version = VERSION; return new PowerTest(this, done); }
+  powerTest(done, op) { this.version = VERSION; return new PowerTest(this, done, op); }
   heatTest(done) { this.version = VERSION; return new HeatTest(this, done); }
   // setup: only for the heat test, the player's own choice stays as it is
   start(kind, setup = null) {
