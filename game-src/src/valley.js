@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Terrain } from './world.js';
 import { makeNoise, mulberry } from './noise.js';
 import { BoxWorld } from './boxworld.js';
+import { FarTrees } from './joined.js';
 import { withDetail, chunked, lodUpdate } from './build.js';
 import { Hider } from './hider.js';
 import { makeKit, makeGrass, makeAirfield, plantShapes } from './kit.js';
@@ -128,6 +129,7 @@ export function buildValley(scene, hq) {
   scene.add(new THREE.AmbientLight(0xfff6e8, 0.75)); // keeps rooms readable
   W.buildNav();
   const ground = (x, z) => { if (roadD(x, z) < 0 || Math.abs(z - STRIP.rz) < STRIP.rw / 2) return 'road'; const c = colAt(x, z); return c[0] - c[2] < 24 ? 'road' : c[1] > c[0] - 4 ? 'grass' : 'dirt'; };
-  const hider = new Hider({ gy, W }); for (const g of kit.big) for (const m of g.children) hider.mesh(m);
-  return { parts: { trees: [...woods, ...leaves.sets.map(q => q.im)], houses: [...kit.big, ...parts], ground: soil }, hider, hf, grass, leaves, ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => lodUpdate(lods, p), roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75], strip: STRIP, park: -70, airSpawn: { x: -62, z: 521, vx: 7, vz: 502 }, airAmmo: { x: -34, z: 508 } };
+  const hider = new Hider({ gy, W }); for (const g of kit.big) for (const m of g.children) if (!m.userData.joined) hider.mesh(m);
+  const farTrees = new FarTrees(lods); let shapes = true;
+  return { parts: { trees: [...woods, ...leaves.sets.map(q => q.im)], houses: [...kit.big, ...parts], ground: soil }, hider, hf, grass, leaves, ground, wind: t => { leaves.time.value = t; }, nearUpdate, lod: p => { if (lodUpdate(lods, p)) shapes = true; }, farTrees: (cam, dir, all) => { farTrees.tick(cam, dir, shapes, all); shapes = false; }, roads: ROADS, size: S, terrain, world: W, coverPts: cover, trees, veg: { g: veg, n: 120, c: 10 }, prints, img: cv, update, fog: [1.6, 1.75], strip: STRIP, park: -70, airSpawn: { x: -62, z: 521, vx: 7, vz: 502 }, airAmmo: { x: -34, z: 508 } };
 }

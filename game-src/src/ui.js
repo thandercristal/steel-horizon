@@ -109,7 +109,7 @@ export class UI {
     el('div', 'group', box, 'Screen and sound');
     slide('Button visibility', 'btnOpacity', 0.3, 1);
     pick('Graphics', 'quality', [['low', 'Smoother'], ['high', 'Better looking']]);
-    pick('Frame limit', 'fps', [[30, '30, coolest'], [40, '40'], [60, '60'], [120, '120, hot']]);
+    pick('Frame limit', 'fps', [['smart', 'Smart, 30 to 40'], [30, '30, coolest'], [40, '40'], [60, '60'], [120, '120, hot']]);
     slide('Volume', 'volume', 0, 1);
     pick('Speakers', 'mono', [[false, 'Stereo'], [true, 'Mono, one speaker']]);
     if (!this.game.mode) { el('div', 'group', box, 'If your phone gets warm'); const r = el('div', 'opt', box); el('label', '', r, 'Heat test, 2 minutes'); const b = el('div', 'seg', r), k = el('div', '', b, 'Start and put the phone down'); k.onclick = () => this.game.heatTest(() => this.settings(back)); }

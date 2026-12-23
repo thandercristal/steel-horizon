@@ -55,3 +55,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - Far soldiers are boxes beyond about 115 m, unseen ones are not posed. Far gunshots are rendered once and played back.
 - Trees, pines and bushes have simpler far shapes. Fewer HUD changes. The phone rests between pictures; "30, coolest" frame limit.
 - Measured on a PC, 30 v 30 on Farm country: about 25% less thinking work and 25 to 45% fewer shapes. Heat itself can only be tested on the phone.
+
+## v1.4.3 Cooler still (42)
+- `joined.js`: houses and ground squares are drawn with one order (multi draw, with a fallback); far trees and bushes are copied into one list per shape. Pixel comparison with version 41 on Farm country: no difference.
+- The shadow picture is kept until something near the player moves (`shadowTick`); the light moves in 6 m steps; far vehicles cast only hull and turret.
+- Frame limit "Smart": 30 when calm, 40 while aiming, shooting, being shot at, in a gunner seat or flying (`lively`). It replaces a saved 30 or 40 once (`cooled: 2`).

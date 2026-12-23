@@ -13,12 +13,12 @@ import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
 import { HeatTest } from './heat.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, invertLook: false, recoil: 1, feel: 'light', fps: 40, cooled: 1, aimHelp: true, ff: false, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, invertLook: false, recoil: 1, feel: 'light', fps: 'smart', cooled: 2, aimHelp: true, ff: false, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
     this.settings = Object.assign({}, DEFAULTS);
-    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); const o = JSON.parse(localStorage.getItem('sh-settings') || '{}'); if (!o.cooled) this.settings.fps = 40; } catch (e) { } // once, after the phone got too hot
+    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); const o = JSON.parse(localStorage.getItem('sh-settings') || '{}'); if (!(o.cooled >= 2)) { if (!o.cooled || o.fps === 30 || o.fps === 40) this.settings.fps = 'smart'; this.settings.cooled = 2; } } catch (e) { } // once, after the phone got too hot
     const root = document.getElementById('app');
     this.renderer = new THREE.WebGLRenderer({ antialias: this.settings.quality === 'high', powerPreference: 'high-performance' });
     { // the phone may rest between two pictures: the next one is asked for just before it is due, not 120 times a second
@@ -108,7 +108,7 @@ class Game {
   }
   frame(t) {
     // frame limit: half the frames is half the heat on a 120 Hz screen. A paused picture hardly needs any.
-    const gap = this.mode && this.paused ? 150 : !this.mode ? 1000 / 30 : this.settings.fps === 120 ? 0 : 1000 / this.settings.fps;
+    const gap = this.mode && this.paused ? 150 : !this.mode ? 1000 / 30 : this.settings.fps === 120 ? 0 : 1000 / (this.settings.fps === 'smart' ? (this.mode.lively === false ? 30 : 40) : this.settings.fps);
     if (gap) { if (t < this.next - 1.5) return; this.next = Math.max(t, (this.next || 0) + gap); if (this.next - t < gap * 0.5) this.next += gap; }
     let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     const m = this.mode;

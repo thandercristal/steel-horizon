@@ -714,7 +714,7 @@ export class GroundMode {
     if (alive) { R.position.y -= F.pos[1] * 0.45 * hip; R.position.x -= F.pos[0] * 0.5 * hip; R.position.applyQuaternion(F.rel); R.quaternion.premultiply(F.rel); } // the gun stays on what you aim at, whatever your head is doing
     R.visible = !p.dead && !p.vehicle && !p.downed && !(this.gun.d.scope && ads > 0.8);
     // shadow camera follows the player
-    const L = this.lights.sun; L.position.copy(p.pos).addScaledVector(this.sunDir, 150); L.target.position.copy(p.pos);
+    const L = this.lights.sun; L.target.position.set(Math.round(p.pos.x / 6) * 6, Math.round(p.pos.y / 6) * 6, Math.round(p.pos.z / 6) * 6); L.position.copy(L.target.position).addScaledVector(this.sunDir, 150); /* in steps, so a finished shadow picture stays good */
     this.fx.setScale(innerHeight, cam.fov);
     this.audio.setListener(cam.position, cam.getWorldDirection(_v));
   }
@@ -738,7 +738,7 @@ export class GroundMode {
     this.playerUpdate(dt); this.sky.position.copy(this.camera.position); this.vehiclesUpdate(dt); if (this.ways) { this.ways.tick(); this.rally.update(dt); } if (this.air) { this.air.update(dt); this.air.haze(dt); } const up = this.air && this.air.flying && this.air.alt > 25; if (!up) this.map.update(this.player.pos);
     if (this.cq) (this.farWar || (this.farWar = new FarWar(this))).tick(dt); this.vehicleView(); const cd = this.camera.getWorldDirection(this.camDir || (this.camDir = new THREE.Vector3())), CP = this.camera.position;
     // soldiers far from you think and move in bigger steps, and so do those behind your back unless they are after you
-    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); if (this.map.hider) this.map.hider.tick(this.camera.position, up); if (this.map.nearUpdate) { this.map.wind(this.time); if (this.frame % 8 === 4 && !(up && this.wasUp)) { this.camera.getWorldDirection(_v); this.map.nearUpdate(up ? _v2.set(0, 0, 1e5) : this.camera.position, _v, this.time); this.wasUp = up; } } this.frame++; if (this.warm && this.frame > 30) this.warm.visible = false; /* drawn long enough to be ready; after that it is only a black speck in the middle of the view */ const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % ((u.squad && u.squad.farOn) || d2 > 160000 ? 8 : d2 > 48400 ? 4 : (d2 > 14400 ? 3 : 2) + (u.gone > 1 && d2 > 8100 && u.target !== this.player ? 2 : u.squad !== this.friends && u.target !== this.player && (u.pos.x - CP.x) * cd.x + (u.pos.z - CP.z) * cd.z < 0 ? 2 : 0)) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
+    if (this.map.lod && this.frame % 20 === 0) this.map.lod(this.camera.position); if (this.map.farTrees) this.map.farTrees(this.camera, cd, up || !!(this.air && this.air.flying)); if (this.map.hider) this.map.hider.tick(this.camera.position, up); if (this.map.nearUpdate) { this.map.wind(this.time); if (this.frame % 8 === 4 && !(up && this.wasUp)) { this.camera.getWorldDirection(_v); this.map.nearUpdate(up ? _v2.set(0, 0, 1e5) : this.camera.position, _v, this.time); this.wasUp = up; } } this.frame++; if (this.warm && this.frame > 30) this.warm.visible = false; /* drawn long enough to be ready; after that it is only a black speck in the middle of the view */ const P0 = this.player.pos; for (let i = 0; i < this.units.length; i++) { const u = this.units[i]; u.lag = (u.lag || 0) + dt; const d2 = (u.pos.x - P0.x) ** 2 + (u.pos.z - P0.z) ** 2; if (d2 < 3600 || (this.frame + i) % ((u.squad && u.squad.farOn) || d2 > 160000 ? 8 : d2 > 48400 ? 4 : (d2 > 14400 ? 3 : 2) + (u.gone > 1 && d2 > 8100 && u.target !== this.player ? 2 : u.squad !== this.friends && u.target !== this.player && (u.pos.x - CP.x) * cd.x + (u.pos.z - CP.z) * cd.z < 0 ? 2 : 0)) === 0) { squadBrain(this, u, u.lag); u.lag = 0; } }
     { const z = 72 / this.camera.fov; this.far.sync(this.units, this.camera.position, this.ads > 0.5 ? Math.max(130, 62 * z) : 75, (this.game.settings.quality === 'high' ? 38 : 24) * z, this, this.camera); }
     for (const m of this.markers) { m.t -= dt; if (active(m.unit)) m.pos.copy(m.unit.pos); }
     this.markers = this.markers.filter(m => m.t > 0 && active(m.unit));
@@ -775,7 +775,7 @@ export class GroundMode {
 
   // vehicles: simple shapes far away, nothing at all behind houses and hills, shadows only close by
   vehicleView() {
-    const C = this.camera.position, z = 72 / this.camera.fov, n = this.vehicles.length; for (let i = 0; i < n; i++) { const v = this.vehicles[i], d = v.pos.distanceTo(C), s = d < 75; if (!v.dead) vehicleDetail(v.mesh, d > (v.mesh.userData.low ? 74 : 80) * z); if (v.castS !== s) { v.castS = s; v.mesh.traverse(o => { if (o.isMesh) o.castShadow = s; }); }
+    const C = this.camera.position, z = 72 / this.camera.fov, n = this.vehicles.length; for (let i = 0; i < n; i++) { const v = this.vehicles[i], d = v.pos.distanceTo(C), s = d < 32 ? 2 : d < 75 ? 1 : 0; if (!v.dead) vehicleDetail(v.mesh, d > (v.mesh.userData.low ? 74 : 80) * z); if (v.castS !== s) { v.castS = s; const D = v.mesh.userData, a = D.body && D.body.children[0], b = D.tur && D.tur.children[0]; v.mesh.traverse(o => { if (o.isMesh) o.castShadow = s === 2 || (s === 1 && (!a || o === a || o === b)); }); /* further off only the hull and the turret */ }
       if (d < 60 || v === this.player.vehicle || C.y - v.pos.y > 90) { v.unseen = 0; v.mesh.visible = true; continue; } if ((this.frame + i) % 6) continue; let see = false; const k = (v.gk = ((v.gk || 0) + 1) % 5), a = v.K.L * 0.46, b = v.K.W * 0.46, p = [[0, 0], [b, -a], [-b, a], [-b, -a], [b, a]]; for (const q of [k, (k + 2) % 5]) { v.out(p[q][0], p[q][1], _v2); _v2.y = v.pos.y + v.K.H * (q ? 0.8 : 1.1); if (this.los(C, _v2)) { see = true; break; } } v.unseen = see ? 0 : (v.unseen || 0) + 1; v.mesh.visible = v.unseen < 4; }
   }
   // everybody of ours, and the enemies we can see right now
@@ -820,9 +820,19 @@ export class GroundMode {
     this.hud.markers(o); this.rocketMark();
   }
 
-  // shadows are redrawn every second frame: nobody sees the difference, and it halves their cost
-  shadowTick(R) { R.shadowMap.autoUpdate = false; if (this.air && this.air.flying && this.air.alt > 90) return; // from up there nobody sees them
-    if ((this.shN = (this.shN || 0) + 1) % 2 === 1) R.shadowMap.needsUpdate = true; }
+  // the shadow picture is kept until something near you moves: every second picture for what is close, more rarely for what is further off, once a second when all is still
+  shadowTick(R) {
+    R.shadowMap.autoUpdate = false; const fly = this.air && this.air.flying; if (this.map.farTrees) this.map.farTrees(this.camera, this.camera.getWorldDirection(_v2), !!fly); if (fly && this.air.alt > 90) return; // from up there nobody sees them
+    const n = this.shN = (this.shN || 0) + 1; if (n % 2 === 0) return; const T = this.lights.sun.target.position, P = this.camera.position, key = T.x + ',' + T.y + ',' + T.z; let near = fly ? 0 : 1e9;
+    if (!fly && key === this.shKey) {
+      const cd = this.camDir, see = q => { const x = q.x - P.x, z = q.z - P.z, d = x * x + z * z; if (d < near && (d < 100 || !cd || x * cd.x + z * cd.z > 0)) near = d; };
+      for (const u of this.units) if (u.mesh.visible && (u.dead ? u.deadT < 3 : u.vel.x || u.vel.z || u.target)) { const l = u.mesh.userData.lod; if (!l || l.on) see(u.pos); }
+      for (const v of this.vehicles) if (v.castS && Math.abs(v.speed) > 0.1) see(v.pos);
+    }
+    const wait = fly || key !== this.shKey || near < 400 ? 2 : near < 1e8 ? 4 : 30; if (n - (this.shAt || -99) < wait) return; this.shAt = n; this.shKey = key; R.shadowMap.needsUpdate = true;
+  }
+  // pictures per second when the limit is "smart": more while you aim, shoot or get shot at
+  get lively() { const p = this.player, B = this.input.gb; if (this.air && this.air.flying) return true; if (p.dead) return false; if (this.ads > 0.05 || B.fire.down || B.fire2.down || this.supp > 0.2 || this.hurtT < 3 || (p.vehicle && p.seat === 'gun')) this.liveT = this.time + 2.5; return this.time < (this.liveT || 0); }
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.setScale(h, this.camera.fov); }
   resume() { if (this.mapUi) this.input.setLayout('none'); else if (this.air && this.air.flying) this.air.resume(); else this.input.setLayout('ground'); }
   dispose() {

@@ -1,4 +1,5 @@
 // Cheaper drawing that looks the same: soft shadows from 5 lookups instead of 17, and big meshes cut into pieces so the parts behind you are skipped.
+import { join } from './joined.js';
 import * as THREE from 'three';
 {
   const C = THREE.ShaderChunk, s = C.shadowmap_pars_fragment, a = s.indexOf('#elif defined( SHADOWMAP_TYPE_PCF_SOFT )'), b = s.indexOf('#elif defined( SHADOWMAP_TYPE_VSM )', a);
@@ -12,5 +13,5 @@ export function split(mesh, cell) {
   const g = mesh.geometry, P = g.attributes.position.array, I = g.index ? g.index.array : null, n = I ? I.length : g.attributes.position.count, by = new Map(), out = new THREE.Group(), v = new THREE.Vector3();
   for (let i = 0; i < n; i += 3) { const a = I ? I[i] : i, b = I ? I[i + 1] : i + 1, c = I ? I[i + 2] : i + 2, k = Math.floor((P[a * 3] + P[b * 3] + P[c * 3]) / 3 / cell) * 1000 + Math.floor((P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3 / cell); let l = by.get(k); if (!l) by.set(k, l = []); l.push(a, b, c); }
   for (const l of by.values()) { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(l), 1)); const x = new THREE.Box3(); for (const i of l) x.expandByPoint(v.fromArray(P, i * 3)); q.boundingBox = x; q.boundingSphere = x.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(q, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.renderOrder = mesh.renderOrder; m.matrixAutoUpdate = false; out.add(m); }
-  return out;
+  return join(out);
 }
