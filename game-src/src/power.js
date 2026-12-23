@@ -1,0 +1,53 @@
+// Power test. Plays a real battle at 30 pictures a second and switches one thing off at a time, while the app reads how much power the battery gives away.
+// This counts everything: the picture, the page with the buttons on top of it, the sound, the thinking and the screen itself. Needs app version 2 (Android.power).
+const el = (c, p, t = '') => { const e = document.createElement('div'); e.className = c; e.innerHTML = t; p.appendChild(e); return e; }, wait = ms => new Promise(r => setTimeout(r, ms)), avg = a => a.reduce((x, y) => x + y, 0) / (a.length || 1);
+const LAST = 'sh-power', STEPS = [['base', 'the full game'], ['draw', 'without the 3D picture'], ['hud', 'without buttons and text'], ['sound', 'without sound'], ['base', 'the full game'], ['think', 'with everybody standing still'], ['half', 'with half the sharpness'], ['shadow', 'without shadows'], ['base', 'the full game'], ['hz', 'with the screen at 60 Hz'], ['idle', 'with everything stopped'], ['base', 'the full game']];
+const ROWS = [['draw', '3D picture, all of it'], ['half', 'of that: sharpness'], ['shadow', 'of that: shadows'], ['hud', 'Buttons, map and text'], ['sound', 'Sound'], ['think', 'Soldiers thinking'], ['hz', 'Screen at 120 instead of 60 Hz'], ['idle', 'The whole game together']];
+export const canPower = () => !!(window.Android && Android.power);
+// "microamps,millivolts,tenths of a degree,plugged in,screen hz"
+function read() { const [a, v, t, plug, hz] = Android.power().split(',').map(Number), mA = Math.abs(a) > 20000 ? Math.abs(a) / 1000 : Math.abs(a); return { w: mA * v / 1e6, a, t: t / 10, plug, hz }; }
+
+export class PowerTest {
+  constructor(G, done) {
+    this.G = G; this.done = done; this.stop = false; this.off = ''; this.keep = JSON.parse(JSON.stringify(G.settings.groundSetup)); G.testing = true; G.renderer.setAnimationLoop(null); this.S = window.__powerS || [10, 16]; // seconds to settle, seconds to measure
+    const h = this.h = el('pwr', document.body); this.note = el('', h, 'Starting'); const x = el('px', h, 'Stop'); x.onclick = () => { this.stop = true; }; this.hide = () => { if (document.hidden) this.stop = true; }; document.addEventListener('visibilitychange', this.hide);
+    this.run().catch(e => { this.err = String(e && e.message || e); }).then(() => this.end());
+  }
+  frame(t) {
+    const G = this.G, gap = 1000 / 30; if (t < G.next - 1.5) return; G.next = Math.max(t, (G.next || 0) + gap); if (G.next - t < gap * 0.5) G.next += gap; const m = this.m, p = m.player; this.n = (this.n || 0) + 1;
+    p.hp = 100; p.dead = p.downed = false; m.supp = 0; const k = this.n / 30; p.yaw = Math.sin(k * 0.25) * 0.9; p.pitch = 0; // looking slowly from side to side
+    if (this.off !== 'think') { m.update(1 / 30); G.input.endFrame(); } if (this.off !== 'draw') { if (this.off !== 'shadow') m.shadowTick(G.renderer); G.renderer.render(m.scene, m.camera); } G.ui.tick(1 / 30);
+  }
+  set(k) {
+    const G = this.G, R = G.renderer, A = G.audio.ctx; this.off = k; document.body.classList.toggle('nohud', k === 'hud'); if (A) k === 'sound' || k === 'idle' ? A.suspend() : A.resume();
+    const hq = G.settings.quality === 'high', r = Math.min(devicePixelRatio || 1, hq ? 1.4 : 1) * (k === 'half' ? 0.5 : 1); if (Math.abs(R.getPixelRatio() - r) > 0.01) R.setPixelRatio(r); if (hq) { R.shadowMap.autoUpdate = false; const L = this.m.lights.sun; if (L.castShadow !== (k !== 'shadow')) { L.castShadow = k !== 'shadow'; this.m.shKey = ''; } }
+    if (Android.hz) Android.hz(k === 'hz' ? 60 : 0); G.next = 0; R.setAnimationLoop(k === 'idle' ? null : t => this.frame(t));
+  }
+  async run() {
+    const G = this.G; let q = read(); if (!q.a) throw new Error('This phone does not tell how much power it uses'); if (q.plug) throw new Error('Take the phone off the charger first');
+    this.note.textContent = 'Loading the battle'; G.start('ground', { type: 'conquest', cmap: 'valley', cf: 30, ce: 30, ct: 900, veh: 2, jets: 2, skill: 'normal', time: 'sunset', cls: 'gunner' }); const old = G.mode; G.mode = null; if (old) old.dispose(); while (!G.mode || !G.mode.started) { await wait(40); if (this.stop) return; } G.renderer.setAnimationLoop(null);
+    const m = this.m = G.mode, p = m.player; m.closeMap(); m.cq.deploy(null); for (let i = 0; i < 20; i++) { for (let k = 0; k < 60; k++) { p.hp = 100; m.update(1 / 30); G.input.endFrame(); } await wait(0); if (this.stop) return; }
+    p.pos.set(-20, 0, 210); m.world.place(p.pos); p.pos.y = m.terrain.height(p.pos.x, p.pos.z); this.t0 = q.t; this.res = []; const [a, b] = this.S, total = STEPS.length * (a + b); let gone = 0;
+    for (const [k, label] of STEPS) {
+      this.set(k); const n0 = this.n || 0, at = performance.now(), W = []; let hz = 0;
+      while (performance.now() - at < (a + b) * 1000) { await wait(500); if (this.stop) return; const s = (performance.now() - at) / 1000, left = Math.max(0, Math.round(total - gone - s)); this.note.textContent = `${label[0].toUpperCase() + label.slice(1)}. ${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')} left, do not touch the screen`; q = read(); if (q.plug) throw new Error('The phone was plugged in, so the test stopped'); if (s > a) { W.push(q.w); hz = q.hz; } }
+      gone += a + b; W.sort((x, y) => x - y); const c = Math.floor(W.length * 0.15), mid = W.slice(c, W.length - c); this.res.push({ k, w: avg(mid), hz, t: q.t, fps: ((this.n || 0) - n0) / (a + b) });
+    }
+    this.ok = true;
+  }
+  end() {
+    const G = this.G; document.removeEventListener('visibilitychange', this.hide); G.renderer.setAnimationLoop(null); try { if (this.m) this.set(''); if (window.Android && Android.hz) Android.hz(0); } catch (e) { } G.renderer.setAnimationLoop(null); document.body.classList.remove('nohud', 'ingame'); G.settings.groundSetup = this.keep; if (G.mode) { G.mode.dispose(); G.mode = null; } G.testing = false; G.applyQuality(); G.next = 0; G.last = performance.now(); this.h.remove(); G.menuScene(); G.renderer.setAnimationLoop(t => G.frame(t));
+    if (this.ok) { const out = this.report(); try { localStorage.setItem(LAST, JSON.stringify(out)); } catch (e) { } showPower(out, () => this.done(null)); } else this.done(this.err || null);
+  }
+  // every step against the full game just before and just after it, so a phone that warms up on the way does not matter
+  report() {
+    const R = this.res, base = R.map((r, i) => r.k === 'base' ? i : -1).filter(i => i >= 0), at = i => { const a = base.filter(b => b < i).pop(), b = base.find(q => q > i); return R[a].w + (R[b].w - R[a].w) * (i - a) / (b - a); }, all = avg(base.map(i => R[i].w)), cut = {}; R.forEach((r, i) => { if (r.k !== 'base') cut[r.k] = at(i) - r.w; });
+    const b = base.map(i => R[i].w), g = this.G.renderer.getContext(); return { all, cut, idle: R.find(r => r.k === 'idle').w, bases: b, noise: Math.max(...b.slice(1).map((v, i) => Math.abs(v - b[i]))) / 2, t0: this.t0, t1: R[R.length - 1].t, hz: R[0].hz, hz2: R.find(r => r.k === 'hz').hz, fps: R[0].fps, px: g.drawingBufferWidth + ' x ' + g.drawingBufferHeight, scr: Math.round(innerWidth * devicePixelRatio) + ' x ' + Math.round(innerHeight * devicePixelRatio), v: this.G.version || '' };
+  }
+}
+export const lastPower = () => { try { return JSON.parse(localStorage.getItem(LAST)); } catch (e) { return null; } };
+export function showPower(o, done) {
+  const f = v => v.toFixed(2), top = Math.max(0.1, ...Object.values(o.cut)), h = el('heat out', document.body); el('heatt', h, 'Power test, done. Take a screenshot of this');
+  el('heatr', h, `<table><tr><th>What it uses</th><th>Watts</th><th>Part of all</th></tr><tr class="all"><td>Everything, screen and phone too</td><td class="n">${f(o.all)}</td><td class="n">100%</td></tr>${ROWS.map(([k, t]) => { const v = o.cut[k]; return `<tr${t.startsWith('of') ? ' class="sub"' : ''}><td>${t}</td><td class="n">${f(v)}<i style="width:${Math.max(0, v) / top * 60}%"></i></td><td class="n">${Math.round(v / o.all * 100)}%</td></tr>`; }).join('')}<tr><td>Phone and screen with the game stopped</td><td class="n">${f(o.idle)}</td><td class="n">${Math.round(o.idle / o.all * 100)}%</td></tr></table>`);
+  el('heats', h, `Anything below ${f(Math.max(0.05, o.noise))} W may be chance. Full game: ${o.bases.map(f).join(' ')} W. Battery ${o.t0} to ${o.t1} °C. Screen ${Math.round(o.hz)} and ${Math.round(o.hz2)} Hz, ${o.fps.toFixed(0)} pictures a second, ${o.px} on ${o.scr}. ${o.v}`); const b = el('cta', h, 'Done'); b.onclick = () => { h.remove(); done && done(); };
+}

@@ -60,3 +60,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - `joined.js`: houses and ground squares are drawn with one order (multi draw, with a fallback); far trees and bushes are copied into one list per shape. Pixel comparison with version 41 on Farm country: no difference.
 - The shadow picture is kept until something near the player moves (`shadowTick`); the light moves in 6 m steps; far vehicles cast only hull and turret.
 - Frame limit "Smart": 30 when calm, 40 while aiming, shooting, being shot at, in a gunner seat or flying (`lively`). It replaces a saved 30 or 40 once (`cooled: 2`).
+
+## v1.4.4 Power test (43), needs the new app (shell 2)
+- `power.js`: plays a battle at 30 pictures a second, switches one part off at a time and reads the battery's current and voltage (`Android.power()`), so the page layer, sound and screen are counted too. `Android.hz(n)` asks for a screen refresh rate.
+- Particle buffers only send what is in use (before: about 190 KB for every picture, also with no smoke). The canvas is opaque now, so it is not mixed with the page behind it.
+- Known from the code check: the page puts several full-screen layers over the 3D picture at the phone's full sharpness. To be decided after the power test.

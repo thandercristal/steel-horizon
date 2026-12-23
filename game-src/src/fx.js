@@ -59,7 +59,7 @@ class ParticleSystem {
       i++;
     }
     const g = this.points.geometry; g.setDrawRange(0, this.n);
-    g.attributes.seed.needsUpdate = g.attributes.position.needsUpdate = g.attributes.color.needsUpdate = g.attributes.size.needsUpdate = true;
+    this.points.visible = this.n > 0; if (this.n) for (const k of ['seed', 'position', 'color', 'size']) { const a = g.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, this.n * a.itemSize); a.needsUpdate = true; } // only what is really there goes to the graphics chip
   }
   copy(a, b) {
     for (let k = 0; k < 3; k++) { this.pos[b * 3 + k] = this.pos[a * 3 + k]; this.vel[b * 3 + k] = this.vel[a * 3 + k]; this.rgb[b * 3 + k] = this.rgb[a * 3 + k]; }

@@ -3,10 +3,13 @@ package com.steelhorizon.game;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.hardware.Sensor;
 import android.hardware.SensorEvent;
 import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -163,7 +166,19 @@ public class MainActivity extends Activity implements SensorEventListener {
             if (v != null) v.vibrate(VibrationEffect.createOneShot(Math.max(5, Math.min(ms, 400)), VibrationEffect.DEFAULT_AMPLITUDE));
         }
         @JavascriptInterface public void reload() { ui.post(MainActivity.this::reloadGame); }
-        @JavascriptInterface public int shellVersion() { return 1; }
+        @JavascriptInterface public int shellVersion() { return 2; }
+        /** For the power test: "current,millivolts,tenths of a degree,plugged in,screen hz". */
+        @SuppressWarnings("deprecation")
+        @JavascriptInterface public String power() {
+            BatteryManager bm = (BatteryManager) getSystemService(Context.BATTERY_SERVICE);
+            int now = bm == null ? 0 : bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW);
+            if (now == Integer.MIN_VALUE) now = 0;
+            Intent i = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            int mv = i == null ? 0 : i.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 0), t = i == null ? 0 : i.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 0), plug = i == null ? 0 : i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0);
+            return now + "," + mv + "," + t + "," + (plug != 0 ? 1 : 0) + "," + getWindowManager().getDefaultDisplay().getRefreshRate();
+        }
+        /** How often the screen should refresh. 0: let the phone choose. */
+        @JavascriptInterface public void hz(int n) { ui.post(() -> { WindowManager.LayoutParams p = getWindow().getAttributes(); p.preferredRefreshRate = n; getWindow().setAttributes(p); }); }
     }
 
     @Override public void onSensorChanged(SensorEvent e) { gx = e.values[0]; gy = e.values[1]; gz = e.values[2]; }
