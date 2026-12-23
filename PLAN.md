@@ -69,3 +69,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 ## v1.4.5 Power recorder (44)
 - `PowerLog` in `power.js` writes down watts, temperature, pictures per second, work per picture and finger use for every second of a conquest battle; Settings shows the last battle.
 - First power test (S25+, "Smoother", 30 pictures a second, hands off): 1.75 W in all, the battery cooled from 32.2 to 31 °C. The single rows are noise: the shadow step changed nothing at that setting and still showed 0.20 W. The steps are longer now and that step is left out.
+
+## v1.4.6 Cooler fingers (45)
+- First recorded battle (S25+, version 44, Smoother, smart, cold room): 2.66 W, battery 26 to 34.1 °C in 13 minutes. Finger on the screen 2.88 W, no finger 1.87 W.
+- Cause found: joystick and dragged buttons were moved on every finger event, so the whole page was put on the screen again between the game's pictures (59 instead of 30 a second in the test, more on a 120 Hz screen). `later`/`flush` in `input.js` now show them with the next picture.
+- No CSS transitions or blinking animations in the battle HUD any more (each kept the screen refreshing); crosshair, joystick and ammunition have layers of their own.

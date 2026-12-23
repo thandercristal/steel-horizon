@@ -2,6 +2,10 @@
 import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
 
+// What a finger moves on the screen is only shown together with the next game picture. Shown at once, every finger move made the phone put the whole screen together again.
+const later = new Map(), show = (e, t) => later.set(e, t), now = (e, t) => { later.delete(e); e.style.transform = t; };
+const flush = () => { if (later.size) { for (const [e, t] of later) e.style.transform = t; later.clear(); } };
+
 class Stick {
   constructor(parent, zoneCls) {
     this.zone = el('div', 'zone ' + zoneCls, parent);
@@ -18,7 +22,7 @@ class Stick {
       this.base.classList.add('active'); this.move(e);
     });
     z.addEventListener('pointermove', e => { if (e.pointerId === this.id) this.move(e); });
-    const end = e => { if (e.pointerId !== this.id) return; this.id = null; this.x = this.y = 0; this.knob.style.transform = ''; this.base.classList.remove('active'); this.base.style.left = ''; this.base.style.top = ''; };
+    const end = e => { if (e.pointerId !== this.id) return; this.id = null; this.x = this.y = 0; now(this.knob, ''); this.base.classList.remove('active'); this.base.style.left = ''; this.base.style.top = ''; };
     z.addEventListener('pointerup', end); z.addEventListener('pointercancel', end);
   }
   move(e) {
@@ -26,7 +30,7 @@ class Stick {
     const d = Math.hypot(dx, dy);
     if (d > this.r) { dx *= this.r / d; dy *= this.r / d; }
     this.x = dx / this.r; this.y = dy / this.r;
-    const k = 1 / (this.scale || 1); this.knob.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+    const k = 1 / (this.scale || 1); show(this.knob, `translate(${dx * k}px, ${dy * k}px)`);
   }
 }
 
@@ -41,9 +45,9 @@ class Button {
       look.dx += ev.clientX - this.px; look.dy += ev.clientY - this.py; this.px = ev.clientX; this.py = ev.clientY;
       // the button leans toward the finger so you can feel the drag
       const dx = ev.clientX - this.sx, dy = ev.clientY - this.sy, d = Math.hypot(dx, dy) || 1, k = Math.min(d, 34) / d;
-      this.e.style.transform = `translate(${dx * k}px, ${dy * k}px)`;
+      show(this.e, `translate(${dx * k}px, ${dy * k}px)`);
     });
-    const up = ev => { if (ev.pointerId !== this.id) return; this.down = false; this.id = null; this.e.classList.remove('on'); if (look) this.e.style.transform = ''; };
+    const up = ev => { if (ev.pointerId !== this.id) return; this.down = false; this.id = null; this.e.classList.remove('on'); if (look) now(this.e, ''); };
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) this.e.addEventListener(n, up);
   }
   icon(n) { if (this._i !== n) { this._i = n; const v = this.e.querySelector('svg'); if (v) v.outerHTML = ICON[n]; } }
@@ -149,7 +153,7 @@ export class Input {
   setLayout(name) {
     this.mode = name;
     // let go of everything, so nothing stays held through a pause
-    for (const set of [this.jb, this.gb]) for (const k in set) { const b = set[k]; b.down = b.pressed = false; b.id = null; b.e.classList.remove('on'); b.e.style.transform = ''; }
+    for (const set of [this.jb, this.gb]) for (const k in set) { const b = set[k]; b.down = b.pressed = false; b.id = null; b.e.classList.remove('on'); now(b.e, ''); }
     this.look.dx = this.look.dy = 0;
     for (const k in this.layouts) this.layouts[k].style.display = k === name ? 'block' : 'none';
     this.layouts.jet.classList.toggle('tiltmode', this.useTilt);
@@ -185,5 +189,5 @@ export class Input {
   }
   key(c) { return this.keys.has(c); }
   consumeLook() { const l = { dx: this.look.dx, dy: this.look.dy }; this.look.dx = this.look.dy = 0; return l; }
-  endFrame() { for (const set of [this.jb, this.gb]) for (const k in set) set[k].pressed = false; }
+  endFrame() { flush(); for (const set of [this.jb, this.gb]) for (const k in set) set[k].pressed = false; }
 }

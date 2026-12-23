@@ -292,6 +292,7 @@ export class UI {
     const at = (e, o) => { e.style.display = o.behind ? 'none' : ''; e.style.transform = `translate(${o.x}px,${o.y}px)`; };
     return {
       set: s => {
+        h.classList.toggle('bl', performance.now() % 400 < 200); // blinking by hand, in step with the game's pictures
         setText(K.speed, s.speed); setText(K.alt, s.alt); setText(K.hdg, String(s.hdg).padStart(3, '0')); setText(K.g, s.g + ' G');
         B.gun.count(s.ammo); B.msl.count(s.msl); B.flr.count(s.flr); if (war) B.bomb.count(s.bomb);
         setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); setText(K.ban, s.wave ? 'Wave ' + s.wave : s.left > 0 ? s.left + (s.left === 1 ? ' bandit left' : ' bandits left') : s.info || '');
@@ -337,6 +338,7 @@ export class UI {
     const radar = this.makeRadar(h, 110), pool = [], ptm = [], B = this.game.input.gb;
     return {
       set: s => {
+        h.classList.toggle('bl', performance.now() % 900 < 450);
         setSty(K.x, 'display', (s.car ? s.car.seat !== 'gun' : s.ads || s.rocket) || s.dead || s.downed ? 'none' : '');
         const V = s.car; setText(K.ammo, V ? V.mag : s.ammo); setText(K.res, V ? '' : s.reserve); setCls(K.ammo, !V && s.ammo <= 6 ? 'low' : '');
         setText(K.gun, V ? V.gun : s.gun); K.scope.style.display = s.scope ? '' : 'none'; if (h._sc !== s.scope) { h._sc = s.scope; h.classList.toggle('scoped', !!s.scope); K.ros.style.display = s.scope ? 'none' : ''; } setText(K.hint, s.car || s.downed || s.dead ? '' : s.hint); B.nade.count(s.nades); B.nade.icon(s.smoke ? 'smoke' : 'nade'); B.crouch.icon(s.crouch ? 'stand' : 'crouch'); B.ads.e.classList.toggle('cur', s.ads);
