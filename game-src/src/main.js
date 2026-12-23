@@ -19,7 +19,7 @@ const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: 
 class Game {
   constructor() {
     this.settings = Object.assign({}, DEFAULTS);
-    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); const o = JSON.parse(localStorage.getItem('sh-settings') || '{}'); if (!(o.cooled >= 2)) { if (!o.cooled || o.fps === 30 || o.fps === 40) this.settings.fps = 'smart'; this.settings.cooled = 2; } } catch (e) { } // once, after the phone got too hot
+    try { Object.assign(this.settings, JSON.parse(localStorage.getItem('sh-settings') || '{}')); const o = JSON.parse(localStorage.getItem('sh-settings') || '{}'); if (!(o.cooled >= 2)) { if (!o.cooled || o.fps === 30 || o.fps === 40) this.settings.fps = 'smart'; this.settings.cooled = 2; } if (!o.war) { this.settings.war = 1; this.settings.groundSetup = Object.assign({}, this.settings.groundSetup, { type: 'war', cmap: this.settings.groundSetup.cmap === 'alps' ? 'alps' : 'valley', veh: Math.max(1, this.settings.groundSetup.veh ?? 1) }); } } catch (e) { } // once, after the phone got too hot
     const root = document.getElementById('app');
     { // a picture without see-through parts: the phone need not mix it with the page behind it
       const canvas = document.createElement('canvas'), o = { alpha: false, depth: true, stencil: false, antialias: this.settings.quality === 'high' }, context = canvas.getContext('webgl2', o);

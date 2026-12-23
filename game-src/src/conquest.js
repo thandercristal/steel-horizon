@@ -29,20 +29,20 @@ export class Conquest {
   flags() { for (const q of this.points) { q.cloth.material.color.set(q.p > 0.02 ? 0x3b86dd : q.p < -0.02 ? 0xd0402e : 0xe6e6df); q.cloth.position.y = 1.6 + Math.abs(q.p) * 5.5; } }
   held(team) { return this.points.filter(q => q.owner === team).length; }
   // the nearest place that has to be taken
-  front(team, pos) { let b = this.base[1 - team], bd = 1e9; for (const q of this.points) if (q.owner !== team && this.open(team, q)) { const d = flat(q.pos, pos); if (d < bd) { bd = d; b = q.pos; } } return b; }
+  front(team, pos) { if (this.M.war && this.M.war.front()) return this.M.war.front(); let b = this.base[1 - team], bd = 1e9; for (const q of this.points) if (q.owner !== team && this.open(team, q)) { const d = flat(q.pos, pos); if (d < bd) { bd = d; b = q.pos; } } return b; }
   near(team, pos, r) { const M = this.M; let n = 0; for (const u of M.units) if (u.team === team && active(u) && flat(u.pos, pos) < r) n++; if (team === 0 && active(M.player) && !(M.player.vehicle && M.player.vehicle.jet) && flat(M.player.pos, pos) < r) n++; return n; }
 
   // ---------- where people come in ----------
-  canSpawn(team, q) { return q.owner === team && this.near(1 - team, q.pos, q.r + 12) === 0; }
+  canSpawn(team, q) { return q.owner === team && !(this.M.war && this.M.war.shut(team, q)) && this.near(1 - team, q.pos, q.r + 12) === 0; }
   spot(team, q) { // q = a point, or null for the base
     const b = this.base[team]; if (!q) return M_place(this.M, b.x + rnd(-10, 10), b.z + rnd(-10, 10)); const d = flat(b, q.pos) || 1, a = Math.atan2(b.x - q.x, b.z - q.z) + rnd(-0.7, 0.7), r = Math.min(q.r + 8, d); return M_place(this.M, q.x + Math.sin(a) * r, q.z + Math.cos(a) * r);
   }
   pickSpawn(team) { let best = null, bs = flat(this.base[team], this.front(team, this.base[team])) + rnd(0, 120); for (const q of this.points) if (this.canSpawn(team, q)) { const s = flat(q.pos, this.front(team, q.pos)) + rnd(0, 160); if (s < bs) { bs = s; best = q; } } return best; }
   squads(team, n) { // new squads, each from its own spawn
-    const M = this.M; while (n > 0) { const k = Math.min(4, n); n -= k; M.spawnForce(team, k, this.byTruck(team) ? this.spot(team, null) : this.spot(team, this.pickSpawn(team))); }
+    const M = this.M; while (n > 0) { const k = Math.min(4, n); n -= k; const e = team === 0 && M.war && M.war.entry(), near = e && (M.player.dead || flat(e, M.player.pos) > 45); M.spawnForce(team, k, near ? M_place(M, e.x + rnd(-7, 7), e.z + rnd(-7, 7)) : this.byTruck(team) ? this.spot(team, null) : this.spot(team, this.pickSpawn(team))); }
   }
   // a truck stands ready at the base and the fight is far: this squad starts there and is driven
-  byTruck(team) { const M = this.M; if (!M.motor || flat(this.base[team], this.front(team, this.base[team])) < 230) return false; const v = M.motor.ready(team); if (!v || (this.took || (this.took = new Map())).get(v) > M.time) return false; this.took.set(v, M.time + 75); return true; }
+  byTruck(team) { const M = this.M; if (!M.motor || M.war || flat(this.base[team], this.front(team, this.base[team])) < 230) return false; const v = M.motor.ready(team); if (!v || (this.took || (this.took = new Map())).get(v) > M.time) return false; this.took.set(v, M.time + 75); return true; }
   start() { const M = this.M, S = M.setup; this.squads(0, S.friends - M.alphaSize); this.squads(1, S.enemies); }
 
   // ---------- which point should this squad go for ----------
@@ -54,19 +54,19 @@ export class Conquest {
       if (this.big) { if (mine) s += this.open(1 - t, q) ? 260 : 1200; if (M.squads.some(o => o.team !== t && o.pt === q)) s -= 130; if (!M.player.dead && flat(q.pos, M.player.pos) < 520) s -= 190; } // on the big map both sides look for the fight, more so where you are
       if (mine) s += foes ? -60 : this.near(1 - t, q.pos, 130) ? 90 : 300; else if (q.n[t]) s -= 40; if (s < bs) { bs = s; best = q; }
     }
-    sq.pt = best; sq.took = false; sq.objT = 200; const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * best.r * 0.55; sq.obj = M.world.place(V(best.x + Math.cos(a) * r, 0, best.z + Math.sin(a) * r)); sq.house = null;
+    { const w = M.war && M.war.target(sq); if (w) best = w; } sq.pt = best; sq.took = false; sq.objT = M.war ? 60 : 200; const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * best.r * 0.55; sq.obj = M.world.place(V(best.x + Math.cos(a) * r, 0, best.z + Math.sin(a) * r)); sq.house = null;
     if (Math.random() < 0.5) { const l = M.world.houses.filter(h => flat(h.mid, best.pos) < best.r - 5 && h.win.length > 3 && !M.squads.some(o => o !== sq && o.house === h)); if (l.length) { const h = l[Math.floor(Math.random() * l.length)]; sq.house = h; sq.garT = rnd(40, 80); sq.obj = M.world.place(V(h.mid.x, 0, h.mid.z)); } }
   }
 
   onDeath(u) { this.tickets[u.team] = Math.max(0, this.tickets[u.team] - 1); this.lost[u.team]++; }
 
   update(dt) {
-    const M = this.M, S = M.setup, T = this.tickets, ui = M.game.ui; this.line.update(dt);
+    const M = this.M, S = M.setup, T = this.tickets, ui = M.game.ui; this.line.update(dt); if (M.war) M.war.update(dt);
     // capturing: more people = faster, up to four
     if ((this.capT -= dt) <= 0) {
       this.capT = 0.25;
       for (const q of this.points) {
-        q.n[0] = this.near(0, q.pos, q.r); q.n[1] = this.near(1, q.pos, q.r); const d = clamp(q.n[0] - q.n[1], -4, 4), was = q.p, own = q.owner; q.free = [this.open(0, q), this.open(1, q)]; if (!d || !q.free[d > 0 ? 0 : 1]) continue;
+        q.n[0] = this.near(0, q.pos, q.r); q.n[1] = this.near(1, q.pos, q.r); const d = clamp(q.n[0] - q.n[1], -4, 4), was = q.p, own = q.owner; q.free = M.war ? [M.war.can(q), M.war.can(q)] : [this.open(0, q), this.open(1, q)]; if (!d || !q.free[d > 0 ? 0 : 1]) continue;
         q.p = clamp(q.p + Math.sign(d) * (0.025 + 0.022 * Math.abs(d)) * 0.25 * (q.n[0] && q.n[1] ? 0.5 : 1), -1, 1);
         if ((was > 0 && q.p <= 0) || (was < 0 && q.p >= 0)) { if (q.owner >= 0) { ui.killfeed(q.owner === 0 ? `We are losing ${q.name}` : `${q.name} is up for grabs`); q.owner = -1; } }
         if (Math.abs(q.p) >= 1 && own !== (q.p > 0 ? 0 : 1)) { q.owner = q.p > 0 ? 0 : 1; ui.message(q.owner === 0 ? `${q.name} is ours` : `The enemy took ${q.name}`, 2.6, q.owner === 0 ? 'good' : 'bad'); if (M.map3d) M.map3d.dirty = true; }
@@ -74,7 +74,7 @@ export class Conquest {
       this.flags();
     }
     // holding more points than the other side wears him down
-    if ((this.bleedT -= dt) <= 0) { this.bleedT = 5; const e = this.held(0) - this.held(1), d = this.big ? Math.sign(e) * Math.max(0, Math.abs(e) - 1) : e; if (d) { const t = d > 0 ? 1 : 0; T[t] = Math.max(0, T[t] - Math.min(2, Math.abs(d))); } }
+    if (!M.war && (this.bleedT -= dt) <= 0) { this.bleedT = 5; const e = this.held(0) - this.held(1), d = this.big ? Math.sign(e) * Math.max(0, Math.abs(e) - 1) : e; if (d) { const t = d > 0 ? 1 : 0; T[t] = Math.max(0, T[t] - Math.min(2, Math.abs(d))); } }
     // fresh troops
     if ((this.reinT -= dt) <= 0) {
       this.reinT = 5; M.squads = M.squads.filter(q => q === M.friends || q.members.some(u => !u.dead)); M.friends.members = M.friends.members.filter(u => !u.dead);
@@ -86,12 +86,13 @@ export class Conquest {
   }
   fillAlpha(pos) {
     const M = this.M, k = M.alphaSize - M.friends.members.filter(u => !u.dead).length; if (k <= 0) return; let q = null, bd = flat(this.base[0], pos); for (const o of this.points) if (this.canSpawn(0, o)) { const d = flat(o.pos, pos); if (d < bd) { bd = d; q = o; } }
-    const at = this.spot(0, q); for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-4, 4), 0, at.z + rnd(-4, 4)), 0.7);
+    const e = M.war && M.war.entry(), at = e && flat(e, pos) < bd && flat(e, pos) > 35 ? e : this.spot(0, q); for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-4, 4), 0, at.z + rnd(-4, 4)), 0.7);
   }
   // you come in at q (null = base), and your squad with you
   deploy(q) {
     const M = this.M, p = M.player, A = M.map.airSpawn, at = q === 'rally' && M.rally && M.rally.ok() ? M_place(M, M.rally.at.x + rnd(-3, 3), M.rally.at.z + rnd(-3, 3)) : q === 'air' ? M_place(M, A.x + rnd(-3, 3), A.z) : this.spot(0, q && q.pos && this.canSpawn(0, q) ? q : null); M.spawnPlayer(at); const f = this.front(0, p.pos); p.yaw = Math.atan2(p.pos.x - f.x, p.pos.z - f.z);
     for (const u of M.friends.alive()) if (flat(u.pos, p.pos) > 70) { M.world.place(u.pos.set(at.x + rnd(-6, 6), 0, at.z + rnd(-6, 6))); u.pos.y = M.terrain.height(u.pos.x, u.pos.z); if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = u.route = null; }
+    if (M.war && M.war.ph === 'fight' && flat(p.pos, M.war.op.q.pos) > 260 && M.motor && !M.motor.mine) M.motor.call(); // too far to walk
     const k = M.alphaSize - M.friends.members.filter(u => !u.dead).length; for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-6, 6), 0, at.z + rnd(-6, 6)), 0.7); this.alphaT = 0;
     for (const v of M.vehicles) if (v.mine && !v.dead && !v.boss && (M.crew.mode === 'follow' || (this.big && M.crew.mode === 'wait' && flat(v.pos, p.pos) > 500)) && flat(v.pos, p.pos) > 60 && M.vnav) { const k = v.kind === 'apc' ? -1 : 1, f = q === 'air' ? { x: A.vx + 8 * k, z: A.vz } : M.vnav.pos(M.vnav.free(V(at.x + 10 * k * Math.cos(p.yaw), 0, at.z - 10 * k * Math.sin(p.yaw)))); v.pos.set(f.x, 0, f.z); v.yaw = q === 'air' ? 0 : p.yaw; v.speed = 0; v.path = null; v.goal = null; v.place(1); } // both your vehicles come along, one on each side. On the big map they also stand ready where you come in, because the base can be 2 km away
   }

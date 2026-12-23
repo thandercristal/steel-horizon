@@ -1,4 +1,5 @@
 // Menus, settings, messages and HUDs (plain DOM over the 3D canvas). Look: see style.css. Icons: icons.js.
+import { savedWar } from './war.js';
 import { canPower, lastPower, showPower, lastLog, showLog } from './power.js';
 import { ICON } from './icons.js';
 const el = (tag, cls, parent, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html !== undefined) e.innerHTML = html; (parent || document.body).appendChild(e); return e; };
@@ -28,7 +29,7 @@ export class UI {
     const S = this.game.settings, g = S.groundSetup, a = S.airSetup, p = this.plate();
     el('div', 'title', p, 'Steel<br>Horizon');
     const mode = (name, desc, fn) => { el('div', 'mode', p, `<b>${name}</b><span>${desc}</span>`).onclick = fn; };
-    mode('Ground battle', g.type === 'conquest' ? `Conquest, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${g.cmap === 'town' ? 'town' : g.cmap === 'alps' ? 'mountain pass' : 'farm country'}` : `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
+    const w = savedWar(); mode('Ground battle', g.type === 'war' ? `War, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${w ? `${w.cmap === 'alps' ? 'mountain pass' : 'farm country'}, round ${w.round}` : g.cmap === 'alps' ? 'mountain pass' : 'farm country'}` : g.type === 'conquest' ? `Conquest, ${(g.cf ?? 19) + 1} against ${g.ce ?? 20}, ${g.cmap === 'town' ? 'town' : g.cmap === 'alps' ? 'mountain pass' : 'farm country'}` : `${g.friends + 1} against ${g.enemies}, ${PLACE[g.map] || PLACE.town}, ${TIME[g.time]}${g.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('ground'));
     mode('Air battle', `${a.wingmen + 1} against ${a.enemies}${a.type === 'waves' ? ', endless waves' : ''}`, () => this.setup('air'));
     mode('Free flight', 'Take off and go anywhere', () => this.game.start('free'));
     const l = el('div', 'links', p), home = () => this.mainMenu();
@@ -48,20 +49,21 @@ export class UI {
     const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { veh: 1, jets: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground';
     const p = this.plate('wide'); this.menu.classList.add(kind);
     this.head(p, ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
-    const box = el('div', 'opts', p), field = el('div', 'field', this.menu);
-    el('div', 'cta start', this.menu, 'Start battle').onclick = () => G.start(kind);
+    const box = el('div', 'opts', p), field = el('div', 'field', this.menu), go = el('div', 'cta start', this.menu, 'Start battle'), old = ground ? savedWar() : null, more = old ? el('div', 'cta again', this.menu, `Continue the war, round ${old.round}`) : null; go.onclick = () => G.start(kind);
+    if (more) more.onclick = () => G.start(kind, Object.assign({}, old.setup, { cls: S.cls, time: S.time, resume: old }));
+    const cta = () => { const w = ground && S.type === 'war'; if (w && S.veh < 1) S.veh = 1; if (w && S.cmap === 'town') S.cmap = 'valley'; go.textContent = w ? 'Start a new war' : 'Start battle'; go.classList.toggle('quiet', !!more && w); if (more) more.style.display = w ? '' : 'none'; };
     const ranks = (n, extra, me) => { let h = ''; const ic = ground ? ICON.soldier : ICON.jet; for (let i = 0; i < n; i++) h += `<i class="${me && i === n - 1 ? 'me' : ''}">${ic}</i>`; for (let i = 0; i < extra; i++) h += `<i class="res0">${ic}</i>`; return h; };
     const army = (cls, n, res, who) => `<div class="army ${cls}"><b>${n}<small>${who}${res ? `, ${res} in reserve` : ''}</small></b><div class="ranks">${ranks(n, Math.min(res, ground ? 48 - n : 0), cls === 'us')}</div></div>`;
     const draw = () => {
-      if (ground && S.type === 'conquest') { field.innerHTML = army('them', S.ce, 0, `enemies, ${S.ct} strength`) + army('us', S.cf + 1, 0, `with you, ${S.ct} strength`); return; }
+      if (ground && (S.type === 'conquest' || S.type === 'war')) { field.innerHTML = army('them', S.ce, 0, `enemies, ${S.ct} strength`) + army('us', S.cf + 1, 0, `with you, ${S.ct} strength`); return; }
       const us = (ground ? S.friends : S.wingmen), k = ground && S.type === 'battle' ? S.tickets : 0;
       field.innerHTML = army('them', S.enemies, S.enemies * k, S.type === 'waves' ? 'in the first waves' : 'enemies') + army('us', us + 1, us * k, us ? 'with you' : 'just you');
     };
-    const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type' || k === 'map'; S[k] = v; G.saveSettings(); if (t) fill(); draw(); });
+    const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type' || k === 'map'; S[k] = v; G.saveSettings(); if (t) { cta(); fill(); } draw(); });
     const fill = () => {
       box.innerHTML = '';
-      const cq = ground && S.type === 'conquest'; if (ground) row('Battle type', 'type', [['conquest', 'Conquest'], ['battle', 'One battle'], ['waves', 'Waves']]);
-      if (cq) { row('Where', 'cmap', [['alps', 'Mountain pass'], ['valley', 'Farm country'], ['town', 'Town']]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
+      const war = ground && S.type === 'war', cq = war || (ground && S.type === 'conquest'); if (ground) row('Battle type', 'type', [['war', 'War'], ['conquest', 'Conquest'], ['battle', 'One battle'], ['waves', 'Waves']]);
+      if (cq) { row('Where', 'cmap', [['alps', 'Mountain pass'], ['valley', 'Farm country'], ...(war ? [] : [['town', 'Town']])]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
       if (ground && !cq) row('Where', 'map', [['town', 'Town'], ['farms', 'Farms'], ['ridge', 'Ridge'], ['pines', 'Forest'], ['alpvillage', 'Alps'], ['village', 'Desert']]);
       if (!ground) row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
       if (cq) { /* rows above */ } else if (ground) {
@@ -73,12 +75,12 @@ export class UI {
         row('Enemy jets', 'enemies', [[1, '1'], [2, '2'], [3, '3'], [5, '5'], [8, '8']]);
       }
       if (ground) row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]);
-      if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Vehicles', 'veh', [[0, 'None'], [1, 'Some'], [2, 'Many']]);
+      if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Vehicles', 'veh', [...(war ? [] : [[0, 'None']]), [1, 'Some'], [2, 'Many']]);
       if (ground && S.type !== 'waves' && (cq || S.map !== 'village')) row('Jets', 'jets', [[0, 'None'], [3, 'On call'], [1, 'Some'], [2, 'Many']]);
       row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
       if (ground) row('Conditions', 'time', [['day', 'Day'], ['sunset', 'Sunset'], ['fog', 'Fog']]);
     };
-    fill(); draw();
+    fill(); draw(); cta();
   }
 
   endScreen(won, stats, again, change, quit) {
@@ -129,10 +131,11 @@ export class UI {
       <h3>Classes</h3><p>Rifleman: rifle and three grenades, good at everything. Gunner: a machine gun with 100 rounds, steady when you crouch, slow on his feet. Medic: patches people up fast, heals faster, throws smoke. Marksman: scoped rifle for far targets, one hit in the chest is almost enough. Rocketeer: seven rockets for windows and groups. You choose in the battle setup, and in Conquest every time you go back in.</p>
       <h3>Your squad</h3>${li('follow', 'Follow you.')}${li('hold', 'Stay and defend where you are standing.')}${li('move', 'Go to the spot you are aiming at.')}${li('smoke', 'Two or three of them throw smoke where you are aiming. Ready again after 25 seconds.')}<p>To send one man only, tap his name at the top, aim, and tap Move. He takes cover there and stays. Tap his name and Follow to get him back.</p>${li('revive', 'Hold next to a wounded squadmate to patch him up. If you go down, one of them comes for you.')}
       <h3>Ammunition</h3><p>Stand next to the ammunition boxes or one of your vehicles to fill up bullets, rockets and grenades. There are boxes at your base and at every point you hold: the yellow dots on the small map. Stay away from burning wrecks, the fire hurts. Once it is out they make good cover.</p>
+      <h3>War</h3><p>You lead one squad in a big war. Your commander gives one order at a time, shown at the top: take a place, or hold it. After the fight the trucks come. Get on the one marked Truck and drive to the next place in a convoy, or stay and help guard the place you just took. In the truck you can ride and shoot, or tap Drive.</p><p>The front moves with every fight. A failed attack brings the enemy to you. It ends when one side holds everything or has no strength left. The war is saved before every fight: leave whenever you like, and tap Continue the war next time.</p>
       <h3>Conquest</h3><p>Stand near a flag to take the point. More soldiers there take it faster, and nobody can take it while both sides are equally strong. The numbers at the top are each army's strength: every loss costs 1, and the side with fewer points keeps losing more. At 0 it is over.</p><p>On the map, blue land is yours and red land is theirs. The front line between them moves every time a place changes hands. Only places next to your own land can be taken; faded ones are still behind their line.</p><p>Tap the small round map to open the big one. After you die, choose where to go back in: the base, or any point of yours with no enemies near it.</p><h3>Trucks and rally point</h3><p>Trucks bring squads to the front. To call one for you and your squad, tap the vehicle button and Call a truck. Get in, pick a place on the map, and your squad climbs on after you. If somebody shoots at it, everybody jumps out.</p><p>Your squad leaves a rally point by itself when you are near the fight and far from your own places. You can go back in there after you die, until enemies find it.</p>
       <h3>Jets</h3><p>Two jets stand on the runway beside your base. In Conquest you can go in right there: choose Airfield. Walk up, tap Get in, push the throttle all the way up and pull up gently when you are fast.</p>${li('bomb', 'Drop a bomb. The circle on the ground shows where it lands, and turns red over enemies.')}${li('gun', 'Cannon. The cross shows where it hits.')}${li('msl', 'Missile, for jets and vehicles. Keep one in the ring until it is locked.')}${li('flr', 'Flares, when a missile is after you.')}${li('cam', 'Change between the view from behind and from the seat.')}<p>Watch out for low flying near enemy vehicles, they shoot at you. To rearm and repair, land on the runway and stop. Eject any time and float down into the battle.</p>
       ${li('radio', 'Radio: call in a jet. Tap the spot on the map, drag to turn its direction, then choose bombs or a gun run. It arrives in about 20 seconds. Your own men are safe, you are not. Ready again after two and a half minutes.')}
-      <h3>Vehicles</h3>${li('veh', 'Your vehicles wait where they are until you call them. Tap for four orders. Follow me: they roll along with you at your speed and pull into cover when you stop. Push there: aim at a place first, and the nearest one drives there at walking pace as moving cover for you and your squad. Wait here: they stay. Go to base: they drive back.')}<p>A Humvee and an armored vehicle of your own stay near you. The push button sends the one closest to you. Stand next to a vehicle to get in: you start on the gun and can change to driving. Bullets hardly hurt a Humvee and do nothing to an armored vehicle, so use rockets.</p>
+      <h3>Vehicles</h3>${li('veh', 'Your Humvee and your armored vehicle fight on their own next to everybody else. Tap for more orders. Attack there: aim at a place first. Cover me: they roll along with you. Push with me: aim first, then walk behind the nearest one. Wait here: they stay. Fall back: they pull out of the fight.')}<p>A Humvee and an armored vehicle of your own stay near you. The push button sends the one closest to you. Stand next to a vehicle to get in: you start on the gun and can change to driving. Bullets hardly hurt a Humvee and do nothing to an armored vehicle, so use rockets.</p>
       <h3>In the air</h3>
       <p>The left stick (or tilting) steers. The slider on the right is the throttle, and past the yellow line is afterburner.</p>
       ${li('gun', 'Cannon. Put the circle a little ahead of the target.')}${li('msl', 'Missile. Keep a jet inside the dashed circle until the tone is steady, then fire.')}${li('flr', 'Flares. Drop them and turn hard when you get a missile warning.')}${li('tgt', 'Next target.')}${li('cam', 'Change the camera.')}${li('level', 'With tilt steering: makes the way you hold the phone now the new level.')}
@@ -328,7 +331,7 @@ export class UI {
       <div class="xhair" data-k="x"><i class="t"></i><i class="b"></i><i class="l"></i><i class="r"></i><i class="dot"></i></div>
       <div class="compass"><div class="cstrip" data-k="strip">${sh}</div><div class="cmark"></div></div>
       <div class="force" data-k="force"><span class="u" data-k="us"></span><div><i data-k="ub"></i><i data-k="tb"></i></div><span class="t" data-k="them"></span></div>
-      <div class="pts" data-k="pts"></div><div class="capb" data-k="cap"><span data-k="capt"></span><div class="bar"><i data-k="capf"></i></div></div>
+      <div class="pts" data-k="pts"></div><div class="goal" data-k="goal"><b data-k="ga"></b><span data-k="gb"></span></div><div class="capb" data-k="cap"><span data-k="capt"></span><div class="bar"><i data-k="capf"></i></div></div>
       <div class="hint" data-k="hint"></div><div class="kills" data-k="kills"></div>
       <div class="imp" data-k="imp"><i></i><span data-k="impd"></span></div><div class="scope" data-k="scope"></div>
       <div class="vitals"><em data-k="gun"></em><div class="row"><b data-k="ammo"></b><small data-k="res"></small></div><div class="bar" data-k="hpb"><i data-k="hp"></i></div></div>
@@ -347,7 +350,7 @@ export class UI {
         if (s.battle) { setText(K.us, s.battle.us); setText(K.them, s.battle.them); setSty(K.ub, 'flex', s.battle.us); setSty(K.tb, 'flex', s.battle.them); } else { setText(K.us, 'Wave ' + s.wave); setText(K.them, s.enemies + ' left'); }
         setText(K.kills, s.kills ? s.kills + (s.kills === 1 ? ' kill' : ' kills') : ''); B.map.e.style.display = s.cq ? '' : 'none';
         if (s.cq) { const ph = s.cq.points.map(q => `<b class="o${q.owner}${q.n[0] && q.n[1] ? ' hot' : ''}${q.free && !q.free[0] ? ' lk' : ''}">${q.id}</b>`).join(''); if (K.pts._h !== ph) { K.pts._h = ph; K.pts.innerHTML = ph; K.pts.classList.toggle('many', s.cq.points.length > 7); } }
-        const q = s.cq && s.cq.here; K.cap.style.display = q && !(q.owner === 0 && q.p >= 1) ? '' : 'none'; if (q) { const n = q.n; setText(K.capt, q.free && !q.free[0] ? `${q.name} is behind their line. Take a place next to it first` : n[0] && n[1] ? (n[0] > n[1] ? `Pushing them out of ${q.name}` : n[0] < n[1] ? `Outnumbered at ${q.name}` : `Fighting over ${q.name}`) : `Taking ${q.name}`); K.capf.style.width = Math.abs(q.p) * 100 + '%'; K.capf.style.background = q.p < 0 ? 'var(--them)' : 'var(--us)'; }
+        const q = s.cq && s.cq.here; K.cap.style.display = q && !(q.owner === 0 && q.p >= 1) ? '' : 'none'; if (q) { const n = q.n; setText(K.capt, q.free && !q.free[0] ? `${s.war ? 'Not our target now' : q.name + ' is behind their line. Take a place next to it first'}` : n[0] && n[1] ? (n[0] > n[1] ? `Pushing them out of ${q.name}` : n[0] < n[1] ? `Outnumbered at ${q.name}` : `Fighting over ${q.name}`) : `Taking ${q.name}`); K.capf.style.width = Math.abs(q.p) * 100 + '%'; K.capf.style.background = q.p < 0 ? 'var(--them)' : 'var(--us)'; }
         const pr = V ? V.rel : s.revProg > 0 ? s.revProg : s.reload > 0 ? s.reload : s.filling; K.rel.style.display = pr > 0 ? '' : 'none'; if (pr > 0) K.relf.style.width = pr * 100 + '%';
         { const v = s.dead ? 0.85 : s.downed ? 0.75 : Math.round(Math.max(0, (60 - s.hp) / 60) * 8) / 10, u = Math.round(Math.min(0.9, s.supp * 1.1) * 10) / 10; setSty(K.vig, 'opacity', v); setSty(K.vig, 'visibility', v ? 'visible' : 'hidden'); setSty(K.sup, 'opacity', u); setSty(K.sup, 'visibility', u ? 'visible' : 'hidden'); } // whole-screen layers: gone when not needed
         K.down.style.display = s.downed ? '' : 'none';
@@ -355,6 +358,7 @@ export class UI {
         const rh = s.roster.map(r => `<div class="rm ${r.state}${r.on ? ' on' : ''}${r.post ? ' post' : ''}" data-n="${r.name}">${r.name}</div>`).join(''); if (K.ros._h !== rh) { K.ros._h = rh; K.ros.innerHTML = rh; }
       },
       quick: (xh, spread, heading) => { const s = Math.round(Math.min(60, spread)); if (h._sp !== s) { h._sp = s; K.x.style.setProperty('--s', s + 'px'); } const t = xh ? `translate(${xh[0].toFixed(1)}px,${xh[1].toFixed(1)}px)` : ''; if (h._xh !== t) { h._xh = t; K.x.style.transform = t; } setSty(K.strip, 'transform', `translateX(${Math.round(-(heading + 360) * (40 / 15) * 2) / 2}px)`); },
+      goal: (a, b) => { if (!h._war) { h._war = true; h.classList.add('war'); document.body.classList.add('atwar'); } setText(K.ga, a); setText(K.gb, b); },
       show: v => { h.style.display = v ? '' : 'none'; },
       radar,
       impact: o => { K.imp.style.display = o ? '' : 'none'; if (!o) return; K.imp.style.transform = `translate(${o.x}px,${o.y}px)`; K.imp.className = 'imp' + (o.foe ? ' foe' : '') + (o.near ? ' near' : ''); setText(K.impd, o.near ? 'Too close' : o.d + ' m'); },
@@ -363,7 +367,7 @@ export class UI {
         while (pool.length < list.length) pool.push(el('div', 'cmk', h, '<span></span>'));
         pool.forEach((m, i) => { const t = list[i]; if (!t || t.behind || t.x < -60 || t.x > innerWidth + 60) { setSty(m, 'display', 'none'); return; } setSty(m, 'display', ''); setSty(m, 'opacity', Math.round(t.a * 10) / 10); setCls(m, 'cmk' + (t.order ? ' ord' : '') + (t.old ? ' old' : '')); setAt(m, t.x, t.y); setText(m.firstChild, t.mute ? '' : (t.n ? t.n + ' ' : '') + far5(t.d) + ' m'); });
       },
-      remove: () => h.remove(),
+      remove: () => { document.body.classList.remove('atwar'); h.remove(); },
     };
   }
 }

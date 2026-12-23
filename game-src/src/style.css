@@ -209,7 +209,7 @@ body.mapopen .hud, body.mapopen .feed, body.panel .mapscr { display: none; }
 .flat .mapside { padding-left: 16px; padding-right: calc(14px + var(--sr)); } .flat .mapfoot { gap: 8px; } .mapscr.flat .mapfoot .cta { min-width: 70px; padding: 0 10px; } .flat .clsrow > div { font-size: 11px; overflow: hidden; }
 .pts.many { gap: 2px; } .pts.many b { min-width: 0; width: 17px; padding: 0; font-size: 14px; }
 .vehmenu.notruck [data-k=truck] { display: none; }
-.ground.riding .fire, .ground.riding .fire2, .ground.riding .ads, .ground.riding .reload { display: none; }
+
 
 .heat { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 12px; padding: 20px calc(28px + var(--sr)) 22px calc(28px + var(--sl)); color: var(--chalk); background: linear-gradient(0deg, rgba(16,22,25,.86), rgba(16,22,25,0) 60%); } .heatt { font: 800 34px/1 var(--cond); } .heatn { font: 500 17px/1.2 var(--body); } .heatb { width: min(420px, 80vw); height: 8px; background: rgba(238,241,238,.25); } .heatf { height: 100%; width: 0; background: var(--warn); } body.heating .hud, body.heating .controls, body.heating .menu, body.heating .msg, body.heating .feed, body.heating .loading { display: none !important; }
 .heat.out { background: var(--hull); color: var(--ink); justify-content: space-between; gap: 6px; padding-top: 14px; padding-bottom: 14px; } .heat.out .heatt { font-size: 26px; } .heatr { width: 100%; flex: 1; min-height: 0; overflow: auto; } .heatr table { width: 100%; border-collapse: collapse; font: 500 15px/1 var(--body); } .heatr th { text-align: left; font: 600 16px/1 var(--cond); padding: 3px 8px; } .heatr td { font-size: 14px; padding: clamp(3px, 0.9vh, 7px) 8px; border-top: 1px solid rgba(24,32,36,.2); position: relative; } .heatr .n { width: 27%; font-variant-numeric: tabular-nums; font-weight: 600; } .heatr .n i { position: absolute; right: 8px; top: 25%; height: 50%; background: var(--ink); opacity: .55; } .heatr .all td { font: 800 17px/1 var(--cond); } .heatr .sub td { opacity: .75; } .heatr .sub td:first-child { padding-left: 24px; } .heats { font: 500 12px/1.3 var(--body); opacity: .85; padding-right: 130px; } .heat.out .cta { position: absolute; right: calc(28px + var(--sr)); bottom: 14px; min-height: 44px; }
@@ -222,3 +222,10 @@ body.nohud .hud, body.nohud .controls, body.nohud .feed, body.nohud .msg { displ
 .btn.fire.on, .btn.fire2.on, .btn.ads.on { will-change: transform; }
 /* the crosshair and the ammunition move or change all the time: on layers of their own, so the rest is not painted again */
 .xhair i, .vitals { will-change: transform; }
+
+/* the war: what your side wants right now */
+.goal { display: none; } .war .goal { display: block; position: absolute; top: 62px; left: 50%; transform: translateX(-50%); text-align: center; white-space: nowrap; will-change: transform; } .goal b { display: block; font: 800 21px/1 var(--cond); } .goal span { display: block; margin-top: 3px; font: 600 15px/1 var(--cond); opacity: .9; }
+.war .pts { display: none; } .war .capb { top: 106px; } .scoped .goal { display: none; }
+.vehmenu { flex-wrap: wrap; max-width: 470px; } .vehmenu[data-cur=auto] [data-k=auto], .vehmenu[data-cur=attack] [data-k=attack] { background: var(--warn); color: var(--ink); }
+.cta.again { position: absolute; right: calc(28px + var(--sr)); bottom: 92px; z-index: 2; } .cta.start.quiet { background: rgba(24,32,36,.82); color: var(--chalk); min-height: 46px; font-size: 20px; }
+.atwar .msg { top: 38%; } .war .roster { max-width: 250px; } .atwar .roster { max-width: 235px; }

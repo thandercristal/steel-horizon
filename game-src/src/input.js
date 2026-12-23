@@ -119,7 +119,7 @@ export class Input {
     };
 
     // what the vehicles should do
-    this.vehMenu = el('div', 'vehmenu', G, '<b data-k="follow">Follow me</b><b data-k="push">Push there</b><b data-k="stay">Wait here</b><b data-k="home">Go to base</b><b data-k="truck">Call a truck</b>'); this.vehTap = null; this.vehMenu.addEventListener('pointerdown', e => { const n = e.target.closest('b'); if (!n) return; e.stopPropagation(); this.vehTap = n.dataset.k; });
+    this.vehMenu = el('div', 'vehmenu', G, '<b data-k="auto">Fight on your own</b><b data-k="attack">Attack there</b><b data-k="follow">Cover me</b><b data-k="push">Push with me</b><b data-k="stay">Wait here</b><b data-k="home">Fall back</b><b data-k="truck">Call a truck</b>'); this.vehTap = null; this.vehMenu.addEventListener('pointerdown', e => { const n = e.target.closest('b'); if (!n) return; e.stopPropagation(); this.vehTap = n.dataset.k; });
 
     // the names of your squad, tappable
     this.names = el('div', 'roster', G); this.nameTap = null; this.names.addEventListener('pointerdown', e => { const n = e.target.closest('.rm'); if (!n) return; e.stopPropagation(); this.nameTap = n.dataset.n; });

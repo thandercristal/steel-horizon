@@ -74,3 +74,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - First recorded battle (S25+, version 44, Smoother, smart, cold room): 2.66 W, battery 26 to 34.1 °C in 13 minutes. Finger on the screen 2.88 W, no finger 1.87 W.
 - Cause found: joystick and dragged buttons were moved on every finger event, so the whole page was put on the screen again between the game's pictures (59 instead of 30 a second in the test, more on a 120 Hz screen). `later`/`flush` in `input.js` now show them with the next picture.
 - No CSS transitions or blinking animations in the battle HUD any more (each kept the screen refreshing); crosshair, joystick and ammunition have layers of their own.
+
+## v1.5 War (46)
+- New battle type `war` (`war.js`), selected once by itself: one order at a time (take or hold a place), then regroup, trucks, convoy to the next place. Only the place that is fought over can change hands. Saved in `sh-war` before every fight; "Continue the war" in the battle setup.
+- Convoy: `search` finds all driving ways at once over several pictures and picks the drop-off by real driving distance; `drive` keeps the column, `detour` goes around anything parked on the way. You ride (and can shoot your own gun), or take the wheel; staying behind to guard is allowed.
+- Friendly Humvee and armored vehicle fight on their own (`crew.js` modes `auto` and `attack`), in conquest too. Seven orders in the menu.
+- The player's gun code moved to `weapons()` so it also works in the back of a truck.
+- Tested by machine: every route on both maps, also with a vehicle parked in the way; a round takes about 3 to 5 minutes.

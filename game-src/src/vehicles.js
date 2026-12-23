@@ -65,7 +65,7 @@ export class Vehicle {
 
   // kind of hit: 'small' = bullets, 'big' = already worked out
   damage(n, from, dir, head, big = false) {
-    if (this.dead) return; const real = big ? n : n * this.K.small; this.hp -= real; if (from && from.team !== this.team && !this.target && from.pos) { this.target = from; this.react = 0.8; } if (from && real > 0) this.by = from;
+    if (this.dead) return; const real = (big ? n : n * this.K.small) * (this.kind === 'truck' && this.conv && this.conv.left ? 0.35 : 1); /* a moving convoy can take an ambush */ this.hp -= real; if (from && from.team !== this.team && !this.target && from.pos) { this.target = from; this.react = 0.8; } if (from && real > 0) this.by = from;
     if (this.hp <= 0) this.explode(from);
   }
   explode(by) {
@@ -135,13 +135,14 @@ export class Vehicle {
     if (this.fall > 0) { this.fall -= dt; this.want = -K.back; return; } // hit hard: back off behind smoke
     if (this.hp < K.hp * 0.45 && this.smokes > 0) { this.smokes--; this.fall = 4; const e = this.target ? this.target.pos : this.out(0, -20), d = flat(e, this.pos) || 1; M.smokes.push({ pos: V(this.pos.x + (e.x - this.pos.x) / d * 8, this.pos.y, this.pos.z + (e.z - this.pos.z) / d * 8), t: 0, r: 0.5, e: 0 }); this.say("We're hit, backing up!"); return; }
     if (this.rev > 0) { this.rev -= dt; this.want = -3; this.wantTurn = this.revTurn; return; }
+    if (this.conv && M.war && M.war.drive(this, dt)) return;
     let goal = this.goal, pace = 3.1, live = false;
     if (this.kind === 'truck') { const r = M.motor.order(this); if (!r) return; goal = r.goal; pace = r.pace;
     } else if (this.boss) { // you told it to push: walking pace, and it waits when you fall behind
       const d = P.dead ? 99 : this.dist(P.pos), al = M.friends.alive().filter(u => this.dist(u.pos) < 18).length; this.idle = d > 90 || !goal ? (this.idle || 0) + dt : 0; if (this.idle > 25) { this.boss = null; this.goal = null; if (M.friends.veh === this) M.friends.veh = null; return; }
       if (!goal) return; if (d > 15 && !(P.dead && al > 1)) { if (!this.waited && d < 90) { this.waited = true; this.say('Waiting for you.'); } return; } this.waited = false; if (!hot && d < 9 && Math.hypot(P.vel.x, P.vel.z) > 4.5) pace = 5.4;
       if (flat(this.pos, goal) < 5) { this.goal = null; this.path = null; this.say('In position.'); return; }
-    } else if (this.mine) { const r = M.crew.order(this, dt); if (!r) return; goal = r.goal; pace = r.pace; live = !!r.live;
+    } else if (this.mine) { const r = this.conv && !this.conv.left ? M.war.line(this) : M.crew.order(this, dt); if (!r) return; goal = r.goal; pace = r.pace; live = !!r.live;
     } else { const q = this.sq; if (!q || !q.alive().length) return; const c = q.centroid(V()), d = flat(c, this.pos); goal = q.house && !q.obj ? c : q.obj; if (!goal) return;
       if (d > 45) { goal = c; pace = d > 90 ? K.max * 0.6 : 5.5; } else { if (d > 15) return; pace = hot || now - q.alarm < 15 ? 2.7 : 5.2; if (flat(this.pos, goal) < 26) return; } }
     // somebody of ours in front: ease off

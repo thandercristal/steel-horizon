@@ -39,7 +39,7 @@ export class Motor {
   danger(v, sq) { const J = v.job, n = this.M.time; if (v.hp < J.hp - 30) return true; if (sq) for (const c of sq.contacts.values()) if (n - (c.los || -99) < 1.2 && flat(c.pos, v.pos) < 125) return true; return false; }
 
   job(v, dt) {
-    const M = this.M, J = v.job, P = M.player; if (!J) return; J.t += dt; const S = J.sq, mine = J.me, set = ph => { J.ph = ph; J.t = 0; v.path = null; J.best = 1e9; J.stall = 0; };
+    const M = this.M, J = v.job, P = M.player; if (!J || J.conv) return; /* a convoy is led by war.js */ J.t += dt; const S = J.sq, mine = J.me, set = ph => { J.ph = ph; J.t = 0; v.path = null; J.best = 1e9; J.stall = 0; };
     if (J.ph === 'fetch' || J.ph === 'drive' || J.ph === 'back') { const g = this.goal(v), d = g ? flat(v.pos, g) : 0; if (d < (J.best ?? 1e9) - 2) { J.best = d; J.stall = 0; } else J.stall = (J.stall || 0) + dt; }
     if (J.ph !== 'back' && !mine && (!S.alive().length)) { set('back'); S.lift = null; return; }
     if (J.ph === 'fetch') {
@@ -64,8 +64,8 @@ export class Motor {
   // called by the squad's own thinking while it waits or gets on. true = nothing else to think about
   squad(sq, alive) {
     const J = sq.lift, v = J.v, M = this.M; if (v.dead || v.job !== J) { sq.lift = null; return false; } if (J.ph === 'out') return alive.every(u => u.ride); if (J.ph !== 'fetch' && J.ph !== 'load') return alive.some(u => u.ride);
-    if (!alive.some(u => u.ride) && this.danger(v, sq)) { this.quit(v); return false; }
-    alive.forEach((u, i) => { if (u.ride || u.post || (u.order && u.order.type === 'revive')) return; if (J.ph === 'fetch') { if (!u.order || u.order.type !== 'kneel') { if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'kneel', point: M.world.place(u.pos.clone()) }; } return; } if (v.dist(u.pos) < 3 && Math.abs(v.speed) < 1.5) { this.mount(v, u); return; } if (u.cover) { u.cover.taken = null; u.cover = null; } const p = v.out((i % 2 ? 1 : -1) * 0.8, v.K.L / 2 + 0.9); u.order = { type: 'march', point: M.world.place(p), hurry: true }; }); return true;
+    if (!J.conv && !alive.some(u => u.ride) && this.danger(v, sq)) { this.quit(v); return false; }
+    alive.forEach((u, i) => { if (u.ride || u.post || (u.order && u.order.type === 'revive')) return; if (J.ph === 'fetch' && J.conv) { if (!u.order || u.order.type !== 'march' || !u.order.conv) { if (u.cover) { u.cover.taken = null; u.cover = null; } const a = i * 1.6; u.order = { type: 'march', conv: true, point: M.world.place(V(J.at.x + Math.sin(a) * 6, 0, J.at.z + Math.cos(a) * 6)), hurry: true }; } return; } if (J.ph === 'fetch') { if (!u.order || u.order.type !== 'kneel') { if (u.cover) { u.cover.taken = null; u.cover = null; } u.order = { type: 'kneel', point: M.world.place(u.pos.clone()) }; } return; } if (v.dist(u.pos) < 3 && Math.abs(v.speed) < 1.5) { this.mount(v, u); return; } if (u.cover) { u.cover.taken = null; u.cover = null; } const p = v.out((i % 2 ? 1 : -1) * 0.8, v.K.L / 2 + 0.9); u.order = { type: 'march', point: M.world.place(p), hurry: true }; }); return true;
   }
 
   // ---------- yours ----------
