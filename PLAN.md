@@ -98,3 +98,11 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - New mode `raid`: seeded walled compounds (`compound.js`, reachability flood fill), mission/light/noise/hatches/night vision (`raid.js`), unaware guards (`guards.js`), entry team that walks in file and clears houses (`team.js`), militant and hostage models (`militant.js`).
 - Israeli look for the blue side everywhere: olive uniforms, floppy helmet covers, flag on the sleeve, Hebrew names. Voices still English.
 - Step 2 (not built): real tunnels the player can enter. First find out whether the raid is fun.
+
+## v1.8 Operation (build 50)
+- New mode Operation (`op.js`, extends the war): plan on the map (`plan.js`: target, landing, armor road, air strike, attack helicopter, three saved plans), always at night on the big country map.
+- Helicopters (`heli.js`, `helimodel.js`): the Sea Stallion carries you and nine men in a cabin you sit in, a second one brings the Humvee on a cable, an attack helicopter circles and shoots. Hit hard, a carrier comes down in an emergency landing. After a death another helicopter brings you in.
+- Armor drives your road as a convoy of the war. Events: strike before landing / at landing / with the armor.
+- New jet and helicopter sounds (endless loops in `jetrec.js`, JET_LOOPS), setting "Sudden loud sounds" (softer by default).
+- Israeli markings (`marks.js`): roundels on jets and helicopters, white V on the vehicles, sand grey paint.
+- Later: a real Israeli map, tunnels you can walk in.

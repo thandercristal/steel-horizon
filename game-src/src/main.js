@@ -14,7 +14,7 @@ import { HeatTest } from './heat.js';
 import { PowerTest, PowerLog } from './power.js';
 
 const VERSION = typeof __VERSION__ !== 'undefined' ? __VERSION__ : 'dev';
-const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, invertLook: false, recoil: 1, feel: 'light', fps: 'smart', cooled: 2, aimHelp: true, ff: false, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
+const DEFAULTS = { control: 'joystick', invert: false, sensitivity: 1, holdAim: false, quality: 'high', volume: 0.8, mono: false, soft: true, invertLook: false, recoil: 1, feel: 'light', fps: 'smart', cooled: 2, aimHelp: true, ff: false, btnOpacity: 1, layouts: {}, groundSetup: GROUND_DEFAULT, airSetup: AIR_DEFAULT };
 
 class Game {
   constructor() {
@@ -30,7 +30,7 @@ class Game {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping; this.renderer.toneMappingExposure = 1.05;
     this.renderer.shadowMap.enabled = true; this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     root.appendChild(this.renderer.domElement);
-    this.audio = new Audio(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
+    this.audio = new Audio(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono); this.audio.setSoft(this.settings.soft);
     this.ui = new UI(root, this);
     this.input = new Input(root); this.input.applyLayout(this.settings.layouts); document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.mode = null; this.paused = false; this.version = VERSION; this.log = new PowerLog(this);
@@ -45,7 +45,7 @@ class Game {
   }
   saveSettings() {
     localStorage.setItem('sh-settings', JSON.stringify(this.settings));
-    this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
+    this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono); this.audio.setSoft(this.settings.soft);
     document.documentElement.style.setProperty('--bo', this.settings.btnOpacity);
     this.applyQuality();
     if (this.mode instanceof AirMode || (this.mode && this.mode.air && this.mode.air.flying)) this.input.setTilt(this.settings.control === 'tilt');
@@ -70,7 +70,7 @@ class Game {
   heatTest(done) { this.version = VERSION; return new HeatTest(this, done); }
   // setup: only for the heat test, the player's own choice stays as it is
   start(kind, setup = null) {
-    this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono);
+    this.audio.start(); this.audio.setVolume(this.settings.volume); this.audio.setMono(this.settings.mono); this.audio.setSoft(this.settings.soft);
     try { document.documentElement.requestFullscreen && document.documentElement.requestFullscreen().catch(() => { }); screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
     this.ui.clearMenus(); this.ui.loading(true);
     setTimeout(() => {

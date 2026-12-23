@@ -334,7 +334,7 @@ function keepLane(M, u, dt, goal, speed) {
 // ======================= soldier =======================
 export function aiUpdate(M, u, dt) {
   if (u.host) { M.raid.follow(u, dt); return; } if (u.hop && !u.dead && !u.downed) { hopping(M, u, dt); return; }
-  if (u.ride) { if (u.dead || u.downed) M.motor.drop(u.ride, u); else { u.supp = 0; look(M, u, dt); const q = u.squad; if (q && (q.thinkT -= dt / Math.max(1, q.alive().length)) <= 0) { q.thinkT = 0.5; q.think(0.5); } return; } }
+  if (u.ride) { if (u.dead || u.downed) (u.ride.heli ? u.ride : M.motor).drop(u.ride, u); else { u.supp = 0; look(M, u, dt); const q = u.squad; if (q && (q.thinkT -= dt / Math.max(1, q.alive().length)) <= 0) { q.thinkT = 0.5; q.think(0.5); } return; } }
   if (u.dead) { lying(M, u, dt, 0); return; }
   if (u.downed) { downedUpdate(M, u, dt); return; }
   u.supp = Math.max(0, u.supp - dt * 0.3); if (u.limp > 0) u.limp -= dt; const sq = u.squad, now = M.time, W = M.world; if (sq && sq.step && sq.step(u, dt)) return; /* night raid: see guards.js and team.js */
@@ -420,7 +420,7 @@ function keepWatch(M, u, dt, sq) {
 function look(M, u, dt) { const RD = M.raid;
   u.thinkT -= dt; if (u.thinkT > 0) return; u.thinkT = 0.2 + Math.random() * 0.12; const sq = u.squad, eye = u.eye(V()), fx = -Math.sin(u.yaw), fz = -Math.cos(u.yaw); let best = null, bd = 1e9, front = 1, head = false;
   for (const o of M.foesOf(u.team)) {
-    const dx = o.pos.x - u.pos.x, dz = o.pos.z - u.pos.z, d = Math.hypot(dx, dz) || 0.1; if (d > 230 || (RD && d > RD.sight(u, o, sq.contacts.has(o)))) continue; const known = sq.contacts.has(o), v = Math.hypot(o.vel.x, o.vel.z), f = (dx * fx + dz * fz) / d;
+    const dx = o.pos.x - u.pos.x, dz = o.pos.z - u.pos.z, d = Math.hypot(dx, dz) || 0.1; if (d > 230 || ((RD || M.op) && d > (RD || M.op).sight(u, o, sq.contacts.has(o)))) continue; const known = sq.contacts.has(o), v = Math.hypot(o.vel.x, o.vel.z), f = (dx * fx + dz * fz) / d;
     if (f > -0.1 || d < 4 || known) {
       const hid = (o.prone > 0.5 ? 0.4 : o.crouch > 0.5 ? 0.62 : 1) * (v > 3 ? 1.15 : 1); if (d < 195 * hid * (known ? 1.25 : 1)) {
         const chest = M.los(eye, o.chest(_a)); if (chest || M.los(eye, o.eye(_a))) {

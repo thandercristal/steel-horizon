@@ -32,12 +32,29 @@ const MAKE = {
 // what an engine is made of, from outside and from the seat
 const LAYERS = ['fan', 'whine', 'aft', 'mil', 'abx'], SEAT = ['whinein', 'abi'];
 export class JetSound {
-  constructor(A) { this.A = A; this.b = {}; this.rec = {}; this.others = new Map(); this.guns = new Map(); }
+  constructor(A) { this.A = A; this.b = {}; this.rec = {}; this.rot = new Map(); this.others = new Map(); this.guns = new Map(); }
   get(k, i = 0) { const n = k + i; return this.b[n] || (this.b[n] = MAKE[k](this.A.ctx, k === 'tail' ? this.get('brrt') : null)); }
   warm() { if (!this.A.ctx) return; this.decode(); for (const j of [['brrt'], ['tail'], ['bombNear'], ['bombNear', 1], ['bombFar'], ['bombFar', 1]]) this.get(...j); }
   // unpack the recordings, bring them to one loudness and make them go round without a seam
   decode() {
     const D = window.JET_REC, c = this.A.ctx; if (this.ready || !D || !c) return this.ready; return this.ready = Promise.all(Object.keys(D).map(async k => { try { const b = atob(D[k]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const q = await c.decodeAudioData(u.buffer), d = q.getChannelData(0).slice(); this.rec[k] = loop(c, d, q.sampleRate, Math.min(0.6, q.duration * 0.15), 0.2, 0.8, 42); } catch (e) { console.warn('jet sound', k, e); } }));
+  }
+  // the newer sounds (JET_LOOPS): already endless, only the bit of extra sound before and after has to be cut off exactly
+  loops() {
+    const D = window.JET_LOOPS, c = this.A.ctx; if (this.lready || !D || !c) return this.lready; return this.lready = Promise.all(Object.keys(D).map(async k => { try { const b = atob(D[k][0]), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); const q = await c.decodeAudioData(u.buffer), d = q.getChannelData(0), r = q.sampleRate, a = Math.round(0.25 * r), n = Math.round(D[k][1] / 48000 * r), o = c.createBuffer(1, n, r); o.copyToChannel(d.slice(a, a + n), 0); this.rec[k] = o; } catch (e) { console.warn('sound', k, e); } }));
+  }
+  // ---------- helicopters. list: [{id, p, d, kind, slap: 0..1 how hard the blades hit the air, low: 1 = on the ground, in: you sit inside, ramp: 0..1 open, idle}] ----------
+  helis(list) {
+    const A = this.A, c = A.ctx, t = A.t, E = this.rot; for (const [id, e] of E) if (!list.some(q => q.id === id)) { E.delete(id); e.g.gain.setTargetAtTime(0, t, 0.3); e.ig.gain.setTargetAtTime(0, t, 0.3); setTimeout(() => { e.stop(); e.inn.stop(); e.dl.disconnect(); e.ig.disconnect(); }, 2600); } if (list.length) this.loops();
+    for (const q of list) {
+      let e = E.get(q.id); const w = A.where(q.p), d = w.dist || 1, D = q.in ? 0 : Math.min(9, d / SOS), s = (p, x, k = 0.12) => p.setTargetAtTime(x, t, k); if (!e) { e = this.core(); e.inn = this.core(); e.f = c.createBiquadFilter(); e.f.type = 'lowpass'; e.f.Q.value = 0.3; e.g = c.createGain(); e.g.gain.value = 0; e.pan = c.createStereoPanner(); e.dl = c.createDelay(10); e.dl.delayTime.value = D; e.dv = D; e.ig = c.createGain(); e.ig.gain.value = 0; e.out.connect(e.f); e.f.connect(e.g); e.g.connect(e.pan); e.pan.connect(e.dl); e.dl.connect(A.master); e.inn.out.connect(e.ig); e.ig.connect(A.master); E.set(q.id, e); }
+      if (Math.abs(D - e.dv) > 0.3) { e.dl.delayTime.cancelScheduledValues(t); e.dl.delayTime.setValueAtTime(D, t); e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(0, t); } else e.dl.delayTime.setTargetAtTime(D, t, 0.09); e.dv = D; const big = q.kind === 'yasur', r = q.idle ? 0.97 : 1;
+      if (q.in) { s(e.g.gain, 0.05 + q.ramp * 0.42, 0.4); s(e.f.frequency, 500 + q.ramp * 3600, 0.4); s(e.pan.pan, 0); } else { s(e.g.gain, 1.5 * Math.pow(Math.min(1, (big ? 46 : 36) / (26 + d)), 0.86) * clamp((1900 - d) / 900, 0, 1)); s(e.f.frequency, clamp(9000 / (1 + (d / 170) ** 1.05), 330, 8000)); s(e.pan.pan, w.pan * 0.85 * clamp(d / 40, 0, 1)); }
+      s(e.ig.gain, q.in ? 0.4 : 0, 0.25); if (q.in) this.layer(e.inn, 'hcab', 1, r);
+      if (big) { const h = clamp(q.slap, 0, 1); if (!e.l.hbeat && this.rec.hbeat && this.rec.hslap) { const at = t + 0.05, off = Math.random() * 3; for (const k of ['hbeat', 'hslap']) { const n = c.createBufferSource(), g = c.createGain(); n.buffer = this.rec[k]; n.loop = true; g.gain.value = 0; n.connect(g); g.connect(e.out); n.start(at, off); e.l[k] = { s: n, g }; } } this.layer(e, 'hbeat', 0.95 * Math.cos(h * Math.PI / 2), r, 0.3); this.layer(e, 'hslap', 1.05 * Math.sin(h * Math.PI / 2), r, 0.3); this.layer(e, 'hturb', d < 500 ? 0.34 * (1 - d / 500) : 0, r); this.layer(e, 'htail', d < 400 ? 0.2 * (1 - d / 400) : 0, r); }
+      else { this.layer(e, 'pbeat', 1, r); this.layer(e, 'hturb', d < 350 ? 0.22 * (1 - d / 350) : 0, 1.18); }
+      this.layer(e, 'hwash', q.low > 0.02 && d < 90 ? q.low * 0.75 * (1 - d / 90) : 0, 1, 0.5);
+    }
   }
   // one engine. Layers join in as soon as they are unpacked and only while they are wanted
   core() { const c = this.A.ctx, L = { out: c.createGain(), l: {} }; this.decode(); L.stop = () => { for (const k in L.l) try { L.l[k].s.stop(); } catch (e) { } }; return L; }
@@ -65,6 +82,10 @@ export class JetSound {
       if (Math.abs(D - e.dv) > 0.3) { e.dl.delayTime.cancelScheduledValues(t); e.dl.delayTime.setValueAtTime(D, t); e.g.gain.cancelScheduledValues(t); e.g.gain.setValueAtTime(0, t); } else e.dl.delayTime.setTargetAtTime(D, t, 0.07); e.dv = D; // the camera jumped: start afresh instead of a howl
       const v = q.id.fwd, d = w.dist || 1, aft = v ? clamp(((q.p.x - A.lx) * v.x + (q.p.y - A.ly) * v.y + (q.p.z - A.lz) * v.z) / d, -1, 1) : 0, back = clamp((aft + 0.45) / 1.1, 0, 1), front = 1 - back, s = (p, x, k = 0.1) => p.setTargetAtTime(x, t, k); e.a += ((q.ab ? 1 : 0) - e.a) * 0.12; const a = e.a; // back = 1: looking up its tail pipe, where the noise goes
       s(e.g.gain, 1.9 * Math.pow(Math.min(1, 80 / (45 + d)), 0.78) * clamp((2500 - d) / 1300, 0, 1)); s(e.f.frequency, clamp(8500 / (1 + (d / 210) ** 1.1), 420, 7000)); s(e.pan.pan, w.pan * 0.85 * clamp(d / 60, 0, 1));
+      if (window.JET_LOOPS) { // from the ground: a broad tearing roar behind it, a thin whine in front, both swelling slowly, and the same once more off the ground
+        this.loops(); if (!e.r) { e.r = c.createDelay(0.1); e.rf = c.createBiquadFilter(); e.rf.type = 'lowpass'; e.rf.frequency.value = 1900; e.rg = c.createGain(); e.rg.gain.value = 0.46; e.f.connect(e.r); e.r.connect(e.rf); e.rf.connect(e.rg); e.rg.connect(e.g); e.sw = Math.random() * 9; } s(e.r.delayTime, clamp(2 * 1.7 * Math.max(5, q.p.y - A.ly) / d / SOS, 0.0004, 0.02), 0.1); const sw = 1 + 0.16 * Math.sin(t * 1.9 + e.sw) + 0.1 * Math.sin(t * 4.7 + e.sw * 2);
+        this.layer(e, 'jroar', (0.3 + back * 0.7) * (0.35 + q.k * 0.65) * (1 - a * 0.55) * 1.25 * sw, 0.92 + q.k * 0.1); this.layer(e, 'jab', a * (0.3 + back * 0.9) * 1.3 * sw, 1, 0.08); this.layer(e, 'jwhine', d < 900 ? front * 0.55 * (1 - d / 900) : 0, 0.9 + q.k * 0.14); continue;
+      }
       this.layer(e, 'fan', (0.16 + front * 0.5) * (1 - a * 0.4), 0.8 + q.k * 0.25); this.layer(e, 'whine', d < 700 ? (0.04 + front * 0.26) * (1 - d / 700) : 0, 0.6 + q.k * 0.2); this.layer(e, 'mil', (0.25 + q.k * 0.45) * (0.4 + back * 0.6) * (1 - a * 0.4), 0.78 + q.k * 0.18); this.layer(e, 'aft', back * q.k * 0.3 * (1 - a), 0.86); this.layer(e, 'abx', a * (0.3 + back * 0.8), 0.86);
     }
   }
@@ -84,5 +105,5 @@ export class JetSound {
     if (far < 1) A.play(this.get('bombNear', i), { gain: 1.5 * size * (1 - far) * Math.min(1, 75 / (45 + d)), pan: w.pan * clamp(d / 50, 0, 1), wet: 0.3, at, rate, lp: muf || clamp(16000 / (1 + d / 60), 900, 14000) }); if (far > 0) A.play(this.get('bombFar', i), { gain: 1.45 * size * Math.sqrt(far) * Math.pow(Math.min(1, 330 / (120 + d)), 0.72), pan: w.pan * 0.8, at, rate, lp: muf });
     if (d < 48 * size) A.deafen(Math.min(1, (48 * size - d) / (34 * size)), w.delay);
   }
-  silence() { if (!this.A.ctx) return; this.off(); this.tick(true); { for (const [, e] of this.others) { e.stop(); e.dl.disconnect(); } this.others.clear(); } }
+  silence() { if (!this.A.ctx) return; for (const [, e] of this.rot) { e.stop(); e.inn.stop(); e.dl.disconnect(); e.ig.disconnect(); } this.rot.clear(); this.off(); this.tick(true); { for (const [, e] of this.others) { e.stop(); e.dl.disconnect(); } this.others.clear(); } }
 }

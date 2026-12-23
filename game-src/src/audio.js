@@ -6,7 +6,11 @@ import { VOICE_AT, VOICE_DATA } from './voicedata.js';
 const SOUND_SPEED = 343, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 
 export class Audio {
-  constructor() { this.ctx = null; this.vol = 0.8; this.tones = {}; this.lx = 0; this.ly = 0; this.lz = 0; this.fx = 0; this.fz = -1; this.ring = 0; this.jet = new JetSound(this); }
+  constructor() { this.ctx = null; this.vol = 0.8; this.tones = {}; this.lx = 0; this.ly = 0; this.lz = 0; this.fx = 0; this.fz = -1; this.ring = 0; this.jet = new JetSound(this); this.duck = 1; this.soft = true; this.loud(this, { explosion: 0.5, vehicleBlast: 0.45, heavyGun: 0.55, launchAt: 0.55, launch: 0.6, bomb: 0.5, cannon: 0.6 }); }
+  // sounds that come suddenly are made quieter if you want that, so that nobody around you jumps
+  loud(o, L) { for (const k in L) { const f = o[k]; o[k] = function (...a) { const d = this.duck; this.duck = this.soft ? Math.min(d, L[k]) : d; try { return f.apply(this, a); } finally { this.duck = d; } }; } }
+  setSoft(on) { this.soft = on; const c = this.comp; if (!c) return; c.threshold.value = on ? -26 : -16; c.knee.value = on ? 14 : 8; c.ratio.value = on ? 8 : 5; }
+  helis(list) { if (this.ctx) this.jet.helis(list); }
   start() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; }
     const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
@@ -14,10 +18,10 @@ export class Audio {
     // master → "ears" lowpass (muffles after blasts) → compressor → out
     this.master = ctx.createGain(); this.master.gain.value = this.vol;
     this.ears = ctx.createBiquadFilter(); this.ears.type = 'lowpass'; this.ears.frequency.value = 20000; this.ears.Q.value = 0.5;
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
+    const comp = this.comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
     this.dry = ctx.createGain(); this.dry.connect(this.ears);
     this.master.connect(this.dry);
-    this.ears.connect(comp); this.end = ctx.createGain(); this.end.channelInterpretation = 'speakers'; comp.connect(this.end); this.end.connect(ctx.destination); this.setMono(this.mono);
+    this.ears.connect(comp); this.end = ctx.createGain(); this.end.channelInterpretation = 'speakers'; comp.connect(this.end); this.end.connect(ctx.destination); this.setMono(this.mono); this.setSoft(this.soft);
     // shared noise
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -62,7 +66,7 @@ export class Audio {
   }
   // routing: source → gain → (pan) → dry + reverb send
   out(gain, pan, wet, at) {
-    const c = this.ctx, g = c.createGain(); g.gain.value = gain;
+    const c = this.ctx, g = c.createGain(); g.gain.value = gain * this.duck;
     let tail = g;
     if (pan && c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; g.connect(p); tail = p; }
     tail.connect(this.master);

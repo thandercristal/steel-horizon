@@ -32,7 +32,7 @@ export class Conquest {
   held(team) { return this.points.filter(q => q.owner === team).length; }
   // the nearest place that has to be taken
   front(team, pos) { if (this.M.war && this.M.war.front()) return this.M.war.front(); let b = this.base[1 - team], bd = 1e9; for (const q of this.points) if (q.owner !== team && this.open(team, q)) { const d = flat(q.pos, pos); if (d < bd) { bd = d; b = q.pos; } } return b; }
-  near(team, pos, r) { const M = this.M; let n = 0; for (const u of M.units) if (u.team === team && active(u) && flat(u.pos, pos) < r) n++; if (team === 0 && active(M.player) && !(M.player.vehicle && M.player.vehicle.jet) && flat(M.player.pos, pos) < r) n++; return n; }
+  near(team, pos, r) { const M = this.M; let n = 0; for (const u of M.units) if (u.team === team && active(u) && !(u.ride && u.ride.heli) && flat(u.pos, pos) < r) n++; if (team === 0 && active(M.player) && !(M.player.vehicle && (M.player.vehicle.jet || M.player.vehicle.heli)) && flat(M.player.pos, pos) < r) n++; return n; }
 
   // ---------- where people come in ----------
   canSpawn(team, q) { return q.owner === team && !(this.M.war && this.M.war.shut(team, q)) && this.near(1 - team, q.pos, q.r + 12) === 0; }
@@ -95,7 +95,7 @@ export class Conquest {
       // your own men come back at the nearest place we hold and run to you
       this.alphaT += 5; const p = M.player; if (this.alphaT >= 20 && active(p) && T[0] > 0) { this.alphaT = 0; this.fillAlpha(p.pos); }
     }
-    if (T[1] <= 0) M.finish(true); else if (T[0] <= 0) M.finish(false);
+    if (M.op) { if (T[0] <= 0) M.op.over(false); } else if (T[1] <= 0) M.finish(true); else if (T[0] <= 0) M.finish(false);
   }
   fillAlpha(pos) {
     const M = this.M, k = M.alphaSize - M.friends.members.filter(u => !u.dead).length; if (k <= 0) return; let q = null, bd = flat(this.base[0], pos); for (const o of this.points) if (this.canSpawn(0, o)) { const d = flat(o.pos, pos); if (d < bd) { bd = d; q = o; } }
@@ -121,9 +121,9 @@ function boxes(l) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(C, 3)); return g;
 }
 export class FarSoldiers {
-  constructor(scene, max = 64) {
+  constructor(scene, max = 64, foe = 'red') {
     warmSoldiers(); this.set = {}; this.m = new THREE.Matrix4(); const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
-    for (const t of [0, 1]) for (const k in POSES) { const s = buildSoldier(t ? 'red' : 'blue', 'rifleman'); poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
+    for (const t of [0, 1]) for (const k in POSES) { const s = buildSoldier(t ? foe : 'blue', 'rifleman'); poseSoldier(s, ...POSES[k]); s.updateMatrixWorld(true); const l = []; s.traverse(o => { if (o.isMesh && o.visible) { let g = o.geometry.clone().applyMatrix4(o.matrixWorld); if (g.index) g = g.toNonIndexed(); for (const n in g.attributes) if (!['position', 'normal', 'color'].includes(n)) g.deleteAttribute(n); l.push(g); } });
       const im = this.set[t + k] = new THREE.InstancedMesh(mergeGeometries(l), mat, max); im.count = 0; im.frustumCulled = false; im.userData.boxes = boxes(l); scene.add(im); s.traverse(o => o.geometry && o.geometry.dispose()); }
     /* still further: every part of him is a box in his colours */ this.tiny = {}; for (const k in this.set) { const g = this.set[k].userData.boxes, im = this.tiny[k] = new THREE.InstancedMesh(g, mat, max); im.count = 0; im.frustumCulled = false; scene.add(im); }
     this.max = max; this.i = 0;

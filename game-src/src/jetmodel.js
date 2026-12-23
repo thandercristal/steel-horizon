@@ -1,6 +1,7 @@
 // A single-engine strike fighter, seen from right beside it and from its own seat. Nose to -z, wheels on the ground at y = -1.7.
 // userData: missiles, bombs (hidden one by one as they are used), gear, glass, pit (the inside, for the view from the seat), flame/core for setFlame.
 import * as THREE from 'three';
+import { roundel } from './marks.js';
 import { merge, paint, bx, cyl, cb, rod } from './vehmodels.js';
 import { loft, ball } from './soldiermodel.js';
 
@@ -34,7 +35,7 @@ export function makeStrikeJet(scheme = 'player') {
       for (const [x0, x1, z0, z1] of [[1.15, 4.1, 2.22, 2.05], [1.2, 4.7, -1.1, 1.35]]) L.push(q(rod([s * x0, 0.045 + (z0 < 0 ? 0.03 : 0.06), z0], [s * x1, 0.02 + 0.035, z1], 0.011), S.line)); L.push(q(cyl(0.045, 1.9, s * 5.04, -0.02, 1.75, 'z', 8), STEEL), q(cb(0.35, 0.02, 0.24, s * 3.1, 0.085, 1.0, 0.004), S.band));
       for (const [x, z] of [[4.15, 1.35], [2.95, 1.0], [1.85, 0.7]]) L.push(q(cb(0.075, 0.26, 1.35, s * x, -0.17, z, 0.02), S.b)); L.push(q(cb(0.12, 0.14, 0.5, s * 0.92, 0.42, 4.0 - 6.2, 0.03), DARK), q(rod([s * 0.86, 0.42, -2.4], [s * 0.86, 0.42, -2.9], 0.045), 0x101112)); // pylons, gun port
     }
-    L.push(cam(foil([0, 0.8, 2.9, 7.3, 0.12], [0, 3.75, 5.95, 7.55, 0.04], true)), q(foil([0, 3.3, 5.5, 7.5, 0.062], [0, 3.6, 5.8, 7.54, 0.052], true), S.band), q(cb(0.14, 0.12, 0.7, 0, 3.74, 7.0, 0.03), S.tail), cam(cb(0.5, 0.42, 1.3, 0, 0.72, 6.7, 0.12), S.tail)); // tail fin with the colors of its side
+    if (scheme === 'player') { for (const s of [-1, 1]) L.push(...roundel(s * 3.5, 0.075, 0.75, 'y', 1, 0.52, 0.02), ...roundel(s * 3.5, -0.03, 0.75, 'y', -1, 0.52, 0.02)); } L.push(cam(foil([0, 0.8, 2.9, 7.3, 0.12], [0, 3.75, 5.95, 7.55, 0.04], true)), q(foil([0, 3.3, 5.5, 7.5, 0.062], [0, 3.6, 5.8, 7.54, 0.052], true), S.band), q(cb(0.14, 0.12, 0.7, 0, 3.74, 7.0, 0.03), S.tail), cam(cb(0.5, 0.42, 1.3, 0, 0.72, 6.7, 0.12), S.tail)); // tail fin with the colors of its side
     for (let i = 0; i < 12; i++) { const a = i / 12 * PI * 2, p = cb(0.27, 0.035, 0.78, 0, 0.545, 0, 0.01, -0.12); p.rotateZ(a); p.translate(0, 0.06, 7.78); L.push(q(p, i % 2 ? 0x33363a : 0x3d4146)); } L.push(q(cyl(0.5, 0.05, 0, 0.06, 7.5, 'z', 18), 0x1a1210), q(cb(0.05, 0.16, 0.22, 0, 1.24, -1.0, 0.02), WHITE), q(cb(0.03, 0.14, 0.18, 0.0, -1.3, -0.6, 0.01), WHITE)); return L; });
   // canopy with somebody in it
   mesh('seat', () => [q(cb(0.52, 0.9, 0.16, 0, 0.55, -2.55, 0.04, 0.25), DARK), q(cb(0.4, 0.2, 0.14, 0, 1.06, -2.5, 0.05), 0x5a2f25), q(ball(0.17, 0, 1.05, -2.85, 1, 1.05, 1.1), 0x3f4a35), q(ball(0.13, 0, 1.03, -2.95, 1, 0.8, 0.9), 0x11151a), q(cb(0.46, 0.45, 0.26, 0, 0.68, -2.8, 0.08), 0x4d5a40), q(cb(0.12, 0.14, 0.1, 0, 0.94, -3.03, 0.03), DARK)], U.man = new THREE.Group()); g.add(U.man);
