@@ -99,6 +99,15 @@ export class Audio {
     this.nburst(o, at, { dur: 0.01, freq: 900 * k, q: 0.7, gain: 0.8, decay: 0.12 / k, type: 'lowpass', sweepTo: 200 });
     this.osc(o, at, { f0: 160 * k, f1: 45, dur: 0.11 / k, gain: 0.9 });
   }
+  // a rifle with a silencer: the click of the action and a dull puff. p: where, or null for your own
+  hush(p, k = 1) {
+    if (!this.ctx) return; const w = p ? this.where(p) : { dist: 0, pan: 0, delay: 0 }, at = this.t + w.delay, o = this.out((p ? 0.85 : 0.62) / (1 + w.dist * 0.09), w.pan, 0.12, at), v = 0.94 + Math.random() * 0.12;
+    this.nburst(o, at, { dur: 0.004, freq: 2700 * k * v, q: 1.6, gain: 0.55, decay: 0.022 }); this.nburst(o, at, { dur: 0.012, freq: 1150 * v, q: 0.6, gain: 0.75, decay: 0.075, type: 'lowpass', sweepTo: 240 }); this.osc(o, at, { f0: 185 * v, f1: 60, dur: 0.06, gain: 0.5 }); this.nburst(o, at + 0.045, { dur: 0.003, freq: 3900 * v, q: 3, gain: 0.22, decay: 0.018 });
+  }
+  // a dog somewhere: two to four barks
+  bark(p) { if (!this.ctx) return; const w = this.where(p), n = 2 + Math.floor(Math.random() * 3), v = 0.85 + Math.random() * 0.35; for (let i = 0; i < n; i++) { const at = this.t + w.delay + i * (0.28 + Math.random() * 0.12), o = this.out(0.5 * Math.min(1, 14 / (8 + w.dist)), w.pan, 0.45, at); this.osc(o, at, { f0: 620 * v, f1: 270 * v, dur: 0.12, gain: 0.55, type: 'sawtooth' }); this.nburst(o, at, { dur: 0.03, freq: 900 * v, q: 1.2, gain: 0.7, decay: 0.09 }); } }
+  // wood on wood: a hatch, a plank being wedged
+  knock(p, g = 0.5) { if (!this.ctx) return; const w = this.where(p), at = this.t, o = this.out(g / (1 + w.dist * 0.16), w.pan, 0.2, at); this.osc(o, at, { f0: 210, f1: 80, dur: 0.09, gain: 0.8 }); this.nburst(o, at, { dur: 0.006, freq: 1300, q: 1.5, gain: 0.7, decay: 0.05 }); }
   // someone else's gunshot at a world position (delayed, muffled, panned, echoing)
   farShots(b) {
     const F = this.farBank || (this.farBank = []); if (F[b]) return F[b]; const l = F[b] = [], O = window.OfflineAudioContext || window.webkitOfflineAudioContext; if (!O) return l; const far = [0.5, 0.75, 1][b];

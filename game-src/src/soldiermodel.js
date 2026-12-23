@@ -18,7 +18,7 @@ const dome = (r, x, y, z, sx, sy, sz, cut = 1.7, a = 18, b = 9) => { const g = n
 const both = f => [-1, 1].flatMap(f);
 
 export const TEAM = [
-  { uni: 0x5f6844, c2: 0x3f4830, c3: 0x766a49, dust: 0x82765a, vest: 0x4a5137, vest2: 0x3a402c, pouch: 0x535a3e, strap: 0x2e3324, helm: 0x59623f, boot: 0x463d2f, glove: 0x33352c, pad: 0x3a3f2f, pack: 0x4d5439, band: 0x2f74e0, scarf: 0x6f7153 },
+  { uni: 0x6b6746, c2: 0x605c3e, c3: 0x757050, dust: 0x82765a, vest: 0x59563a, vest2: 0x484630, pouch: 0x605d40, strap: 0x36362a, helm: 0x656144, boot: 0x463d2f, glove: 0x33352c, pad: 0x3a3f2f, pack: 0x55523a, band: 0x2f74e0, scarf: 0x6f7153 },
   { uni: 0xa38f68, c2: 0x79633f, c3: 0xbba982, dust: 0xa8956e, vest: 0x7b694a, vest2: 0x63543a, pouch: 0x877453, strap: 0x4b3f2b, helm: 0x98845c, boot: 0x6e5a40, glove: 0x4a3d2b, pad: 0x5d4f38, pack: 0x806d4c, band: 0xd0342b, scarf: 0x8c3f30 }];
 const SKIN = [0xc99a78, 0xb07f5e, 0x8a5d41, 0xd6ab8a], HAIR = [0x3a2a1c, 0x1d1714, 0x15110f, 0x6b4a2a], STEEL = 0x25282b, POLY = 0x34383a, GLASS = 0x141b20;
 
@@ -57,6 +57,7 @@ export function buildSoldier(team, role = 'rifleman', look = 0) {
   if (role === 'marksman') { // boonie hat and hair
     D.push(q(dome(0.088, 0, 0.055, 0.012, 1, 1, 1.12, 1.9, 14, 8), hair), p(loft([[0.082, 0.178, 0.19, 0, 0.0], [0.09, 0.172, 0.184, 0, 0.0], [0.102, 0.1, 0.12, 0, 0.004]], 20), C.helm), p(loft([[0.095, 0.094, 0.114, 0, 0.004], [0.13, 0.093, 0.112, 0, 0.004], [0.172, 0.084, 0.1, 0, 0.004], [0.186, 0.05, 0.06, 0, 0.004]], 18), C.helm), q(loft([[0.1, 0.0965, 0.1165, 0, 0.004], [0.118, 0.096, 0.116, 0, 0.004]], 18), C.strap), ...both(s => [q(cb(0.03, 0.06, 0.045, s * 0.088, 0.035, 0.01, 0.012), 0x2a2e2b)]));
   } else { // high-cut helmet with cover, rails, headset, goggles, night-vision mount
+    if (team === 'blue') D.push(...floppy(C, look)); // the wide, floppy cover that breaks up the round shape of the helmet
     D.push(p(dome(0.118, 0, 0.068, 0.012, 1, 1.04, 1.17, 1.6, 22, 10), C.helm), q(loft([[0.058, 0.1175, 0.1365, 0, 0.012], [0.062, 0.121, 0.14, 0, 0.012], [0.072, 0.1205, 0.1395, 0, 0.012], [0.076, 0.117, 0.136, 0, 0.012]], 22), C.strap), q(cb(0.042, 0.045, 0.022, 0, 0.128, -0.121, 0.006), STEEL), q(cb(0.028, 0.02, 0.03, 0, 0.118, -0.135, 0.005), STEEL), q(cb(0.075, 0.05, 0.035, 0, 0.09, 0.148, 0.012), C.pouch), q(bx(0.05, 0.022, 0.004, 0, 0.14, 0.136, -0.55), C.band));
     D.push(...both(s => [q(cb(0.016, 0.022, 0.12, s * 0.121, 0.092, 0.01, 0.005), STEEL), q(cyl(0.036, 0.034, s * 0.092, 0.03, 0.012, 'x', 14), 0x2b302d), q(cyl(0.028, 0.012, s * 0.112, 0.03, 0.012, 'x', 12), C.pouch), q(rod([s * 0.095, 0.06, -0.035], [s * 0.045, -0.068, -0.055], 0.006), C.strap), q(rod([s * 0.095, 0.06, 0.05], [s * 0.05, -0.06, -0.045], 0.006), C.strap)]), q(rod([-0.09, 0.012, -0.02], [-0.032, -0.022, -0.105], 0.004), 0x111314), q(ball(0.009, -0.03, -0.022, -0.108, 1.3, 1, 1, 7, 5), 0x111314));
     if (look % 3 !== 2) { const up = look % 3 === 0; D.push(q(cb(0.165, 0.058, 0.035, 0, up ? 0.135 : 0.058, up ? -0.112 : -0.097, 0.015, up ? -0.42 : 0), 0x20231f), q(cb(0.145, 0.042, 0.03, 0, up ? 0.136 : 0.058, up ? -0.12 : -0.105, 0.014, up ? -0.42 : 0), GLASS)); }
@@ -68,7 +69,7 @@ export function buildSoldier(team, role = 'rifleman', look = 0) {
   const shR = [0.185, -0.01, 0.01], elR = [0.235, -0.215, -0.07], haR = [0.098, -0.105, -0.245], long = role === 'gunner' || role === 'marksman', shL = [-0.185, -0.01, 0.01], elL = [-0.185, -0.2, -0.24], haL = [0.062, -0.075, long ? -0.52 : -0.5]; mesh('arms' + long, aim, () => { const A = [];
   for (const [s, e, h] of [[shR, elR, haR], [shL, elL, haL]]) { const w = s[0] > 0 ? 1 : -1, k = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t);
     A.push(p(ball(0.075, s[0] * 0.97, s[1], s[2], 1, 1, 1)), p(sleeve(s, e, [[0, 0.07], [0.3, 0.068], [0.62, 0.06], [0.7, 0.064], [0.9, 0.057], [1.04, 0.052]])), p(sleeve(e, h, [[-0.05, 0.054], [0.15, 0.058], [0.45, 0.05], [0.55, 0.053], [0.78, 0.042], [0.84, 0.04]])), q(sleeve(e, h, [[0.8, 0.043], [0.83, 0.046], [0.9, 0.045], [0.92, 0.04]]), C.strap));
-    A.push(q(sleeve(k(s, e, 0.88), k(e, h, 0.14), [[0, 0.05], [0.25, 0.068], [0.75, 0.068], [1, 0.05]], 9), C.pad), q(cb(0.012, 0.075, 0.065, w * 0.252, -0.075, -0.01, 0.004), w > 0 ? C.band : C.vest2));
+    A.push(q(sleeve(k(s, e, 0.88), k(e, h, 0.14), [[0, 0.05], [0.25, 0.068], [0.75, 0.068], [1, 0.05]], 9), C.pad), q(cb(0.012, 0.075, 0.065, w * 0.252, -0.075, -0.01, 0.004), w > 0 && team !== 'blue' ? C.band : C.vest2)); if (w > 0 && team === 'blue') A.push(...flag(0.2595));
     // glove: palm, thumb and four fingers round the grip
     A.push(q(ball(0.036, h[0], h[1], h[2], 0.95, 1.05, 1.25, 10, 8), C.glove), q(rod([h[0] - w * 0.02, h[1] + 0.02, h[2] - 0.01], [h[0] - w * 0.03, h[1] + 0.035, h[2] - 0.055], 0.012), C.glove)); for (let i = 0; i < 4; i++) A.push(q(rod([h[0] + w * 0.018, h[1] + 0.012 - i * (w > 0 ? 0.017 : 0), h[2] - 0.03 - (w > 0 ? 0 : i * 0.018)], [h[0] - w * 0.025, h[1] + (w > 0 ? 0.008 - i * 0.017 : 0.03), h[2] - 0.045 - (w > 0 ? 0 : i * 0.018)], 0.0105), C.glove)); }
   return A; });
@@ -90,5 +91,14 @@ export function buildSoldier(team, role = 'rifleman', look = 0) {
     return S; }); return { leg, shin };
   });
   g.userData.parts = { hips, torso, head, aim, legs, rifle }; g.userData.fall = 'back'; return g;
+}
+// a small flag on the right sleeve: white, two blue stripes and the star
+function flag(x) {
+  const q = (geo, color) => ({ geo, color }), BLUE = 0x2050b8, L = [q(bx(0.003, 0.05, 0.068, x, -0.075, -0.01), 0xe8e8e4)]; for (const y of [-0.058, -0.092]) L.push(q(bx(0.003, 0.007, 0.068, x + 0.001, y, -0.01), BLUE));
+  for (const up of [1, -1]) for (let i = 0; i < 3; i++) { const a = i / 3 * PI * 2 + (up > 0 ? PI / 2 : -PI / 2), b = a + PI * 2 / 3, r = 0.0095, P = t => [x + 0.0015, -0.075 + Math.sin(t) * r, -0.01 + Math.cos(t) * r]; L.push(q(rod(P(a), P(b), 0.0011), BLUE)); } return L;
+}
+function floppy(C, look) { // uneven rim, higher in the middle, leaning a little to one side
+  const n = 18, R = [[0.052, 1.32], [0.075, 1.42], [0.12, 1.36], [0.168, 1.1], [0.2, 0.66], [0.212, 0.2]], P = [], I = [], w = (i, r) => 1 + 0.075 * Math.sin(i * 2.1 + look * 1.7 + r) + 0.05 * Math.sin(i * 3.7 + look); R.forEach(([y, k], r) => { for (let i = 0; i < n; i++) { const a = i / n * PI * 2, s = w(i, r * 0.6) * k; P.push(Math.sin(a) * 0.105 * s + 0.008, y + 0.012 * Math.sin(i * 1.9 + look * 2 + r), Math.cos(a) * 0.12 * s + 0.014); } }); for (let r = 0; r < R.length - 1; r++) for (let i = 0; i < n; i++) { const a = r * n + i, b = r * n + (i + 1) % n, c = a + n, d = b + n; I.push(a, b, d, a, d, c); } const top = P.length / 3; P.push(0.008, 0.214, 0.014); for (let i = 0; i < n; i++) I.push((R.length - 1) * n + i, (R.length - 1) * n + (i + 1) % n, top);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(P), 3)); g.setIndex(I); g.computeVertexNormals(); return [{ geo: g, color: C.helm, cam: 1 }];
 }
 const MATS = {}, GEO = {};

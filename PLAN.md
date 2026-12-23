@@ -93,3 +93,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - War on big maps: enemies come in behind the place that is fought over (`stage`), unseen squads far away are moved to the fight while the convoy drives (`gather`). Orders prefer places about 700 m away.
 - Tested by machine: twelve long convoy routes without a stuck truck, a 17 minute war, jets.
 - Next (approved): more kinds of orders and big moments, a livelier convoy, a card after each round. Not wanted: soldiers that grow with the war.
+
+## v1.7 Night raid (49)
+- New mode `raid`: seeded walled compounds (`compound.js`, reachability flood fill), mission/light/noise/hatches/night vision (`raid.js`), unaware guards (`guards.js`), entry team that walks in file and clears houses (`team.js`), militant and hostage models (`militant.js`).
+- Israeli look for the blue side everywhere: olive uniforms, floppy helmet covers, flag on the sleeve, Hebrew names. Voices still English.
+- Step 2 (not built): real tunnels the player can enter. First find out whether the raid is fun.

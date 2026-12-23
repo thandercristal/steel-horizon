@@ -5,7 +5,7 @@ const SASH = '#d9d4c4', GLASS = '#42535c', TIMBER = '#4a3626', IRON = '#2b2e30',
 export function dress(F, o) {
   const { a, b, fl, FH, top, st, xs, dc, back, two, sx, rng, near, chim, rise } = o, N = F.nb, R = rng, T = 0.3, pick = l => l[Math.floor(R() * l.length)];
   // free wall along the front or rear at height level i? windows of that wall
-  const front = i => i ? xs : xs.filter(x => Math.abs(x - dc) > 2.05), rear = i => (i || !two ? xs : xs.filter(x => x > sx + 4.4)).filter(x => i || Math.abs(x - back) > 2.05), S = b * 2 > 7 ? [b * 0.4, -b * 0.4 + (two ? 0.6 : 0)] : [0.2], flowers = R() < 0.6, timber = !st.flat && two && R() < 0.5 && !st.wall2, quoins = !st.flat && !timber && R() < 0.5 && !st.wall2 && !st.log;
+  const front = i => i ? xs : xs.filter(x => Math.abs(x - dc) > 2.05), rear = i => (i || !two ? xs : xs.filter(x => x > sx + 4.4)).filter(x => i || Math.abs(x - back) > 2.05), S = b * 2 > 7 ? [b * 0.4, -b * 0.4 + (two ? 0.6 : 0)] : [0.2], flowers = R() < 0.6 && !st.plain, timber = !st.flat && two && R() < 0.5 && !st.wall2, quoins = !st.flat && !timber && R() < 0.5 && !st.wall2 && !st.log;
   // one window seen from outside: along = coordinate on the wall, side: wall and its outward direction
   const box = (ax, u0, u1, y0, y1, d0, d1, c, k) => ax === 'x' ? W(u0, u1, y0, y1, Math.min(d0, d1), Math.max(d0, d1), c, k) : W(Math.min(d0, d1), Math.max(d0, d1), y0, y1, u0, u1, c, k); let W = N; // W: which set the parts go to, the ones seen from further off or the finest
   const window = (ax, c, y, at, s) => { const l = c - 0.55, r = c + 0.55, y0 = y + 0.95, y1 = y + 2.2, i = at - s * T; // frame inside the opening, and two sashes folded back against the inner wall

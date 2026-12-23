@@ -1,3 +1,4 @@
+import { buildMilitant } from './militant.js';
 import * as THREE from 'three';
 import { mergeColored } from './world.js';
 import { buildSoldier as buildDetailed } from './soldiermodel.js';
@@ -118,8 +119,9 @@ const P3 = (x, y, z) => new THREE.Vector3(x, y, z);
 
 // every soldier of one side shares the same geometry, so new men can arrive without a hitch
 const TPL = {};
+const detailed = (t, r, l) => t === 'mil' ? buildMilitant(r, l) : buildDetailed(t, r, l);
 export function makeSoldier(team, role = 'rifleman') {
-  const look = Math.floor(Math.random() * 6), key = team + role + look, src = TPL[key] || (TPL[key] = buildDetailed(team, role, look)), M = new Map();
+  const look = Math.floor(Math.random() * 6), key = team + role + look, src = TPL[key] || (TPL[key] = detailed(team, role, look)), M = new Map();
   const copy = o => { const c = o.isMesh ? new THREE.Mesh(o.geometry, o.material) : o.type === 'Group' ? new THREE.Group() : new THREE.Object3D(); c.position.copy(o.position); c.rotation.copy(o.rotation); c.castShadow = o.castShadow; c.receiveShadow = o.receiveShadow; M.set(o, c); for (const k of o.children) c.add(copy(k)); return c; };
   const g = copy(src), P = src.userData.parts, f = o => M.get(o); g.userData.muzzle = f(src.userData.muzzle);
   g.userData.parts = { hips: f(P.hips), torso: f(P.torso), head: f(P.head), aim: f(P.aim), rifle: f(P.rifle), legs: P.legs.map(l => ({ leg: f(l.leg), shin: f(l.shin) })) };
@@ -134,7 +136,8 @@ export function soldierDetail(g, on) { const l = g.userData.lod; if (!l || l.on 
 // the simple soldier, used far away
 export function buildSoldier(team, role) {
   const C = team === 'blue'
-    ? { uni: 0x66704a, uni2: 0x5a6341, vest: 0x525a3e, gear: 0x434a33, helm: 0x626c47, band: 0x2f6fd8 }
+    ? { uni: 0x6a6648, uni2: 0x5f5c40, vest: 0x56533a, gear: 0x454330, helm: 0x646044, band: 0x2f6fd8 }
+    : team === 'mil' ? { uni: 0x34373a, uni2: 0x3c3d3a, vest: 0x4a4836, gear: 0x3a3a2e, helm: 0x1d1e1f, band: 0x1f7a3a }
     : { uni: 0x9a8662, uni2: 0x86744f, vest: 0x6d5d42, gear: 0x564933, helm: 0x7a6849, band: 0xc0302a };
   const skin = 0xb88b6a, boot = 0x2b2620, gun = 0x26282c, glove = 0x2d2a26;
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true });

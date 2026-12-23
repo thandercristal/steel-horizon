@@ -106,7 +106,7 @@ export class BoxWorld {
   place(v) { if (this.nav[this.cellAt(v.x, v.z)]) { const c = this.free(v.x, v.z); v.x = c % this.N + 0.5 - this.half; v.z = ((c / this.N) | 0) + 0.5 - this.halfZ; } return v; }
   clear(ax, az, bx, bz) { const d = Math.hypot(bx - ax, bz - az), n = Math.ceil(d / 0.25); for (let k = 1; k < n; k++) if (this.nav[this.cellAt(ax + (bx - ax) * k / n, az + (bz - az) * k / n)]) return false; return true; }
   // waypoints [{x,z}...] from a to b, or null when the straight line is free
-  path(a, b, maxNodes = 5000) {
+  path(a, b, maxNodes = this.nodes || 5000) {
     if (this.clear(a.x, a.z, b.x, b.z)) return null;
     const N = this.N, nav = this.nav, run = ++this.run, g = this.g, from = this.from, seen = this.seen, start = this.freeNear(a), goal = this.freeNear(b), gi = goal % N, gj = (goal / N) | 0;
     const h = c => { const x = Math.abs(c % N - gi), y = Math.abs(((c / N) | 0) - gj); return (x > y ? x + 0.41 * y : y + 0.41 * x) * 1.15; };

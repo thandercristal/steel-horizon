@@ -15,3 +15,6 @@ export function split(mesh, cell) {
   for (const l of by.values()) { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new Uint32Array(l), 1)); const x = new THREE.Box3(); for (const i of l) x.expandByPoint(v.fromArray(P, i * 3)); q.boundingBox = x; q.boundingSphere = x.getBoundingSphere(new THREE.Sphere()); const m = new THREE.Mesh(q, mesh.material); m.castShadow = mesh.castShadow; m.receiveShadow = mesh.receiveShadow; m.renderOrder = mesh.renderOrder; m.matrixAutoUpdate = false; out.add(m); }
   return join(out);
 }
+// Night vision: an exposure above 50 switches the last color step to an amplified green picture with a little noise. Nothing else has to change, and it costs almost nothing.
+{ const C = THREE.ShaderChunk, a = 'vec3 ACESFilmicToneMapping( vec3 color ) {'; C.tonemapping_pars_fragment = C.tonemapping_pars_fragment.replace(a, a + `
+	if ( toneMappingExposure > 50.0 ) { float l = dot( color, vec3( 0.34, 0.5, 0.16 ) ) * ( toneMappingExposure - 100.0 ); l = 1.0 - exp( - l * 1.5 ); float n = fract( sin( dot( floor( gl_FragCoord.xy ), vec2( 12.9898, 78.233 ) ) + fract( toneMappingExposure * 50.0 ) * 91.7 ) * 43758.5453 ); l = max( 0.0, l + ( n - 0.5 ) * 0.045 ); return vec3( l * l * 0.42 + l * 0.04, l * 0.86 + 0.012, l * l * 0.36 + l * 0.12 ); }`); }
