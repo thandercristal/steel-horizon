@@ -102,6 +102,7 @@ export class Squad {
     const known = [...this.contacts.values()].map(c => [flat(c.pos, cen) + (now - c.t) * 5, c]).sort((a, b) => a[0] - b[0]).map(q => q[1]); this.threat = known[0] || null;
     if (this.lift && M.motor && M.motor.squad(this, alive)) return; if (alive.some(u => u.ride)) return; this.smokeT -= dt; this.medics(alive); this.morale(dt, alive, known);
     if (this.breach) this.clearHouse(dt, known); const men = alive.filter(u => !busy(u) && !(this.breach && this.breach.team.includes(u)) && !u.post); for (const u of alive) if (u.post && !busy(u)) this.keepPost(u, dt, known); if (!men.length) return;
+    if (this.leave > M.time) { this.threat = null; this.house = this.breach = null; this.hunt = false; this.travel(dt, men, cen); return; } // the fight is over: they go, whoever they see
     if (this.rout > 0) { this.runAway(dt, men, known, cen); return; }
     const far = M.cq && this.auto && this.obj && flat(cen, this.obj) > 45 ? 110 : 1e9, pinned = men.reduce((q, u) => q + u.supp, 0) / men.length > 0.3, fresh = known.filter(c => (pinned || flat(c.pos, cen) < far) && now - (c.los || -99) < 13 || (now - c.t < 13 && (pinned || flat(c.pos, cen) < 55))); if (fresh.length) this.fight(dt, men, fresh.slice(0, 3), cen); else this.travel(dt, men, cen);
   }
@@ -364,7 +365,7 @@ export function aiUpdate(M, u, dt) {
   for (const v of M.vehicles) if (v.dead && v.heat > 0.12 && !nade && (v.pos.x - u.pos.x) ** 2 + (v.pos.z - u.pos.z) ** 2 < 40 && v.dist(u.pos) < 2.3) { const ex = u.pos.x - v.pos.x, ez = u.pos.z - v.pos.z, e = Math.hypot(ex, ez) || 1; goal = _b.set(u.pos.x + ex / e * 4, 0, u.pos.z + ez / e * 4); goal.up = null; speed = 5; tol = 0.3; crouch = 0; prone = false; lean = null; } // away from the flames
   if (prone && !(o.type === 'prone' || u.dirt > 0)) prone = false;
   // an enemy in plain sight: shoot while walking, or stop right there if he is close, instead of running past him
-  let engage = false; if (u.seen > 0 && active(u.target) && goal && speed > 0 && !nade && !lean && !u.leaning && o.type !== 'revive' && u.reloadT <= 0) { const td = u.pos.distanceTo(u.target.pos); if (td < 16) { engage = true; speed = o.type === 'clear' ? 1.2 : 0; crouch = 0.4; } else if (sq.rout > 0 && td > 30) { /* running away */ } else if (td < 60 && left > 3) { engage = true; speed = Math.min(speed, 2.8); }
+  let engage = false; if (u.seen > 0 && active(u.target) && goal && speed > 0 && !nade && !lean && !u.leaning && o.type !== 'revive' && u.reloadT <= 0) { const td = u.pos.distanceTo(u.target.pos); if (td < 16) { engage = true; speed = o.type === 'clear' ? 1.2 : 0; crouch = 0.4; } else if ((sq.rout > 0 || sq.leave > M.time) && td > 30) { /* running away */ } else if (td < 60 && left > 3) { engage = true; speed = Math.min(speed, 2.8); }
     else if (left > 4) { u.haltCd = (u.haltCd || 0) - dt; if (u.haltCd <= 0) { u.halt = rnd(1.3, 2.4); u.haltCd = u.halt + rnd(1.8, 3); } if ((u.halt = (u.halt || 0) - dt) > 0) { engage = true; speed = 0; crouch = 0.5; } } /* further off: stop, a few aimed shots, on again */ if (engage) exposed = true; }
 
   // ---------- walking ----------

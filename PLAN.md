@@ -81,3 +81,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - Friendly Humvee and armored vehicle fight on their own (`crew.js` modes `auto` and `attack`), in conquest too. Seven orders in the menu.
 - The player's gun code moved to `weapons()` so it also works in the back of a truck.
 - Tested by machine: every route on both maps, also with a vehicle parked in the way; a round takes about 3 to 5 minutes.
+
+## v1.5.1 Quiet after the win (47)
+- War: when a fight is won, enemy squads near the place leave (`withdraw`, `squad.leave`) and stop fighting on the way.
+- New squads only appear where the player cannot see them, enemies at least 250 m from him and 230 m from the convoy (`hidden`, `appear` in `conquest.js`); otherwise they come a little later.
+- Next, on the player's word: a big Farm country of about 2.5 x 2.5 km.

@@ -34,12 +34,22 @@ export class Conquest {
 
   // ---------- where people come in ----------
   canSpawn(team, q) { return q.owner === team && !(this.M.war && this.M.war.shut(team, q)) && this.near(1 - team, q.pos, q.r + 12) === 0; }
+  // may somebody appear here? Never where you could see it, and enemies never close to you or your convoy
+  hidden(team, p) {
+    const M = this.M, P = M.player; if (M.half <= 400) return true; const c = M.war && M.war.conv; if (team === 1 && c) for (const v of c.list) if (!v.dead && flat(v.pos, p) < 230) return false; if (!active(P)) return true;
+    const d = flat(P.pos, p); if (d < (team ? 250 : 40)) return false; return d > (team ? 600 : 220) || !M.los(M.camera.position, V(p.x, M.terrain.height(p.x, p.z) + 1.5, p.z));
+  }
+  // a place for a new squad, or null: then they come a little later
+  appear(team) {
+    const M = this.M, e = team === 0 && M.war && M.war.entry(), L = []; if (e) L.push(() => M_place(M, e.x + rnd(-9, 9), e.z + rnd(-9, 9))); if (this.byTruck(team)) L.unshift(() => this.spot(team, null));
+    const f = this.front(team, this.base[team]), Q = this.points.filter(q => this.canSpawn(team, q)).map(q => [flat(q.pos, f) + rnd(0, 160), q]); Q.push([flat(this.base[team], f) + rnd(0, 120), null]); Q.sort((a, b) => a[0] - b[0]); for (const [, q] of Q) L.push(() => this.spot(team, q)); for (const g of L) for (let i = 0; i < 4; i++) { const p = g(); if (this.hidden(team, p)) return p; } return null;
+  }
   spot(team, q) { // q = a point, or null for the base
     const b = this.base[team]; if (!q) return M_place(this.M, b.x + rnd(-10, 10), b.z + rnd(-10, 10)); const d = flat(b, q.pos) || 1, a = Math.atan2(b.x - q.x, b.z - q.z) + rnd(-0.7, 0.7), r = Math.min(q.r + 8, d); return M_place(this.M, q.x + Math.sin(a) * r, q.z + Math.cos(a) * r);
   }
   pickSpawn(team) { let best = null, bs = flat(this.base[team], this.front(team, this.base[team])) + rnd(0, 120); for (const q of this.points) if (this.canSpawn(team, q)) { const s = flat(q.pos, this.front(team, q.pos)) + rnd(0, 160); if (s < bs) { bs = s; best = q; } } return best; }
   squads(team, n) { // new squads, each from its own spawn
-    const M = this.M; while (n > 0) { const k = Math.min(4, n); n -= k; const e = team === 0 && M.war && M.war.entry(), near = e && (M.player.dead || flat(e, M.player.pos) > 45); M.spawnForce(team, k, near ? M_place(M, e.x + rnd(-7, 7), e.z + rnd(-7, 7)) : this.byTruck(team) ? this.spot(team, null) : this.spot(team, this.pickSpawn(team))); }
+    const M = this.M; while (n > 0) { const k = Math.min(4, n), p = this.appear(team); n -= k; if (p) M.spawnForce(team, k, p); }
   }
   // a truck stands ready at the base and the fight is far: this squad starts there and is driven
   byTruck(team) { const M = this.M; if (!M.motor || M.war || flat(this.base[team], this.front(team, this.base[team])) < 230) return false; const v = M.motor.ready(team); if (!v || (this.took || (this.took = new Map())).get(v) > M.time) return false; this.took.set(v, M.time + 75); return true; }
@@ -86,7 +96,7 @@ export class Conquest {
   }
   fillAlpha(pos) {
     const M = this.M, k = M.alphaSize - M.friends.members.filter(u => !u.dead).length; if (k <= 0) return; let q = null, bd = flat(this.base[0], pos); for (const o of this.points) if (this.canSpawn(0, o)) { const d = flat(o.pos, pos); if (d < bd) { bd = d; q = o; } }
-    const e = M.war && M.war.entry(), at = e && flat(e, pos) < bd && flat(e, pos) > 35 ? e : this.spot(0, q); for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-4, 4), 0, at.z + rnd(-4, 4)), 0.7);
+    const e = M.war && M.war.entry(), at = e && flat(e, pos) < bd && flat(e, pos) > 35 ? e : this.spot(0, q); if (!this.hidden(0, at)) { this.alphaT = 12; return; } for (let i = 0; i < k; i++) M.spawnUnit(0, V(at.x + rnd(-4, 4), 0, at.z + rnd(-4, 4)), 0.7);
   }
   // you come in at q (null = base), and your squad with you
   deploy(q) {

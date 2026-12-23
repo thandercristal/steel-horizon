@@ -22,7 +22,7 @@ export class War {
     const lostLast = this.last === 'failed', hold = H.length && (!T.length || lostLast || (this.last !== 'hold' && (this.takes || 0) >= 1 && (this.takes >= 2 || Math.random() < 0.5))), L = hold ? H : T; let b = L[0], bs = 1e9; for (const q of L) { const d = flat(q.pos, from), s = Math.abs(d - 380) + (d < 200 ? 200 : 0) + rnd(0, 180); if (s < bs) { bs = s; b = q; } } return { kind: hold ? 'hold' : 'take', q: b };
   }
   order(op) {
-    this.op = op; this.n++; if (op.kind === 'take' && op.q.owner !== 1) { op.q.owner = 1; op.q.p = -1; this.cq.flags(); } /* they are dug in there already */ op.n = this.n; op.from = this.prev; op.stay = false; op.raid = null; for (const s of this.M.squads) if (s.auto) { s.objT = 0; s.took = false; s.wop = 0; if (s.team === 1) { s.house = null; s.path = null; } }
+    this.op = op; this.n++; if (op.kind === 'take' && op.q.owner !== 1) { op.q.owner = 1; op.q.p = -1; this.cq.flags(); } /* they are dug in there already */ op.n = this.n; op.from = this.prev; op.stay = false; op.raid = null; for (const s of this.M.squads) if (s.auto) { if (!(s.leave > this.M.time)) s.objT = 0; else s.objT = s.leave - this.M.time; s.took = false; s.wop = 0; if (s.team === 1 && !(s.leave > this.M.time)) { s.house = null; s.path = null; } }
   }
   // may this place change hands now? Only the one that is fought over, and the one you stayed behind to guard
   can(q) { return !!this.op && (this.ph === 'fight' || this.ph === 'convoy') && ((q === this.op.q && (this.ph === 'fight' || this.op.kind === 'take')) || q === this.op.raid); }
@@ -141,9 +141,14 @@ export class War {
   around(w) { const R = this.conv.R, N = this.M.vnav; for (let k = 1; k < R.length - 1; k++) { const p = R[k]; if (flat(p, w.pos) > 6.5) continue; const a = R[k - 1], b = R[k + 1], L = flat(a, b) || 1, nx = -(b.z - a.z) / L, nz = (b.x - a.x) / L; for (const s of [6.5, -6.5, 9, -9]) { const x = p.x + nx * s, z = p.z + nz * s; if (!N.no[N.at(x, z)] && Math.hypot(x - w.pos.x, z - w.pos.z) > 5) { R[k] = V(x, 0, z); break; } } } }
 
   // ---------- after the fight ----------
+  // beaten: every enemy near the place goes back to the next place of theirs
+  withdraw(q) {
+    const M = this.M, C = this.cq, L = C.points.filter(p => p.owner === 1 && flat(p, q) > 200); for (const s of M.squads) { if (s.team !== 1) continue; s.wop = 0; const al = s.alive(); if (!al.length) continue; const c = s.centroid(V()); if (flat(c, q) > 380) { s.objT = 0; continue; }
+      let b = C.base[1], bd = flat(c, b); for (const p of L) { const d = flat(p.pos, c) + (flat(p.pos, q.pos) < flat(c, q.pos) ? 300 : 0); if (d < bd) { bd = d; b = p.pos; s.pt = p; } } s.leave = M.time + 60; s.rout = 0; s.obj = M.world.place(V(b.x + rnd(-15, 15), 0, b.z + rnd(-15, 15))); s.objT = 90; s.path = s.way = s.away = null; s.house = s.breach = null; for (const u of al) { u.order = null; if (u.cover) { u.cover.taken = null; u.cover = null; } } }
+  }
   over(won) {
     const M = this.M, C = this.cq, o = this.op, q = o.q, ui = M.game.ui; this.last = won ? o.kind : 'failed'; this.round++; if (won) this.won++; this.takes = o.kind === 'hold' ? 0 : (this.takes || 0) + 1; C.tickets[won ? 1 : 0] = Math.max(0, C.tickets[won ? 1 : 0] - 12); if (won) { if (q.owner === 0) q.p = 1; ui.message(o.kind === 'take' ? `We hold ${the(q)}` : 'They are falling back', 3, 'good'); } else ui.message(o.kind === 'take' ? 'The attack has failed' : `We lost ${the(q)}`, 3, 'bad');
-    if (o.kind === 'take' && !won && q.owner !== 1) { q.owner = 1; q.p = -1; C.flags(); } if (won) for (const s of M.squads) if (s.team === 1 && s.auto) { s.objT = 0; s.wop = 0; } const near = C.points.filter(p => p.owner === 0).sort((a, b) => flat(a.pos, M.player.dead ? q.pos : M.player.pos) - flat(b.pos, M.player.dead ? q.pos : M.player.pos))[0]; this.prev = q.owner === 0 ? q : near || null; if (this.conv) this.drop(); this.set('secure');
+    if (o.kind === 'take' && !won && q.owner !== 1) { q.owner = 1; q.p = -1; C.flags(); } if (won) this.withdraw(q); const near = C.points.filter(p => p.owner === 0).sort((a, b) => flat(a.pos, M.player.dead ? q.pos : M.player.pos) - flat(b.pos, M.player.dead ? q.pos : M.player.pos))[0]; this.prev = q.owner === 0 ? q : near || null; if (this.conv) this.drop(); this.set('secure');
   }
   next() {
     const M = this.M, C = this.cq; if (!C.points.some(q => q.owner !== 0)) { M.finish(true); return; } if (!C.points.some(q => q.owner === 0)) { M.finish(false); return; } const op = this.choose(); if (!op) { M.finish(true); return; } this.order(op); this.save(); const from = this.prev ? this.prev.pos : C.base[0], P = M.player, by = active(P) && flat(P.pos, from) < 150 ? P.pos : from; this.origin = from; for (const v of M.vehicles) v.there = false;
