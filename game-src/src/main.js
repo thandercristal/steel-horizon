@@ -10,6 +10,7 @@ import { Audio } from './audio.js';
 import { UI } from './ui.js';
 import { AirMode, AIR_DEFAULT } from './airmode.js';
 import { GroundMode, GROUND_DEFAULT } from './groundmode.js';
+import { CommandMode } from './cmd/mode.js';
 import { HeatTest } from './heat.js';
 import { PowerTest, PowerLog } from './power.js';
 
@@ -77,7 +78,7 @@ class Game {
       if (this.backdrop) { this.backdrop.dispose(); this.backdrop = null; }
       if (this.mode) { this.mode.dispose(); this.mode = null; }
       this.kind = kind;
-      this.mode = kind === 'ground' ? new GroundMode(this, setup || this.settings.groundSetup) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free', setup: this.settings.airSetup });
+      this.mode = kind === 'cmd' ? new CommandMode(this) : kind === 'ground' ? new GroundMode(this, setup || this.settings.groundSetup) : new AirMode(this, { combat: kind === 'air', runway: kind === 'free', setup: this.settings.airSetup });
       this.paused = false; this.ui.loading(false); this.resize();
       document.body.classList.add('ingame');
     }, 30);
@@ -95,8 +96,8 @@ class Game {
   }
   resume() {
     this.ui.clearMenus(); this.paused = false;
-    if (this.mode instanceof GroundMode) this.mode.resume(); else this.input.setLayout('jet');
-    if (this.mode instanceof AirMode) this.audio.engineOn(); else this.audio.windOn(0.06);
+    if (this.mode.cmdLog) this.mode.resume(); else if (this.mode instanceof GroundMode) this.mode.resume(); else this.input.setLayout('jet');
+    if (this.mode.cmdLog) { } else if (this.mode instanceof AirMode) this.audio.engineOn(); else this.audio.windOn(0.06);
     this.last = performance.now();
   }
   quit() {
@@ -117,15 +118,15 @@ class Game {
     let dt = Math.min(0.05, (t - this.last) / 1000); this.last = t;
     const m = this.mode, c0 = performance.now();
     if (m && !this.paused) {
-      const steps = dt > (m instanceof GroundMode && !(m.air && m.air.flying) ? 0.037 : 1 / 50) ? 2 : 1; // at 40 pictures a second one step of thinking is enough
+      const steps = m.draw ? 1 : dt > (m instanceof GroundMode && !(m.air && m.air.flying) ? 0.037 : 1 / 50) ? 2 : 1; // at 40 pictures a second one step of thinking is enough
       for (let i = 0; i < steps; i++) m.update(dt / steps);
       this.input.endFrame();
-      if (!m.mapUi) { if (m.shadowTick) m.shadowTick(this.renderer); this.renderer.render(m.scene, m.camera); } // nothing to draw behind the big map
-      if (m instanceof GroundMode) this.log.tick(m, c0, performance.now() - c0);
+      if (m.draw) m.draw(); else if (!m.mapUi) { if (m.shadowTick) m.shadowTick(this.renderer); this.renderer.render(m.scene, m.camera); } // nothing to draw behind the big map
+      if (m instanceof GroundMode || m.cmdLog) this.log.tick(m, c0, performance.now() - c0);
     } else if (!m && this.backdrop) {
       this.backdropFly(dt);
       this.renderer.render(this.backdrop.scene, this.backdrop.camera);
-    } else if (m) this.renderer.render(m.scene, m.camera);
+    } else if (m && !m.draw) this.renderer.render(m.scene, m.camera);
     this.ui.tick(dt);
   }
   backdropFly(dt) {

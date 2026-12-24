@@ -120,3 +120,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - Tunnels under every target of an operation on that map (`tunnels.js`), new ones each time: hatches in houses and yards, corridors, rooms, a weapons store. Climb down with your squad, set charges, get out within 45 seconds. Fighters come up through hatches until you block or blow them.
 - The tunnels stand in the north-east corner of the map (UNDER), roofed; climbing is a move in the dark.
 - Operation stays locked until the heat is measured on a real phone.
+
+## v2.0 Commander (build 54)
+- New mode Commander (`src/cmd/`): a 2D battle seen from straight above. Plan it like in Arma's editor (units of both sides, ways with points, "goes on when" rules, calls), press Play on the same screen, pause, half to four times speed, new orders while it runs, saved missions (`sh-cmd` in localStorage).
+- Own drawing (`gl.js`): one sheet of pictures (`art.js`, photographed from the 3D models at the start), three draw calls a picture, a small light picture at a fifth of the size. The ground is worked out once (`ground.js`). While planning, the picture is only redrawn when something changes.
+- `map.js` land on a grid of one metre, `sim.js` the soldiers, `view.js` what is drawn, `fx.js` smoke and light, `mode.js` everything to tap, `missions.js` the example.
+- The recorder "Power while you play" also records this mode.
+- Next (promised): tunnels in this mode.
