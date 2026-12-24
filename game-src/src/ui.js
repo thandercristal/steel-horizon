@@ -10,7 +10,7 @@ const PLACE = { town: 'town', farms: 'farmland', ridge: 'ridge', village: 'deser
 const RAIDJOB = { any: 'random job', hostage: 'hostage', docs: 'documents', cache: 'weapons store' };
 const TIME = { day: 'daylight', sunset: 'sunset', fog: 'fog' };
 
-const CMAP = { country: 'big country', alps: 'mountain pass', valley: 'farm country', town: 'town' };
+const CMAP = { israel: 'dry hills', country: 'big country', alps: 'mountain pass', valley: 'farm country', town: 'town' };
 export class UI {
   constructor(root, game) {
     this.root = root; this.game = game;
@@ -51,7 +51,7 @@ export class UI {
 
   // ---------- battle setup ----------
   setup(kind) {
-    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { veh: 1, jets: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground', raid = ground && S.type === 'raid', op = ground && S.type === 'op'; if (op) { S.of ??= 19; S.oe ??= 22; } if (raid) for (const [k, v] of [['rf', 4], ['rn', 15], ['job', 'any'], ['place', 'new']]) if (S[k] === undefined) S[k] = v; if (raid && S.place === 'new') S.place = 'new';
+    const G = this.game, key = kind + 'Setup', S = G.settings[key] = Object.assign(kind === 'ground' ? { veh: 1, jets: 1, cls: 'rifleman', cmap: 'valley', cf: 19, ce: 20, ct: 200 } : {}, G.settings[key]), ground = kind === 'ground', raid = ground && S.type === 'raid', op = ground && S.type === 'op'; if (op) { S.omap ??= 'israel'; S.of ??= 19; S.oe ??= 22; } if (raid) for (const [k, v] of [['rf', 4], ['rn', 15], ['job', 'any'], ['place', 'new']]) if (S[k] === undefined) S[k] = v; if (raid && S.place === 'new') S.place = 'new';
     const p = this.plate('wide'); this.menu.classList.add(kind);
     this.head(p, op ? 'Operation' : raid ? 'Night raid' : ground ? 'Ground battle' : 'Air battle', () => this.mainMenu());
     const box = el('div', 'opts', p), field = el('div', 'field', this.menu), go = el('div', 'cta start', this.menu, 'Start battle'), old = ground ? savedWar() : null, more = old ? el('div', 'cta again', this.menu, `Continue, round ${old.round}`) : null; go.onclick = () => G.start(kind);
@@ -69,14 +69,14 @@ export class UI {
     const row = (label, k, opts) => this.opt(box, label, opts, () => S[k], v => { const t = k === 'type' || k === 'map'; S[k] = v; G.saveSettings(); if (t) { cta(); fill(); } draw(); });
     const fill = () => {
       box.innerHTML = '';
-      if (op) { row('Your side', 'of', [[14, '15'], [19, '20'], [24, '25']]); row('Enemies', 'oe', [[16, '16'], [22, '22'], [28, '28'], [34, '34']]); row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]); row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]); return; }
+      if (op) { row('Where', 'omap', [['israel', 'Israel, dry hills'], ['country', 'Green country']]); row('Your side', 'of', [[14, '15'], [19, '20'], [24, '25']]); row('Enemies', 'oe', [[16, '16'], [22, '22'], [28, '28'], [34, '34']]); row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks'], ['rocketeer', 'Rocket']]); row('Enemy skill', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]); return; }
       if (raid) {
         row('Job', 'job', [['any', 'Random'], ['hostage', 'Hostage'], ['docs', 'Documents'], ['cache', 'Weapons']]); row('Your team', 'rf', [[2, '3'], [3, '4'], [4, '5'], [5, '6']]); row('Militants', 'rn', [[10, '10'], [12, '12'], [15, '15'], [18, '18']]);
         row('Your class', 'cls', [['rifleman', 'Rifle'], ['gunner', 'Gunner'], ['medic', 'Medic'], ['marksman', 'Marks']]); row('Militants are', 'skill', [['easy', 'Easy'], ['normal', 'Normal'], ['hard', 'Hard']]);
         this.opt(box, 'Compound', [['new', 'New every time'], ['same', S.seed ? 'Again no. ' + S.seed : 'The last one'], ['pick', 'Type a number']], () => S.place, v => { S.place = v; G.saveSettings(); num.style.display = v === 'pick' ? '' : 'none'; }); const num = el('input', 'num', box); num.type = 'number'; num.inputMode = 'numeric'; num.placeholder = '1000 to 9999'; num.style.display = S.place === 'pick' ? '' : 'none'; if (S.seed) num.value = S.seed; num.oninput = () => { const v = Math.floor(+num.value); if (v >= 1000 && v <= 9999) { S.seed = v; G.saveSettings(); } }; if (S.cls === 'rocketeer') S.cls = 'rifleman'; return;
       }
       const war = ground && S.type === 'war', cq = war || (ground && S.type === 'conquest'); if (ground) row('Battle type', 'type', [['war', 'War'], ['conquest', 'Conquest'], ['battle', 'One battle'], ['waves', 'Waves']]);
-      if (cq) { row('Where', 'cmap', [['country', 'Big country'], ['alps', 'Mountain pass'], ['valley', 'Farm country'], ...(war ? [] : [['town', 'Town']])]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
+      if (cq) { row('Where', 'cmap', [['israel', 'Israel'], ['country', 'Big country'], ['alps', 'Mountain pass'], ['valley', 'Farm country'], ...(war ? [] : [['town', 'Town']])]); row('Your side', 'cf', [[14, '15'], [19, '20'], [24, '25'], [29, '30']]); row('Enemies', 'ce', [[15, '15'], [20, '20'], [25, '25'], [30, '30']]); row('Length', 'ct', [[100, 'Short'], [200, 'Normal'], [400, 'Long']]); }
       if (ground && !cq) row('Where', 'map', [['town', 'Town'], ['farms', 'Farms'], ['ridge', 'Ridge'], ['pines', 'Forest'], ['alpvillage', 'Alps'], ['village', 'Desert']]);
       if (!ground) row('Battle type', 'type', [['battle', 'One battle'], ['waves', 'Endless waves']]);
       if (cq) { /* rows above */ } else if (ground) {

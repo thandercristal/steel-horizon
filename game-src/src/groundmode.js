@@ -7,6 +7,7 @@ import { makeSky, addLights } from './world.js';
 import { buildVillage } from './village.js';
 import { buildValley, PLACES } from './valley.js';
 import { COUNTRY } from './country.js';
+import { ISRAEL } from './israel.js';
 import { makeSoldier } from './models.js';
 import { chooseFall } from './falls.js';
 import { Supplies } from './supplies.js';
@@ -96,8 +97,8 @@ export const GROUND_DEFAULT = { type: 'battle', friends: 7, enemies: 12, tickets
 export class GroundMode {
   constructor(game, setup) {
     this.setup = Object.assign({}, GROUND_DEFAULT, setup);
-    this.war = null; if (this.setup.type === 'war') Object.assign(this.setup, { type: 'conquest', war: true, veh: Math.max(1, this.setup.veh), cmap: ['alps', 'country'].includes(this.setup.cmap) ? this.setup.cmap : 'valley' });
-    if (this.setup.type === 'op') { const S = this.setup; Object.assign(S, { type: 'conquest', op: true, war: true, cmap: 'country', time: 'night', veh: 2, jets: 3, cf: S.of ?? 19, ce: S.oe ?? 22, ct: S.oe > 26 ? 75 : 60 }); }
+    this.war = null; if (this.setup.type === 'war') Object.assign(this.setup, { type: 'conquest', war: true, veh: Math.max(1, this.setup.veh), cmap: ['alps', 'country', 'israel'].includes(this.setup.cmap) ? this.setup.cmap : 'valley' });
+    if (this.setup.type === 'op') { const S = this.setup; Object.assign(S, { type: 'conquest', op: true, war: true, cmap: S.omap === 'country' ? 'country' : 'israel', time: 'night', veh: 2, jets: 3, cf: S.of ?? 19, ce: S.oe ?? 22, ct: S.oe > 26 ? 75 : 60 }); }
     if (this.setup.type === 'conquest') Object.assign(this.setup, { map: 'town', friends: this.setup.cf, enemies: this.setup.ce });
     const RAID = this.setup.type === 'raid'; if (RAID) { const S = this.setup; Object.assign(S, { time: 'night', veh: 0, jets: 0, map: 'compound', friends: S.rf, enemies: S.rn }); S.seed = S.place !== 'new' && S.seed ? S.seed : newSeed(); game.settings.groundSetup.seed = S.seed; game.saveSettings(); }
     this.game = game; this.audio = game.audio; this.input = game.input; this.time = 0;
@@ -112,7 +113,7 @@ export class GroundMode {
     this.sunDir = sunDir;
 
     // ----- map: a = the map, c = where on it the fighting happens
-    const big = this.setup.map !== 'village', alps = this.setup.type === 'conquest' ? this.setup.cmap === 'alps' : !!ALPS[this.setup.map], a = this.map = RAID ? buildCompound(scene, hq, this.setup.seed) : !big ? buildVillage(scene, hq) : alps ? buildAlps(scene, hq) : buildValley(scene, hq, this.setup.type === 'conquest' && this.setup.cmap === 'country' ? COUNTRY : undefined);
+    const big = this.setup.map !== 'village', alps = this.setup.type === 'conquest' ? this.setup.cmap === 'alps' : !!ALPS[this.setup.map], a = this.map = RAID ? buildCompound(scene, hq, this.setup.seed) : !big ? buildVillage(scene, hq) : alps ? buildAlps(scene, hq) : buildValley(scene, hq, this.setup.type === 'conquest' && this.setup.cmap === 'country' ? COUNTRY : this.setup.type === 'conquest' && this.setup.cmap === 'israel' ? ISRAEL : undefined);
     this.c = RAID ? { x: 0, z: 0, r: 40 } : !big ? { x: 0, z: 0, r: 105 } : alps ? ALPS[this.setup.map] || ALPS.alpvillage : PLACES[this.setup.map] || PLACES.town; if (a.viewFar) this.camera.far = a.viewFar;
     this.terrain = a.terrain; this.world = a.world; this.coverPts = a.coverPts; this.trees = a.trees; this.half = a.size / 2; this.halfZ = (a.sizeZ || a.size) / 2;
     { const f = a.fogMul && a.fogMul[this.setup.time] || a.fog; scene.fog.near *= f[0]; scene.fog.far *= f[1]; }
@@ -567,6 +568,7 @@ export class GroundMode {
     const nv = this.vehicles.length && !p.downed ? this.nearVehicle(45) : null, mt = this.motor && !p.downed && this.motor.mine, tv = mt && mt.job.ph === 'load' && mt.dist(p.pos) < 3.2 ? mt : this.war && !p.downed ? this.war.door(p.pos) : null, trucks = !!this.motor; const own = this.crew.list.length > 0 || trucks; L.classList.toggle('hasveh', !!nv || own); B.push.e.classList.toggle('cur', !!(nv && nv.boss && nv.goal)); if (nv && inp.key('KeyX') && !this._kx) this.orderPush(); if (B.push.pressed) { if (own) this.vmT = this.vmT > this.time ? 0 : this.time + 6; else if (nv) this.orderPush(); } if (inp.vehTap) { const k = inp.vehTap; inp.vehTap = null; this.vmT = 0; if (k === 'truck') this.motor.call(); else if (k === 'heli') { const o = this.camera.position, d = this.aimDir(), h = this.raycast(this.camera.getWorldPosition(new THREE.Vector3()), d, 400, p), t = h.type ? h.t : 250; if (this.op) { const a = new THREE.Vector3(o.x + d.x * t, 0, o.z + d.z * t); a.y = this.terrain.height(a.x, a.z); this.op.petTo(a); this.markers.push({ unit: null, pos: a, t: 3, order: true }); } } else if (k === 'attack') { const h = this.raycast(this.camera.getWorldPosition(new THREE.Vector3()), this.aimDir(), 400, p), o = this.camera.position, d = this.aimDir(), t = h.type ? Math.max(8, h.t - 3) : 160, a = this.vnav.pos(this.vnav.free(new THREE.Vector3(o.x + d.x * t, 0, o.z + d.z * t))); this.crew.set('attack'); this.crew.at = a; for (const v of this.crew.list) v.fp = null; this.markers.push({ unit: null, pos: a.clone().setY(this.terrain.height(a.x, a.z)), t: 3, order: true }); } else if (k === 'push') { if (nv) this.orderPush(true); else { const c = this.crew.list[0]; if (c) c.say('Too far away to push for you. Tell us to follow first.'); } } else this.crew.set(k); } L.classList.toggle('vmenu', own && this.vmT > this.time); inp.vehMenu.classList.toggle('notruck', !trucks); inp.vehMenu.classList.toggle('noheli', !this.op); inp.vehMenu.dataset.cur = nv && nv.boss && nv.goal ? 'push' : this.crew.mode === 'wait' ? 'stay' : this.crew.mode; this._kx = inp.key('KeyX');
     const job = this.raid && !p.downed ? this.raid.use(dt, B) : null; if (this.raid) { L.classList.toggle('canenter', !!job); if (job && B.enter._t !== job) { B.enter._t = job; B.enter.e.firstChild.textContent = job; } }
     const door = this.raid ? null : p.vehicle || (tv && tv.kind === 'truck' && Math.abs(tv.speed) < 1 ? tv : null) || (nv && nv.dist(p.pos) < 2.4 && Math.abs(nv.speed) < 3.5 ? nv : null) || (this.air && !p.downed && !p.chute ? this.air.near(p.pos) : null); if (!this.raid) L.classList.toggle('canenter', !!door); L.classList.toggle('invehicle', !!p.vehicle); L.classList.toggle('riding', !!p.vehicle && p.seat === 'ride'); if (door) { const t = p.vehicle ? 'Get out' : 'Get in'; if (B.enter._t !== t) { B.enter._t = t; B.enter.e.firstChild.textContent = t; } const cv = p.vehicle && p.vehicle.job && p.vehicle.job.conv, s = cv ? (p.seat === 'ride' ? 'Drive' : 'Ride') : p.seat === 'ride' ? 'Where to' : p.seat === 'gun' ? 'Drive' : 'Use the gun'; if (B.seat._t !== s) { B.seat._t = s; B.seat.e.firstChild.textContent = s; } }
+    if (this.tun) { if (this.tun.ladder(dt)) { L.classList.remove('canenter', 'hatch'); return; } const t = !p.vehicle && !p.downed && !door ? this.tun.use(dt, B) : null; if (t) { L.classList.add('canenter'); if (B.enter._t !== t) { B.enter._t = t; B.enter.e.firstChild.textContent = t; } if (B.seat._t !== 'Block it') { B.seat._t = 'Block it'; B.seat.e.firstChild.textContent = 'Block it'; } } L.classList.toggle('hatch', !!t && !this.tun.in); }
     if (p.vehicle) { this.vehicleSeat(dt); return; } if (door && (B.enter.pressed || (inp.key('KeyE') && !this._ke))) { this._ke = true; this.enterVehicle(door); return; } this._ke = inp.key('KeyE');
     // wounded: can't fight, bleeding out until a squadmate patches you up
     if (p.downed) {
@@ -816,7 +818,7 @@ export class GroundMode {
       battle: cq ? { us: cq.tickets[0], them: cq.tickets[1] + (this.op ? enemies : 0) } : this.setup.type === 'battle' ? { us: this.units.filter(u => u.team === 0 && active(u)).length + (active(p) ? 1 : 0) + this.ticketsLeft[0], them: enemies + this.ticketsLeft[1] } : null,
       crouch: this.crouching, dead: p.dead, supp: this.supp,
       downed: p.downed, bleed: Math.max(0, Math.ceil(p.bleed || 0)), beingRevived: !!(p.downed && p.medic && p.medic.reviving === p),
-      revProg: this.raid && this.raid.prog > 0 ? this.raid.prog : this.playerRevT / this.ownRev,
+      revProg: this.raid && this.raid.prog > 0 ? this.raid.prog : this.tun && this.tun.prog > 0 ? this.tun.prog : this.playerRevT / this.ownRev,
       filling: this.supplies.near && this.supplies.t > 0 ? this.supplies.t / 0.8 : 0, hint: this.supplies.state || '',
       roster: this.friends.members.filter(u => !u.dead).map(u => ({ name: u.name, on: u === this.picked, post: !!u.post, state: u.downed ? 'down' : u.order && u.order.type === 'revive' ? 'medic' : 'ok' })),
       order: this.friends.order,
@@ -857,7 +859,7 @@ export class GroundMode {
   resize(w, h) { this.camera.aspect = w / h; this.camera.updateProjectionMatrix(); this.fx.setScale(h, this.camera.fov); }
   resume() { if (this.mapUi) this.input.setLayout('none'); else if (this.air && this.air.flying) this.air.resume(); else this.input.setLayout('ground'); }
   dispose() {
-    if (this.raid) this.raid.dispose(); if (this.op) { this.game.renderer.toneMappingExposure = 1.05; document.body.classList.remove('inheli'); }
+    if (this.raid) this.raid.dispose(); if (this.op) { this.game.renderer.toneMappingExposure = 1.05; document.body.classList.remove('inheli'); if (this.tun) this.tun.dispose(); }
     if (this.air) this.air.dispose(); if (this.mapUi) { this.mapUi.remove(); this.mapUi = null; } this.audio.silence();
     this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) (Array.isArray(o.material) ? o.material : [o.material]).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
     this.hud.remove();

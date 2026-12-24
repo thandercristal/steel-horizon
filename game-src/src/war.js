@@ -6,7 +6,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => 
 const KEY = 'sh-war', STEP = 2.5, GAP = 14, FIGHT = 390, HOLD = 135, WAIT = 26, LONG = 70; // seconds: for an attack, for holding out, for getting on once the trucks stand there, and at the very most
 export const savedWar = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.v === 1 ? s : null; } catch (e) { return null; } };
 export const endWar = () => { try { localStorage.removeItem(KEY); } catch (e) { } };
-const the = q => q.name.startsWith('The ') ? 'the ' + q.name.slice(4) : /farm|camp|ruin|bridge|Town|Hamlet|Outpost|Sawmill/.test(q.name) && !/^(Alpine)/.test(q.name) ? 'the ' + q.name.toLowerCase() : q.name, clock = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0');
+const the = q => q.name.startsWith('The ') ? 'the ' + q.name.slice(4) : /farm|camp|ruin|bridge|Town|Hamlet|Quarry|houses|village|Outpost|Sawmill/.test(q.name) && !/^(Alpine)/.test(q.name) ? 'the ' + q.name.toLowerCase() : q.name, clock = s => Math.floor(Math.max(0, s) / 60) + ':' + String(Math.floor(Math.max(0, s) % 60)).padStart(2, '0');
 
 export class War {
   constructor(M, save) {

@@ -114,3 +114,9 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - Operation is locked in the menu with a page that says why (it makes phones too hot). Holding the line for three seconds opens it for testing.
 - Heat, part one: tree lists were rebuilt twice in every picture during the helicopter ride, shadows were drawn that nobody sees from inside, the cabin was drawn after the world behind it. All gone.
 - The recorder "Power while you play" keeps battles from ten seconds on.
+
+## v1.9 Dry hills and tunnels (build 53)
+- New map `israel` (`israel.js`, built by `valley.js` with `C.dry`): limestone hills, olive groves behind terrace walls, white villages with flat roofs, water tanks and solar panels, cypresses, a quarry. In Operation (default), War and Conquest.
+- Tunnels under every target of an operation on that map (`tunnels.js`), new ones each time: hatches in houses and yards, corridors, rooms, a weapons store. Climb down with your squad, set charges, get out within 45 seconds. Fighters come up through hatches until you block or blow them.
+- The tunnels stand in the north-east corner of the map (UNDER), roofed; climbing is a move in the dark.
+- Operation stays locked until the heat is measured on a real phone.

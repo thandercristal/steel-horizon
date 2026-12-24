@@ -5,12 +5,13 @@ import { War } from './war.js';
 import { Heli } from './heli.js';
 import { CABIN } from './helimodel.js';
 import { planMap } from './plan.js';
+import { Tunnels } from './tunnels.js';
 import { active } from './squadai.js';
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z), flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z), clamp = (v, a, b) => v < a ? a : v > b ? b : v, rnd = (a, b) => a + Math.random() * (b - a), _v = V(), _e = new THREE.Euler(0, 0, 0, 'YXZ'), _q = new THREE.Quaternion(), smooth = t => t * t * (3 - 2 * t);
 const KEY = 'sh-ops', STEP = 2.5, GAP = 14, ROAD = 950; // how much road the armor drives at most, metres
 export const savedOps = () => { try { const s = JSON.parse(localStorage.getItem(KEY)); return Array.isArray(s) ? s : []; } catch (e) { return []; } };
 const store = L => { try { localStorage.setItem(KEY, JSON.stringify(L)); } catch (e) { } };
-const the = q => /farm|Town|Hamlet|Depot|hill|village/.test(q.name) ? 'the ' + q.name.toLowerCase() : q.name;
+const the = q => /farm|Town|Hamlet|Depot|hill|village|Quarry|houses/.test(q.name) ? 'the ' + q.name.toLowerCase() : q.name;
 
 export class Operation extends War {
   constructor(M) {
@@ -46,12 +47,12 @@ export class Operation extends War {
 
   // ---------- it starts ----------
   launch(P) {
-    const M = this.M, C = this.cq, S = M.setup, q = this.point(P.target); this.plan = P; M.game.settings.groundSetup.plan = JSON.parse(JSON.stringify(P)); M.game.saveSettings(); M.closeMap(); this.planning = false; this.own(q); this.order({ kind: 'take', q }); this.op.stay = true; this.set('air'); C.tickets[0] = 60; C.tickets[1] = Math.round(S.enemies * 1.1); /* how many still come to help them */ this.prev = null; this.origin = C.base[0];
+    const M = this.M, C = this.cq, S = M.setup, q = this.point(P.target); this.plan = P; M.game.settings.groundSetup.plan = JSON.parse(JSON.stringify(P)); M.game.saveSettings(); M.closeMap(); this.planning = false; this.own(q); this.order({ kind: 'take', q }); this.op.stay = true; this.set('air'); C.tickets[0] = 60; C.tickets[1] = Math.round(S.enemies * (M.map.dry2 ? 1.5 : 1.1)); /* how many still come to help them */ this.prev = null; this.origin = C.base[0];
     this.lz = V(P.lz.x, 0, P.lz.z); this.from = this.approach(this.lz); const start = this.from, yaw = Math.atan2(-(this.lz.x - start.x), -(this.lz.z - start.z)); M.spawnPlayer(M.world.place(V(start.x, 0, start.z))); M.crew.mode = 'follow'; M.crew.greet = 0; M.friends.order = 'follow';
     // you, your squad and four more in the first one
     const H = this.ride(start, yaw); for (let i = 0; i < M.alphaSize; i++) M.spawnUnit(0, start, 0.7); for (const u of M.friends.alive()) H.mount(u); let n = S.friends - M.alphaSize; const add = k => { const had = M.squads.length; M.spawnForce(0, k, start); return M.squads.slice(had); }; if (n >= 4) { n -= 4; for (const s of add(4)) for (const u of s.alive()) H.mount(u); }
     this.armor(P, n, add); this.enemies(S.enemies);
-    this.first = true; this.carT = P.humvee ? 22 : -1; if (P.patrol.on) this.gunship(start.clone().add(V(Math.cos(yaw) * 70, 0, -Math.sin(yaw) * 70)), yaw); this.setNV(true); M.game.ui.message(`Operation ${q.name}`, 4); H.say('Lights out. Next stop: ' + the(q) + '.');
+    if (M.map.dry2) { M.tun = this.tun = new Tunnels(M, this); this.tun.start(q); } this.first = true; this.carT = P.humvee ? 22 : -1; if (P.patrol.on) this.gunship(start.clone().add(V(Math.cos(yaw) * 70, 0, -Math.sin(yaw) * 70)), yaw); this.setNV(true); M.game.ui.message(`Operation ${q.name}`, 4); H.say('Lights out. Next stop: ' + the(q) + '.');
   }
   ride(start, yaw) {
     const M = this.M, p = M.player, H = new Heli(M, 'yasur', start, yaw, 'Your helicopter'); M.helis.push(H); this.mine = H; H.carries = true; H.land(this.lz); p.vehicle = H; p.seat = 'ride'; H.seats.ride = p; this.lookY = 0.5; this.lookP = -0.03; this.out = 0; this.warnT = 0; M.adsToggle = false; M.ads = 0; M.reloadT = 0; M.crouching = false;
@@ -96,12 +97,12 @@ export class Operation extends War {
   step(dt) {
     const M = this.M, P = M.player; this.T += dt; this.setNV(this.nv, true); if (M.over && !this.mine) { /* keep them flying */ }
     if (this.still) M.audio.helis([]); else { for (const H of M.helis) { if (H.dead) { H.burning(dt); continue; } H.update(dt); if (H.st === 'down') this.unload(H, dt); if (H.gone) H.remove(); } M.helis = M.helis.filter(H => !H.gone); this.sounds(); } { const r = this.riding(); if (r !== this.inB) { this.inB = r; document.body.classList.toggle('inheli', r); } if (r) M.input.layouts.ground.classList.toggle('nowhere', P.vehicle.st !== 'land' || P.vehicle.broken === true); }
-    if (M.over) return; const H = this.mine; if (!this.did.start && this.T > 1.2) { this.did.start = true; if (this.plan.armor === 'now') this.roll(); } if (!this.did.near && H && H.st === 'land' && flat(H.pos, this.lz) < 720) { this.did.near = true; this.event('before'); } if (this.rollT && M.time > this.rollT) { this.rollT = 0; this.roll(); } if (this.carT > 0 && (this.carT -= dt) <= 0) this.carrier();
+    if (M.over) return; if (this.tun) this.tun.tick(dt); const H = this.mine; if (!this.did.start && this.T > 1.2) { this.did.start = true; if (this.plan.armor === 'now') this.roll(); } if (!this.did.near && H && H.st === 'land' && flat(H.pos, this.lz) < 720) { this.did.near = true; this.event('before'); } if (this.rollT && M.time > this.rollT) { this.rollT = 0; this.roll(); } if (this.carT > 0 && (this.carT -= dt) <= 0) this.carrier();
     if (this.ph === 'convoy' && !this.did.armorNear && this.conv && (this.conv.R.length - this.lead().ci) * STEP < 330) { this.did.armorNear = true; this.event('armorNear'); }
     if (H && P.vehicle === H && !H.broken && !this.did['ramp' + H.uid] && H.ramp > 0.05) { this.did['ramp' + (H.uid = H.uid || M.time)] = true; H.say('Ramp is opening, get ready!'); }
     const G = this.pet; if (G && G.st === 'patrol' && G.ammo <= 0) { G.say('Out of ammunition, going home to rearm.'); this.petGo(G); } if (!this.pet && this.petT < M.time && this.plan.patrol.on) { this.petT = Infinity; const a = this.approach(this.op.q, 900); this.gunship(a, Math.atan2(-(this.op.q.x - a.x), -(this.op.q.z - a.z))); this.pet.say('Back over you with full ammunition.'); }
     if ((this.ph === 'air' || this.ph === 'convoy') && this.did.land) { const q = this.op.q; this.held = q.owner === 0 && q.p >= 0.99 && !q.n[1] ? (this.held || 0) + dt : 0; if (this.held > 6) this.over(true); }
-    if (this.did.land && this.ph !== 'secure' && this.cq.tickets[1] <= 0 && M.units.filter(u => u.team === 1 && active(u)).length < 4) this.over(true);
+    if (this.did.land && this.ph !== 'secure' && this.cq.tickets[1] <= 0 && M.units.filter(u => u.team === 1 && active(u) && !(this.tun && this.tun.on(u.pos))).length < 4) this.over(true);
   }
   // everybody runs down the ramp, then it goes home
   unload(H, dt) {
@@ -137,21 +138,22 @@ export class Operation extends War {
 
   // ---------- the night ----------
   setNV(on, quiet = false) {
-    const M = this.M, A = M.air; this.nv = on; const up = this.high() ? 1 : 0; this.up = (this.up || 0) + (up - (this.up || 0)) * 0.04; const n = on ? 70 + this.up * 90 : 26 + this.up * 40, f = on ? 400 + this.up * 170 : 210 + this.up * 200; A.fog0[0] = n; A.fog0[1] = f; M.scene.fog.color.copy(on ? this.fogN : this.fogC); { const e = this.up > 0.02 || (M.air && M.air.flying) ? 660 : 480; if (M.camera.far !== e && !(M.air && M.air.flying)) { M.camera.far = e; M.camera.updateProjectionMatrix(); } } /* nothing to draw behind the dark */ if (!quiet) M.input.gb.nv.e.classList.toggle('cur', on); M.game.renderer.toneMappingExposure = on ? 105.5 + (this.nk = (this.nk + 0.137) % 1) * 0.02 : 1.25;
+    const M = this.M, A = M.air; this.nv = on; const up = this.high() ? 1 : 0; this.up = (this.up || 0) + (up - (this.up || 0)) * 0.04; const dn = this.tun && this.tun.in, n = dn ? 6 : on ? 70 + this.up * 90 : 26 + this.up * 40, f = dn ? on ? 75 : 45 : on ? 400 + this.up * 170 : 210 + this.up * 200; A.fog0[0] = n; A.fog0[1] = f; M.scene.fog.color.copy(on ? this.fogN : this.fogC); { const e = dn ? 100 : this.up > 0.02 || (M.air && M.air.flying) ? 660 : 480; if (M.camera.far !== e && !(M.air && M.air.flying)) { M.camera.far = e; M.camera.updateProjectionMatrix(); } } /* nothing to draw behind the dark */ if (!quiet) M.input.gb.nv.e.classList.toggle('cur', on); M.game.renderer.toneMappingExposure = on ? 105.5 + (this.nk = (this.nk + 0.137) % 1) * 0.02 : 1.25;
   }
   // how far somebody sees in the dark. Ours have night vision; a man who shoots, a car and a helicopter are noticed from further off
-  sight(u, o, known) { let r = u.team === 1 ? 88 : 165; if (o.heli) r = u.team === 1 ? 190 : 340; else if (o.vehicle) r = u.team === 1 ? 170 : 230; if (o.shotT > this.M.time - 4) r = Math.max(r, u.team === 1 ? 165 : 215); return known ? r * 1.2 : r; }
-  sounds() { const M = this.M, c = M.camera.position, r = this.riding() ? M.player.vehicle : null; M.audio.helis(M.helis.filter(H => !H.dead).map(H => ({ id: H, p: H.pos, d: H.pos.distanceTo(c), kind: H.kind, slap: H.slap, low: clamp(1 - H.agl / 16, 0, 1), in: H === r, ramp: H.ramp, idle: H.st === 'down' })).filter(e => e.d < 1900).sort((a, b) => a.d - b.d).slice(0, r ? 2 : 3)); }
+  sight(u, o, known) { if (this.tun && this.tun.on(u.pos)) return 45; let r = u.team === 1 ? 88 : 165; if (o.heli) r = u.team === 1 ? 190 : 340; else if (o.vehicle) r = u.team === 1 ? 170 : 230; if (o.shotT > this.M.time - 4) r = Math.max(r, u.team === 1 ? 165 : 215); return known ? r * 1.2 : r; }
+  sounds() { const M = this.M; if (this.tun && this.tun.in) { M.audio.helis([]); return; } const c = M.camera.position, r = this.riding() ? M.player.vehicle : null; M.audio.helis(M.helis.filter(H => !H.dead).map(H => ({ id: H, p: H.pos, d: H.pos.distanceTo(c), kind: H.kind, slap: H.slap, low: clamp(1 - H.agl / 16, 0, 1), in: H === r, ramp: H.ramp, idle: H.st === 'down' })).filter(e => e.d < 1900).sort((a, b) => a.d - b.d).slice(0, r ? 2 : 3)); }
   shove(p, r) { for (const H of this.M.helis) if ((H.pos.x - p.x) ** 2 + (H.pos.z - p.z) ** 2 < 130) H.shove(p, r); }
 
-  over(won) { const M = this.M; if (M.over) return; const q = this.op.q; this.set('secure'); if (won) { if (q.owner === 0) q.p = 1; this.withdraw(q); this.say('Target taken. Good work, everybody.'); } else this.say('The attack has failed. Pull back.'); M.finish(won); }
-  result() { const M = this.M, t = Math.floor(this.T); return [['Target', this.op.q.name], ['Your kills', M.kills], ['Your losses', this.cq.lost[0]], ['Enemy losses', this.cq.lost[1]], ['Helicopters lost', this.lost], ['Time', Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')]]; }
+  over(won) { const M = this.M; if (M.over || (won && this.tun && (this.tun.in || this.tun.bombT > 0))) return; /* not while you are still below */ const q = this.op.q; this.set('secure'); if (won) { if (q.owner === 0) q.p = 1; this.withdraw(q); this.say('Target taken. Good work, everybody.'); } else this.say('The attack has failed. Pull back.'); M.finish(won); }
+  result() { const M = this.M, t = Math.floor(this.T); return [['Target', this.op.q.name], ['Your kills', M.kills], ['Lost', `${this.cq.lost[0]} of ours, ${this.cq.lost[1]} of theirs`], ['Helicopters lost', this.lost], ...(this.tun ? [['Tunnels', this.tun.gone ? 'Blown up' : 'Still there']] : []), ['Time', Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0')]]; }
   save() { }
+  points() { return this.tun && this.tun.in ? [] : super.points(); }
 
   // ---------- what you see at the top ----------
   show(dt) {
     if ((this.uiT -= dt) > 0) return; this.uiT = 0.25; const M = this.M, P = M.player, h = M.hud, o = this.op; if (!h || !h.goal || !o) return; const m = (a, b) => Math.round(flat(a, b) / 10) * 10 + ' m'; let a = `Take ${the(o.q)}`, b = '';
-    if (this.riding()) { const H = P.vehicle, d = flat(H.pos, H.to || this.lz); if (H.st === 'down') { a = 'Run out!'; b = 'Push the stick forward'; } else if (H.broken) { a = 'We are going down'; b = 'Hold on'; } else { a = H.ramp > 0.05 ? 'Get ready' : `Flying to ${the(o.q)}`; b = `Landing in ${Math.max(1, Math.round(d < 580 ? Math.sqrt(2 * d / 2.3) + 5 : (d - 580) / 50 + 27))} seconds`; } }
+    const tg = this.tun && !P.dead && this.tun.goal(); if (tg) { h.goal(...tg); return; } if (this.riding()) { const H = P.vehicle, d = flat(H.pos, H.to || this.lz); if (H.st === 'down') { a = 'Run out!'; b = 'Push the stick forward'; } else if (H.broken) { a = 'We are going down'; b = 'Hold on'; } else { a = H.ramp > 0.05 ? 'Get ready' : `Flying to ${the(o.q)}`; b = `Landing in ${Math.max(1, Math.round(d < 580 ? Math.sqrt(2 * d / 2.3) + 5 : (d - 580) / 50 + 27))} seconds`; } }
     else if (P.dead) { a = 'You are out'; b = 'Another helicopter is getting ready'; }
     else { const c = this.conv, left = Math.ceil(390 - this.t); b = this.ph === 'fight' && left < 100 && left > 0 ? `Command pulls us out in ${left} seconds` : this.ph === 'convoy' && c ? `Armor arrives in about ${Math.max(5, Math.round((c.R.length - 1 - this.lead().ci) * STEP / 9.5 / 5) * 5)} seconds` : this.ph === 'air' && c ? this.plan.armor === 'late' ? 'Armor leaves a minute after landing' : 'Armor is waiting' : `${this.cq.n1 = o.q.n[1]} ${o.q.n[1] === 1 ? 'enemy' : 'enemies'} left there`; b = m(o.q.pos, P.pos) + '. ' + b; } h.goal(a, b);
   }

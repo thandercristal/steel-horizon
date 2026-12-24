@@ -32,7 +32,7 @@ for (const [x, z, f] of COUNTRY.CROFTS) COUNTRY.SITES.push({ n: 'croft', t: 'cro
 // fields wherever there is room: not on roads, in villages or in the woods
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 export function makeFields(C) {
-  const rng = mulberry(5), L = [], crops = ['wheat', 'wheat', 'barley', 'barley', 'plow', 'rape', 'pasture', 'pasture'];
+  const rng = mulberry(5), L = [], crops = C.dry ? ['olive', 'olive', 'olive', 'wheat', 'plow', 'olive', 'pasture', 'pasture'] : ['wheat', 'wheat', 'barley', 'barley', 'plow', 'rape', 'pasture', 'pasture'];
   const seg = (x, z, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = clamp(((x - a[0]) * dx + (z - a[1]) * dz) / (dx * dx + dz * dz), 0, 1); return Math.hypot(x - a[0] - dx * t, z - a[1] - dz * t); };
   const road = (x, z) => { let m = 1e9; for (const [w, p] of C.ROADS) for (let i = 1; i < p.length; i++) m = Math.min(m, seg(x, z, p[i - 1], p[i]) - w / 2); return m; };
   for (let k = 0; k < 5200 && L.length < 92; k++) {

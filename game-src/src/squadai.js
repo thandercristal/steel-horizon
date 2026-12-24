@@ -100,7 +100,7 @@ export class Squad {
     for (const [e, c] of this.contacts) { if (!c.eye) c.eye = V(c.pos.x, c.pos.y + 1.4, c.pos.z); if (!active(e) || now - c.t > 35) this.contacts.delete(e); }
     if (!alive.length) return; const cen = this.centroid(V());
     const known = [...this.contacts.values()].map(c => [flat(c.pos, cen) + (now - c.t) * 5, c]).sort((a, b) => a[0] - b[0]).map(q => q[1]); this.threat = known[0] || null;
-    if (this.lift && M.motor && M.motor.squad(this, alive)) return; if (alive.some(u => u.ride)) return; this.smokeT -= dt; this.medics(alive); this.morale(dt, alive, known);
+    if (M.tun && this === M.friends && M.tun.follow(this, alive)) return; if (this.lift && M.motor && M.motor.squad(this, alive)) return; if (alive.some(u => u.ride)) return; this.smokeT -= dt; this.medics(alive); this.morale(dt, alive, known);
     if (this.breach) this.clearHouse(dt, known); const men = alive.filter(u => !busy(u) && !(this.breach && this.breach.team.includes(u)) && !u.post); for (const u of alive) if (u.post && !busy(u)) this.keepPost(u, dt, known); if (!men.length) return;
     if (this.leave > M.time) { this.threat = null; this.house = this.breach = null; this.hunt = false; this.travel(dt, men, cen); return; } // the fight is over: they go, whoever they see
     if (this.rout > 0) { this.runAway(dt, men, known, cen); return; }
