@@ -127,3 +127,8 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - `map.js` land on a grid of one metre, `sim.js` the soldiers, `view.js` what is drawn, `fx.js` smoke and light, `mode.js` everything to tap, `missions.js` the example.
 - The recorder "Power while you play" also records this mode.
 - Next (promised): tunnels in this mode.
+
+## v2.0.1 Human soldiers (build 55)
+- Commander: legs and upper body are separate pictures (legs turn where he goes, chest and rifle where he looks), 16 steps a stride, falls in five pictures. Weight in the movement: slow start, curves, lying, kneeling and standing one after the other.
+- Fights: each man reacts after his own moment, runs to cover, ducks and looks out, watches the enemy most dangerous to him, dashes on in turns. Formations are loose and dissolve under fire.
+- Garden walls, crates and stones (`yards` in map.js) so that there is cover.
