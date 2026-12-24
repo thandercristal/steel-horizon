@@ -132,3 +132,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - Commander: legs and upper body are separate pictures (legs turn where he goes, chest and rifle where he looks), 16 steps a stride, falls in five pictures. Weight in the movement: slow start, curves, lying, kneeling and standing one after the other.
 - Fights: each man reacts after his own moment, runs to cover, ducks and looks out, watches the enemy most dangerous to him, dashes on in turns. Formations are loose and dissolve under fire.
 - Garden walls, crates and stones (`yards` in map.js) so that there is cover.
+
+## v2.1 The town (build 56)
+- Commander: the village is now a town of about 450 houses in nine parts that can be taken (`ZONES` in map.js), with a market, an old town of lanes, and houses that can fall.
+- Tunnels (`tunnels()` in map.js): a second land under the first, new for every battle. Enemy squads can live there, come up behind you and go down again. Entrances are found, blown up or searched.
+- Merkava with Trophy (`tank.js`), vehicles that support squads, enemies at windows, roadside bombs, grenades, fire at the last known place, civilians who run and hide.
+- Sound (`sound.js`): every shot and blast is worked out once and then played back, at most 26 voices, no delay by distance while the camera moves, a soft limiter at the very end (`lim` in audio.js) for all modes. Measured: about a sixth of the work of before.
+- Three ready missions: Take the town, The market, Tunnel hunt. Plans from build 54/55 do not fit the new map; the current plan starts from the example.

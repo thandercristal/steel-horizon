@@ -3,13 +3,14 @@ import { clamp } from './map.js';
 const R = Math.random, rnd = (a, b) => a + R() * (b - a);
 export class Fx {
   constructor() { this.P = []; this.T = []; this.L = []; this.D = []; this.fires = []; this.shake = 0; this.wind = [0.7, 0.35]; }
-  puff(o) { if (this.P.length > 650) this.P.splice(0, 40); this.P.push(Object.assign({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 1, gr: 1, t: 0, life: 2, c: [0.6, 0.56, 0.5], a: 0.5, k: 'smoke' + (R() * 4 | 0), rot: R() * 6.28, w: rnd(-0.5, 0.5), glow: 0 }, o)); }
+  puff(o) { if (this.P.length > 900) this.P.splice(0, 60); this.P.push(Object.assign({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, r: 1, gr: 1, t: 0, life: 2, c: [0.6, 0.56, 0.5], a: 0.5, k: 'smoke' + (R() * 4 | 0), rot: R() * 6.28, w: rnd(-0.5, 0.5), glow: 0 }, o)); }
   light(x, y, r, c, life, k = 1) { if (this.L.length < 60) this.L.push({ x, y, r, c, t: 0, life, k }); }
   mark(o) { this.D.push(Object.assign({ a: R() * 6.28, al: 0.9 }, o)); if (this.D.length > 220) this.D.shift(); }
   // a shot from s to x, y
   shot(s, x, y, a, big, hit) {
-    const k = big ? s.K && s.K.L ? s.K.L * 0.5 : 2 : 1.15, x0 = s.x + Math.sin(a) * k, y0 = s.y - Math.cos(a) * k, d = Math.hypot(x - x0, y - y0); this.T.push({ x0, y0, x1: x, y1: y, a, d, p: 0, v: big ? 260 : 330, side: s.side, big, z: s.z ? s.z * 0.8 : 0 }); if (this.T.length > 160) this.T.shift();
-    if (!s.z) { this.L.push({ x: x0, y: y0, r: big ? 13 : 8, c: [1, 0.76, 0.42], t: 0, life: 0.06, k: big ? 1.3 : 1 }); this.fl = this.fl || []; this.fl.push({ x: x0, y: y0, a, t: 0, k: big ? 2.1 : 1.1 + R() * 0.4 }); if (R() < 0.3) this.puff({ x: x0, y: y0, vx: Math.sin(a) * 2, vy: -Math.cos(a) * 2, r: 0.25, gr: 0.8, life: 0.8, a: 0.16, c: [0.7, 0.7, 0.7] }); }
+    const k = big > 2 ? 8.2 : big ? s.K && s.K.L ? s.K.L * 0.5 : 2 : 1.15, x0 = s.x + Math.sin(a) * k, y0 = s.y - Math.cos(a) * k, d = Math.hypot(x - x0, y - y0); this.T.push({ x0, y0, x1: x, y1: y, a, d, p: 0, v: big ? 260 : 330, side: s.side, big, z: s.z ? s.z * 0.8 : 0 }); if (this.T.length > 260) this.T.shift();
+    if (!s.z) { this.L.push({ x: x0, y: y0, r: big > 2 ? 48 : big ? 13 : 8, c: [1, 0.76, 0.42], t: 0, life: big > 2 ? 0.16 : 0.06, k: big ? 1.3 : 1 }); this.fl = this.fl || []; this.fl.push({ x: x0, y: y0, a, t: 0, k: big > 2 ? 5.5 : big ? 2.1 : 1.1 + R() * 0.4 }); if (R() < 0.3) this.puff({ x: x0, y: y0, vx: Math.sin(a) * 2, vy: -Math.cos(a) * 2, r: 0.25, gr: 0.8, life: 0.8, a: 0.16, c: [0.7, 0.7, 0.7] }); }
+    if (big > 2) for (let i = 0; i < 16; i++) { const b = a + (i < 8 ? 0 : i % 2 ? 1.4 : -1.4) + rnd(-0.4, 0.4), v = rnd(4, 13); this.puff({ x: x0, y: y0, vx: Math.sin(b) * v, vy: -Math.cos(b) * v, r: 0.8, gr: 2.6, life: rnd(1, 2.4), a: 0.42, c: [0.74, 0.68, 0.58], drag: 2.6 }); } // the muzzle blast of the tank throws up dust
     if (!hit && d < 318) { this.puff({ x, y, vx: -Math.sin(a) * 0.8 + rnd(-0.5, 0.5), vy: Math.cos(a) * 0.8 + rnd(-0.5, 0.5), r: 0.2, gr: big ? 2.4 : 1.3, life: 0.9, a: big ? 0.55 : 0.4, c: [0.72, 0.64, 0.5] }); if (R() < 0.35) this.spark(x, y, a + Math.PI, 2); if (R() < 0.4) this.mark({ s: 'soft', x, y, k: big ? 0.35 : 0.14, c: [0.12, 0.1, 0.08], al: 0.6 }); } else if (hit && hit.vehicle) this.spark(x, y, a + Math.PI, 4);
   }
   spark(x, y, a, n, sp = 9) { for (let i = 0; i < n; i++) { const b = a + rnd(-0.9, 0.9), v = rnd(0.4, 1) * sp; this.puff({ x, y, vx: Math.sin(b) * v, vy: -Math.cos(b) * v, k: 'streak', r: 0.12, gr: 0, life: rnd(0.12, 0.4), a: 1, c: [1, 0.75, 0.35], glow: 1, drag: 3, st: 1 }); } }

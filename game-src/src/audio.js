@@ -21,7 +21,7 @@ export class Audio {
     const comp = this.comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 5; comp.attack.value = 0.002; comp.release.value = 0.2;
     this.dry = ctx.createGain(); this.dry.connect(this.ears);
     this.master.connect(this.dry);
-    this.ears.connect(comp); this.end = ctx.createGain(); this.end.channelInterpretation = 'speakers'; comp.connect(this.end); this.end.connect(ctx.destination); this.setMono(this.mono); this.setSoft(this.soft);
+    this.ears.connect(comp); this.end = ctx.createGain(); this.end.channelInterpretation = 'speakers'; this.lim(ctx, comp, this.end); this.end.connect(ctx.destination); this.setMono(this.mono); this.setSoft(this.soft);
     // shared noise
     const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
@@ -46,6 +46,8 @@ export class Audio {
     this.tin = ctx.createOscillator(); this.tin.frequency.value = 3900; this.tinG = ctx.createGain(); this.tinG.gain.value = 0;
     this.tin.connect(this.tinG); this.tinG.connect(comp); this.tin.start();
   }
+  // the last thing before the speaker: whatever is too loud is rounded off instead of cut off, which would crackle. Below 0.7 nothing changes
+  lim(ctx, from, to) { const a = ctx.createGain(), w = ctx.createWaveShaper(), n = 4097, c = new Float32Array(n); a.gain.value = 0.25; for (let i = 0; i < n; i++) { const x = (i / (n - 1) * 2 - 1) * 4, y = Math.abs(x); c[i] = Math.sign(x) * (y < 0.7 ? y : 0.7 + 0.27 * Math.tanh((y - 0.7) / 0.27)); } w.curve = c; this.hp = ctx.createBiquadFilter(); this.hp.type = 'highpass'; this.hp.frequency.value = 20; this.hp.Q.value = 0.6; from.connect(this.hp); this.hp.connect(a); a.connect(w); w.connect(to); }
   // everything from both speakers alike, for a phone with one broken speaker or an ear that hears less
   setMono(on) { this.mono = !!on; if (this.end) { this.end.channelCount = on ? 1 : 2; this.end.channelCountMode = on ? 'explicit' : 'max'; } }
   setVolume(v) { this.vol = v; if (this.master) this.master.gain.value = v; }

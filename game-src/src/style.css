@@ -272,3 +272,4 @@ body.cmdon .hud, body.cmdon .msg, body.cmdon .feed { display: none; }
 .duo { display: flex; gap: 16px; } .duo .mode { flex: 1; }
 .cmdr:not(.play) .cfeed { display: none; }
 .ccall .soon { background: rgba(16,22,25,.82); color: var(--chalk); } .ccall .soon:active { background: rgba(60,74,80,.95); }
+.cz { position: absolute; top: 56px; left: 50%; transform: translateX(-50%); font: 700 17px/1 var(--cond); text-shadow: 0 1px 4px rgba(0,0,0,.95); pointer-events: none; padding: 4px 10px; background: rgba(16,22,25,.72); border-radius: 4px; } .cz:empty { display: none; } .cmdr:not(.play) .cz { display: none; } .cb.go2 { background: var(--warn); color: var(--ink); }
