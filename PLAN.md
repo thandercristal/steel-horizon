@@ -139,3 +139,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - Merkava with Trophy (`tank.js`), vehicles that support squads, enemies at windows, roadside bombs, grenades, fire at the last known place, civilians who run and hide.
 - Sound (`sound.js`): every shot and blast is worked out once and then played back, at most 26 voices, no delay by distance while the camera moves, a soft limiter at the very end (`lim` in audio.js) for all modes. Measured: about a sixth of the work of before.
 - Three ready missions: Take the town, The market, Tunnel hunt. Plans from build 54/55 do not fit the new map; the current plan starts from the example.
+
+## Build 57: Boulevard, a second game in the same app
+- The first screen (`src/pick`) asks which game to play. Only the picked one is loaded: `game.js` + `jetrec.js` or `boul.js`.
+- Boulevard lives in `src/boul` and shares no code with Steel Horizon. Own WebGL 2 drawing (`gl.js`, `view.js`), own settings (`blvd` in localStorage).
+- `city.js` map (round square, eight avenues, one ring street), `crowd.js` people, `night.js` police, fires, events and score, `nights.js` the nights, `people.js` people photographed from solid shapes at the start, `sound.js` all sounds made at the start.
+- Balance is checked by playing whole nights without a picture: ignoring everything scores low, brute force scores lowest.
+- Not checked yet: heat, sound and fun on a real phone.

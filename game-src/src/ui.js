@@ -39,8 +39,9 @@ export class UI {
     half('Free flight', 'Go anywhere', () => this.game.start('free'));
     const l = el('div', 'links', p), home = () => this.mainMenu();
     el('div', 'link', l, 'Settings').onclick = () => this.settings(home);
-    el('div', 'link', l, 'Move buttons').onclick = () => this.editPick(home);
+    el('div', 'link', l, 'Buttons').onclick = () => this.editPick(home);
     el('div', 'link', l, 'How to play').onclick = () => this.help(home);
+    el('div', 'link', l, 'Other game').onclick = () => { location.hash = ''; location.reload(); };
     el('div', 'version', this.menu, version);
   }
 

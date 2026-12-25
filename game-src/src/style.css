@@ -20,7 +20,7 @@ svg { display: block; width: 100%; height: 100%; }
 .mode { display: flex; flex-direction: column; justify-content: center; min-height: 12.800vh; padding: 0 2px; border-top: 1.500px solid rgba(24,32,36,.28); }
 .mode b { font: 800 clamp(22px, 7.200vh, 34px)/1 var(--cond); } .mode span { font-size: 13px; margin-top: 2px; opacity: .78; }
 .mode:active, .link:active { background: rgba(24,32,36,.12); }
-.links { display: flex; gap: 22px; margin-top: auto; border-top: 1.500px solid rgba(24,32,36,.28); }
+.links { display: flex; gap: 15px; margin-top: auto; border-top: 1.500px solid rgba(24,32,36,.28); }
 .link { font: 600 17px/1 var(--cond); padding: 14px 2px 8px; white-space: nowrap; }
 .version { position: absolute; right: calc(16px + var(--sr)); bottom: 12px; font-size: 12px; opacity: .7; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
 .head { display: flex; align-items: center; gap: 10px; margin-bottom: 2vh; font: 800 clamp(26px, 8.500vh, 38px)/1 var(--cond); }
