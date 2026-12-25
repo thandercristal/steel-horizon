@@ -146,3 +146,9 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - `city.js` map (round square, eight avenues, one ring street), `crowd.js` people, `night.js` police, fires, events and score, `nights.js` the nights, `people.js` people photographed from solid shapes at the start, `sound.js` all sounds made at the start.
 - Balance is checked by playing whole nights without a picture: ignoring everything scores low, brute force scores lowest.
 - Not checked yet: heat, sound and fun on a real phone.
+
+## Build 58: Boulevard, the police line
+- `tactics.js`: the group in black (hide, gather, attack in volleys, disappear), things that fly (stones, bottles, paint, flares, fireworks), charging, surrounding, pulling a hurt officer out, marches that turn into another street, songs that begin and die out, shutters, news helicopter.
+- 40 officers in a squad, two rows, 8 squads. Calm people keep 5 to 9 m away from the shields (`keep` in `crowd.js`).
+- New officer in `people.js`; clear shield and visor are drawn last with material GLASS.
+- Nine songs, three kinds of angry shouting, three drum patterns. Nights that connect was turned down.
