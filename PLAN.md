@@ -160,3 +160,10 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - No real politicians, parties or slogans.
 - Tests: tlv.py (fingers), tlvfuzz.py (random presses), balta.mjs (balance).
 - Open: heat, sound and fun can only be judged on the phone.
+
+## Build 61, v3.3 Dark night
+- New look for both cities: very dark night, cast shadows from lamps, moon shadows baked into the ground, tone curve, round cars (near and far versions), leaf-by-leaf trees, full roofs and streets, towers on the right corner (north of Kaplan) and much taller.
+- People: `Solid.blend()` melts joints together; T-shirts with sleeves, hands, shoes, patterns, lit side.
+- Tel Aviv nights: calm early, families leave, young crowd late (`late1`, `dNight`): rushes, squeezing through, barriers pulled away, bins on the road, friends freed, police cars surrounded, eggs and flares. The long night starts at 23:30.
+- Officers walk through their own barriers (`costP`). Settings: Night (dark/medium/bright), Graphics (light/full).
+- The ground itself was left clean on purpose: no cracks or stains (user turned that down).
