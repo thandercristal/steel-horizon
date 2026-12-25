@@ -14,7 +14,7 @@ export const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1
 
 export class City {
   constructor(seed = 7) {
-    const R = this.R = rng(seed), rnd = (a, b) => a + R() * (b - a); this.blocks = []; this.houses = []; this.lamps = []; this.trees = []; this.cars = []; this.sets = []; this.bins = []; this.shops = []; this.metros = []; this.kiosks = [];
+    const R = this.R = rng(seed), rnd = (a, b) => a + R() * (b - a); this.kind = 'paris'; this.cx = CX; this.cy = CY; this.props = []; this.blocks = []; this.houses = []; this.lamps = []; this.trees = []; this.cars = []; this.sets = []; this.bins = []; this.shops = []; this.metros = []; this.kiosks = [];
     this.streets = ANG.map((a, i) => { const dx = Math.cos(a * DEG), dy = Math.sin(a * DEG); let t = R0; while (CX + dx * t > 0 && CX + dx * t < W && CY + dy * t > 0 && CY + dy * t < H) t++; return { x: CX, y: CY, a: a * DEG, w: WID[i], n: NAMES[i], dx, dy, t0: R0, t1: t, runs: [[R0 + 5, RING - 15], [RING + 15, t]] }; });
     for (let i = 0; i < 8; i++) { const s = this.streets[i], o = this.streets[(i + 1) % 8], x = CX + s.dx * RING, y = CY + s.dy * RING, ex = CX + o.dx * RING - x, ey = CY + o.dy * RING - y, l = Math.hypot(ex, ey), q = Math.sin(Math.acos((ex * s.dx + ey * s.dy) / l)) || 1, q2 = Math.sin(Math.acos((ex * o.dx + ey * o.dy) / l)) || 1; this.streets.push({ x, y, a: Math.atan2(ey, ex), w: RW, n: 'Rue de la Couronne', dx: ex / l, dy: ey / l, t0: 0, t1: l, runs: [[s.w / 2 / q + 7, l - o.w / 2 / q2 - 7]], ring: 1 }); }
     const world = [[-70, -70], [W + 70, -70], [W + 70, H + 70], [-70, H + 70]];

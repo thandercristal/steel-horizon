@@ -152,3 +152,11 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 - 40 officers in a squad, two rows, 8 squads. Calm people keep 5 to 9 m away from the shields (`keep` in `crowd.js`).
 - New officer in `people.js`; clear shield and visor are drawn last with material GLASS.
 - Nine songs, three kinds of angry shouting, three drum patterns. Nights that connect was turned down.
+
+## Build 60, v3.2 Tel Aviv
+- Boulevard has two cities, chosen in its menu (saved in `blvd`.city). Paris is unchanged.
+- `telaviv.js` map, buildings, tiles, ground. `kaplan.js` the night (class Kaplan extends Night) and NIGHTS_TA: Saturday night, To the Ayalon, The long night, One night, Sandbox.
+- New: barriers, carrying people who sit, highway traffic, train, ramps, groups that try other ways, bonfires, ambulance with "Make way", motorcycles, stage, three police corps (blue, Border Police, Yasam), Hebrew signs, own songs and drums.
+- No real politicians, parties or slogans.
+- Tests: tlv.py (fingers), tlvfuzz.py (random presses), balta.mjs (balance).
+- Open: heat, sound and fun can only be judged on the phone.
