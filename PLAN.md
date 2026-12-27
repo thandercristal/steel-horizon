@@ -185,3 +185,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - night.js: `doors`/`aside` (a line opens for vehicles and arrest teams), `C.pass` (colleagues on their way are not pushed), three trucks with a tank each, `stand` (spot behind the own line), `arc`, `spray/keepOn/follow/halt/post2`, trucks keep apart in `wheels`.
 - app.js: `waterTools`, `waterAt`, one line of a linked group is selected first (`this.all`), warnings let touches through while a tool is active. Trucks can be placed while planning and are saved in setups.
 - Test: tests/water.py (paris | tlv).
+
+## Build 67: v3.8 Going in (Boulevard)
+- raid.js: Charge and then a tap on a group sends the line in (`raid`, `dRaid`, `dRaidTeam`, `endRaid`), up to 6 arrested at once. `soaked`: after about 2 to 4 s in the jet somebody gives up for good. `beaten`: an attack that loses 45% of its people, or 3 or more in one raid, counts; two of those end the group. `avoid`: calm people keep away from an active group.
+- Surround refuses in a dense crowd. Tank lasts about 77 s (was 32). Lesson has two more steps. Test: tests/raid.py.
