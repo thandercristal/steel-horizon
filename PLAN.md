@@ -180,3 +180,8 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 ## Build 65: v3.6 Arrest teams (Boulevard)
 - Every line has its own arrest team of 7 (`u.host`, `L.team`, `post`, `ready`, `booked`, `escorts` in night.js) right behind it, plus the 2 free teams at the base. After a grab two men walk the prisoner to the base; a team with fewer than 3 men left is not ready. Orange mark on the ground = ready (signs.js).
 - Not built, only suggested: longer warning of groups in black, no group in the first mission, shop shutters, camera team that marks people, gas preview.
+
+## Build 66: v3.7 Water trucks (Boulevard)
+- night.js: `doors`/`aside` (a line opens for vehicles and arrest teams), `C.pass` (colleagues on their way are not pushed), three trucks with a tank each, `stand` (spot behind the own line), `arc`, `spray/keepOn/follow/halt/post2`, trucks keep apart in `wheels`.
+- app.js: `waterTools`, `waterAt`, one line of a linked group is selected first (`this.all`), warnings let touches through while a tool is active. Trucks can be placed while planning and are saved in setups.
+- Test: tests/water.py (paris | tlv).
