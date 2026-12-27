@@ -9,6 +9,7 @@ import * as M from './models.js';
 import { S, K, T, TN, PN, CN, PT } from './crowd.js';
 import { W, H, CX, CY } from './city.js';
 import { PI, clamp, mix } from './solid.js';
+import { signs } from './signs.js';
 const PC = [[0.95, 0.25, 0.2], [0.98, 0.82, 0.15], [0.3, 0.75, 0.95], [0.95, 0.4, 0.75], [0.45, 0.85, 0.35]], WH = 0xffffffff, hyp = Math.hypot, NEVER = { u0: 0, v0: 0, u1: 0, v1: 0, x: 0, y: 0, w: 0, h: 0 };
 const hs = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
 export class View {
@@ -75,6 +76,7 @@ export class View {
     G.depth(false, false); if (rainy > 0.05) { const n = Math.min(this.drops.length, 210 * rainy | 0), w = G.x1 - G.x0, h = G.v1 - G.v0, l = Math.min(3.2, h * 0.07); for (let i = 0; i < n; i++) { const d = this.drops[i], v = 1.1 + d[2] * 0.7; let y = (d[1] + t * v) % 1.15, x = (d[0] + t * 0.05 + Math.floor(d[1] + t * v) * 0.37) % 1; const X = G.x0 + x * w, Y = G.v0 + y * h - l, L = l * (0.6 + d[2]), q = Math.max(0.018, 1.1 / Z); G.quad(X - q, Y, 0, X + q, Y, 0, X + q + L * 0.06, Y + L, 0, X - q + L * 0.06, Y + L, 0, s.drop, rgba(0.75, 0.84, 1, 0.13 + d[2] * 0.13), SHINE); } if (near) for (let i = 0; i < n * 0.6; i++) { const k = (t * 2.6 + this.drops[i][2] * 7) % 1, e = Math.floor(t * 2.6 + this.drops[i][2] * 7), x = G.x0 + hs(i + e * 3.1) * w, y = G.y0 + hs(i * 2.7 + e) * (G.y1 - G.y0); if (this.C.at(x, y)) G.flat(s.ring, x, y, 0.1 + k * 0.42, 0.1 + k * 0.42, 0, rgba(0.8, 0.88, 1, (1 - k) * 0.24), SHINE); } }
     // ---------- signs for the player ----------
     // on top of everything: a roof must not hide where the street ends or where the line goes
+    if (ui.show) signs(this, N, ui, a);
     if (ui.walls) this.walls();
     if (ui.path && ui.path.length > 1) { const w = Math.max(0.2, 5 / Z); for (let i = 1; i < ui.path.length; i++) G.line(ui.path[i - 1][0], ui.path[i - 1][1], 0, ui.path[i][0], ui.path[i][1], 0, w, s.white, ui.pathC || rgba(0.6, 0.82, 1, 0.95), SHINE); }
     if (ui.marks !== false) { const k = Math.max(0.9, 20 / Z); for (let i = 0; i < C.n; i++) if (C.mark[i] && C.on[i] && vis(C.x[i], C.y[i])) { const x = mix(C.px[i], C.x[i], a), y = mix(C.py[i], C.y[i], a), b = 1 + 0.12 * Math.sin(t * 5); G.flat(s.ring, x, y, 1.1 * k * b + 0.6, 1.1 * k * b + 0.6, 0, C.mark[i] === 1 ? rgba(0.5, 0.8, 1, 0.95) : rgba(1, 0.3, 0.2, 0.95), SHINE); const z = 2.6; G.up(s.white, x, y, z + 0.6 * k, 0.16 * k, 0.6 * k, 0, C.mark[i] === 1 ? rgba(0.5, 0.8, 1, 1) : rgba(1, 0.35, 0.24, 1), SHINE); G.up(s.white, x, y, z - 0.15 * k, 0.17 * k, 0.17 * k, 0, C.mark[i] === 1 ? rgba(0.5, 0.8, 1, 1) : rgba(1, 0.35, 0.24, 1), SHINE); } if (ui.car) { const c = ui.car; G.flat(s.ring, c.x, c.y, c.l + 2, c.l + 2, 0, rgba(0.6, 0.82, 1, 0.9), SHINE); } }

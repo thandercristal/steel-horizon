@@ -170,3 +170,9 @@ Goal: Ravenfield's sandbox structure with Squad's grounded feel. Offline, single
 
 ## Build 63
 Boots for every officer (sound.js steps, app.js boots), charge returns to the drawn line (tactics.js, night.js), orange wall lines while drawing (view.js edges/walls), vehicles steer smoothly and are interpolated (night.js wheels, view.js draw).
+
+## Build 64: v3.5 Learn and plan (Boulevard)
+- `more.js`: lesson for both cities (18 and 21 steps, each waits for the real action; `lessonSteps`, `learnSpec`), planning before every night (`plan1`, `planTools`, `settle`, setups kept in `o.plans[id]` and `[id]-last`), a tip for each warning (`TIPS`).
+- `signs.js`: arrows along the way of marching groups, red ring and arrows for the group in black, strength bars above lines (the lower of nerve and stamina), gold guide of the lesson, marked circle of the goal.
+- `box.js`: sandbox for both cities (replaces NIGHTS.sandbox and NIGHTS_TA.t_box). Goals: hold, shops or road, black or clear, home. Best results in `o.best['g:city:goal']`.
+- Tests: learn.py and plan.py (paris | tlv). Plain shirts are still not published.

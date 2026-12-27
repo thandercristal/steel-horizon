@@ -1,0 +1,27 @@
+// Boulevard: signs that help the player. Where groups are heading, how strong each line is, and where the lesson wants something.
+import { SHINE, rgba } from './gl.js';
+import { clamp, mix, PI } from './solid.js';
+const hyp = Math.hypot;
+export function signs(V, N, ui, a) {
+  const G = V.G, s = V.s, C = N.crowd, t = V.time, m = (ui.px || 1.6) / G.z; // m: metres in one point on the screen
+  const chev = (x, y, dx, dy, k, w, c) => { const bx = x - dx * k, by = y - dy * k, e = k * 0.95; G.line(bx - dy * e, by + dx * e, 0, x, y, 0, w, s.white, c, SHINE); G.line(bx + dy * e, by - dx * e, 0, x, y, 0, w, s.white, c, SHINE); };
+  if (ui.zone) { const [x, y, r] = ui.zone, k = ui.zoneK || 0, n = 56, w = Math.max(0.3, 3.4 * m); for (let i = 0; i < n; i++) { const q = i / n * 2 * PI, e = (i + 0.72) / n * 2 * PI, hot = i / n < k; G.line(x + Math.cos(q) * r, y + Math.sin(q) * r, 0, x + Math.cos(e) * r, y + Math.sin(e) * r, 0, hot ? w * 1.7 : w, s.white, hot ? rgba(1, 0.3, 0.2, 0.95) : rgba(0.96, 0.9, 0.72, 0.6), SHINE); } }
+  if (ui.arrows) {
+    if (!(V.moodT > t - 0.6 && V.moodT <= t) || V.moodN !== N) { V.moodT = t; V.moodN = N; const M = V.moods = new Map(); for (let i = 0; i < C.n; i += 5) if (C.on[i] && !C.kind[i]) { const q = M.get(C.grp[i]) || [0, 0]; q[0] += C.anger[i]; q[1]++; M.set(C.grp[i], q); } }
+    const step = Math.max(3.6, 17 * m), k = Math.max(1.1, 7 * m), w = Math.max(0.24, 3 * m);
+    for (const g of C.groups) {
+      if (g.state !== 'march' || g.route.length < 2 || (g.alive || g.wait.length) < 8) continue; const q = V.moods.get(g.id), an = q && q[1] ? q[0] / q[1] : g.mood, h = clamp((an - 0.16) / 0.4, 0, 1), s0 = clamp(g.s - (ui.plan ? 0 : g.lag), 0, g.total) + 2, len = ui.plan ? g.total - s0 : clamp(150 * m, 26, 80); if (len < 4) continue; const end = Math.min(g.total, s0 + len), L = end - s0;
+      for (let d = s0 + (t * step * 0.55) % step; d < end; d += step) { const u = (d - s0) / L, al = Math.min(1, u * 6, (1 - u) * 5) * 0.92; if (al <= 0.03) continue; C.along(g, d); if (!G.see(C.rx, C.ry, k * 2)) continue; chev(C.rx, C.ry, C.rdx, C.rdy, k, w * 1.9, rgba(0.02, 0.03, 0.07, al * 0.55)); chev(C.rx, C.ry, C.rdx, C.rdy, k, w, rgba(mix(0.72, 1, h), mix(0.9, 0.36, h), mix(1, 0.2, h), al)); }
+    }
+    for (const b of N.blocs) { if (!/form|go|hit/.test(b.st) || !b.men.length) continue; const r = Math.sqrt(b.men.length) * 0.62 + 2.4, pu = 1 + 0.06 * Math.sin(t * 5); G.flat(s.ring, b.x, b.y, r * 2 * pu, r * 2 * pu, 0, rgba(1, 0.26, 0.18, 0.85), SHINE); const g = b.shop || b.u; if (!g || b.st === 'hit') continue; const X = g.x + (g.nx || 0) * 3, Y = g.y + (g.ny || 0) * 3, l = hyp(X - b.x, Y - b.y), dx = (X - b.x) / (l || 1), dy = (Y - b.y) / (l || 1); for (let d = r + (t * step * 0.8) % step; d < Math.min(l, r + 70); d += step) { chev(b.x + dx * d, b.y + dy * d, dx, dy, k, w * 1.9, rgba(0.02, 0.03, 0.07, 0.5)); chev(b.x + dx * d, b.y + dy * d, dx, dy, k, w, rgba(1, 0.26, 0.18, 0.95)); } }
+  }
+  if (ui.bars) {
+    const bar = (x, y, z, w, v, c, hot) => { const h = 6 * m; if (hot) { const p = 0.5 + 0.5 * Math.sin(t * 9); G.up(s.white, x, y, z, w + 7 * m, h + 7 * m, 0, rgba(1, 0.28, 0.18, 0.35 + 0.6 * p), SHINE); } G.up(s.white, x, y, z, w + 3 * m, h + 3 * m, 0, rgba(0.03, 0.05, 0.1, 0.9), SHINE); if (v > 0.02) G.up(s.white, x - w / 2 + w * v / 2, y, z, w * v, h, 0, c, SHINE); };
+    for (const u of N.units) if (u.k === 'line' && u.A && u.B && u.order !== 'rest' && u.order !== 'carry') { const x = (u.A[0] + u.B[0]) / 2, y = (u.A[1] + u.B[1]) / 2; if (!G.see(x, y, 6)) continue; const v = clamp(Math.min(u.nerve, u.stam), 0, 1), l = hyp(u.B[0] - u.A[0], u.B[1] - u.A[1]), w = clamp(l * 0.8, 24 * m, 52 * m), q = v > 0.55 ? mix(0.95, 0.35, (v - 0.55) / 0.45) : 1, gr = v > 0.55 ? 0.85 : mix(0.25, 0.82, v / 0.55); bar(x, y, 2.4 + 8 * m, w, v, u.formed ? rgba(q, gr, 0.3, 1) : rgba(0.6, 0.66, 0.78, 0.9), u.formed && u.ratio > 0.7); }
+    for (const r of N.rows || []) if (r.hp < 0.93 && r.k > 0) { const L = r.k * r.st / 2; bar(r.A[0] + r.dx * L, r.A[1] + r.dy * L, 1.4 + 8 * m, 34 * m, clamp(r.hp, 0, 1), rgba(0.86, 0.9, 1, 1), r.hp < 0.35); }
+  }
+  const g = ui.guide; if (g) {
+    const p = 0.72 + 0.28 * Math.sin(t * 5), gold = o => rgba(1, 0.8, 0.32, o); if (g.line) { const [A, B] = g.line, l = hyp(B[0] - A[0], B[1] - A[1]), dx = (B[0] - A[0]) / l, dy = (B[1] - A[1]) / l, n = Math.max(3, Math.round(l / (14 * m))), sp = l / n; for (let i = 0; i < n; i++) { const e = (i + 0.15) * sp, f = (i + 0.8) * sp; for (const [w, c] of [[9 * m, rgba(0.02, 0.03, 0.07, 0.6)], [5 * m, gold(p)]]) G.line(A[0] + dx * e, A[1] + dy * e, 0, A[0] + dx * f, A[1] + dy * f, 0, w, s.white, c, SHINE); } /* a finger that shows the way */ const e = (t * 0.45) % 1, q = Math.min(1, e * 1.35), X = mix(A[0], B[0], q), Y = mix(A[1], B[1], q); G.flat(s.ring, X, Y, 26 * m, 26 * m, 0, gold(e > 0.9 ? (1 - e) * 10 : 1), SHINE); }
+    if (g.pt) { const [x, y, r] = g.pt, R = Math.max(r || 2, 15 * m) * (1 + 0.06 * Math.sin(t * 5)); G.flat(s.ring, x, y, R * 2.2, R * 2.2, 0, gold(p), SHINE); const z = 2 + (10 + 6 * Math.abs(Math.sin(t * 3))) * m, k = 9 * m; const Y = y * 0.8 - z * 0.6; void Y; for (const [w, c] of [[8 * m, rgba(0.02, 0.03, 0.07, 0.7)], [4.4 * m, gold(1)]]) { const lift = R * 0.9; G.line(x - k, y - lift, z + k * 1.1, x, y - lift, z, w, s.white, c, SHINE); G.line(x + k, y - lift, z + k * 1.1, x, y - lift, z, w, s.white, c, SHINE); } }
+  }
+}
