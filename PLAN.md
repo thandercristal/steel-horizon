@@ -176,3 +176,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - `signs.js`: arrows along the way of marching groups, red ring and arrows for the group in black, strength bars above lines (the lower of nerve and stamina), gold guide of the lesson, marked circle of the goal.
 - `box.js`: sandbox for both cities (replaces NIGHTS.sandbox and NIGHTS_TA.t_box). Goals: hold, shops or road, black or clear, home. Best results in `o.best['g:city:goal']`.
 - Tests: learn.py and plan.py (paris | tlv). Plain shirts are still not published.
+
+## Build 65: v3.6 Arrest teams (Boulevard)
+- Every line has its own arrest team of 7 (`u.host`, `L.team`, `post`, `ready`, `booked`, `escorts` in night.js) right behind it, plus the 2 free teams at the base. After a grab two men walk the prisoner to the base; a team with fewer than 3 men left is not ready. Orange mark on the ground = ready (signs.js).
+- Not built, only suggested: longer warning of groups in black, no group in the first mission, shop shutters, camera team that marks people, gas preview.
