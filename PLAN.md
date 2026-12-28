@@ -190,7 +190,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - raid.js: Charge and then a tap on a group sends the line in (`raid`, `dRaid`, `dRaidTeam`, `endRaid`), up to 6 arrested at once. `soaked`: after about 2 to 4 s in the jet somebody gives up for good. `beaten`: an attack that loses 45% of its people, or 3 or more in one raid, counts; two of those end the group. `avoid`: calm people keep away from an active group.
 - Surround refuses in a dense crowd. Tank lasts about 77 s (was 32). Lesson has two more steps. Test: tests/raid.py.
 
-## Build 68 and 69: v4.0 Campaign (Boulevard)
+## Build 68 to 70: v4.0 Campaign (Boulevard)
 (The player does not want to know the levels in advance: no level names or descriptions in messages, commits or here.)
 - campaign.js: `LEVELS` (go(c,k,st) returns a Night spec; `st.fin(win, stars, why)`), `direct` (the director: picks a twist every 40 to 60 s, helps when the player is losing), `PERKS`, `campSpec`. campui.js: level list, upgrades, results. capital.js: third place, `Capital` (city kind `cap`), `groundCap`, `Fort` (Night with doors and barriers).
 - `o.camp` {at, stars, perks, offer, fail}; `o.play` = level to open after the page reloads for another city. After two lost tries a level gives one more line, after four two.
