@@ -195,3 +195,4 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - campaign.js: `LEVELS` (go(c,k,st) returns a Night spec; `st.fin(win, stars, why)`), `direct` (the director: picks a twist every 40 to 60 s, helps when the player is losing), `PERKS`, `campSpec`. campui.js: level list, upgrades, results. capital.js: third place, `Capital` (city kind `cap`), `groundCap`, `Fort` (Night with doors and barriers).
 - `o.camp` {at, stars, perks, offer, fail}; `o.play` = level to open after the page reloads for another city. After two lost tries a level gives one more line, after four two.
 - Test: tests/campfuzz.py seconds (whole way through the pages), tests/camp.py level seconds (pictures), camp.mjs level idle|bot|log times (balance).
+- Build 71: level 1 made fair: `spec.glass` (slower windows, early warning), `spec.guard` (how far a line protects shops), `spec.crew` (they stay together at one shop).
