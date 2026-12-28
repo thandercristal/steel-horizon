@@ -196,3 +196,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - `o.camp` {at, stars, perks, offer, fail}; `o.play` = level to open after the page reloads for another city. After two lost tries a level gives one more line, after four two.
 - Test: tests/campfuzz.py seconds (whole way through the pages), tests/camp.py level seconds (pictures), camp.mjs level idle|bot|log times (balance).
 - Build 71 (easier level 1) was taken back at his request. Build 72 = 70 with 7 lines instead of 5 in level 1.
+
+## Build 73: v4.1 Arrest teams (Boulevard)
+- grab.js: `squad` (two rows, everyone has a place), `pair` (two men hold him, one on each arm), `cover` (small shields towards the crowd), `dGrab`, `escorts`. People of one team no longer pass through each other (`pass` holds the team number). A held person stands right next to the one who holds him (crowd.js, S.HELD). New poses mini, mrun, holdr, holdl, held in people.js.
+- Test: tests/arrest.py paris|tlv (film strip), ar.mjs (turning, overlapping, distance of the suspect).
