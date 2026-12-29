@@ -43,3 +43,5 @@
 @media (orientation:portrait){.clist{grid-template-columns:repeat(3,1fr);flex:none}.pk{grid-template-columns:1fr}#app .campb{top:auto;position:static;width:100%}}
 .brief .gl{color:#ffd890;font-weight:500}.brief .plate small{margin-top:4px}
 #app .perk h2{display:block;margin-top:4px;flex:none}
+.brief .nw b{background:#e9b660;color:#191205;font-size:13px;padding:1px 7px 2px;border-radius:2px;margin-right:5px}.hlab{position:absolute;left:0;top:0;pointer-events:none;background:#e9b660;color:#191205;font:700 16px/1 'Barlow Condensed',sans-serif;padding:5px 9px 6px;border-radius:3px;white-space:nowrap;will-change:transform}.hlab.in{background:#dfe6f7}
+@media (orientation:landscape){#app .bbar.tight{gap:4px;width:min(780px,calc(100vw - 20px));max-width:calc(100vw - var(--sl,0px) - var(--sr,0px) - 12px)}#app .bbar.tight .tool{min-width:0;width:auto;flex:1 1 0;padding-left:2px;padding-right:2px}#app .bbar.tight .tool span{font-size:12.5px;letter-spacing:-.1px}#app .bbar.tight .uname{min-width:0;width:78px;padding-left:9px;padding-right:4px}}

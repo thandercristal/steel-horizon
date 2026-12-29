@@ -200,3 +200,9 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 ## Build 73: v4.1 Arrest teams (Boulevard)
 - grab.js: `squad` (two rows, everyone has a place), `pair` (two men hold him, one on each arm), `cover` (small shields towards the crowd), `dGrab`, `escorts`. People of one team no longer pass through each other (`pass` holds the team number). A held person stands right next to the one who holds him (crowd.js, S.HELD). New poses mini, mrun, holdr, holdl, held in people.js.
 - Test: tests/arrest.py paris|tlv (film strip), ar.mjs (turning, overlapping, distance of the suspect).
+
+## Build 74: v4.2 Hunt and Square (Boulevard)
+- hunt.js: `settling` (5 s still: a third less loss of nerve and energy, half as many injuries from throwing), `square` (6.8 m, shields on four sides, four walls in `sqWalls`, arrest team in the middle, guards shops only within 9 m), `hunt` (huntWay: 3 = groups of three from `trios`, 1 = `raid`). Groups of three catch 0 to 4, about 1.3 on average.
+- Charge no longer starts a raid, that is Hunt now. Sound `scream`. Pose `lock` (kneeling behind the shield).
+- Thrown things cost a line about a third less nerve everywhere.
+- Campaign: tools and buttons unlock step by step (`tools`, `lock`, `nw` = the line "New" in the briefing), `black1` / `blackN` / `bsize` limit the groups in black. Checked with camp.mjs: doing nothing loses, a simple player wins about half or more.

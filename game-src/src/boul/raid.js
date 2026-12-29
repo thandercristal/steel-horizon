@@ -10,7 +10,7 @@ export const RAID = {
     const C = this.crowd; if (!u || u.k !== 'line' || !u.A || !u.B || u.ring || u.order === 'rest' || u.order === 'carry') return { err: 'This line can’t go in right now' }; if (u.raid) return { err: u.name + ' is already in there' }; if (u.nerve < 0.34) return { err: u.name + ' is worn out. Send it back to rest and take another line' }; if (!u.formed && !u.ch) return { err: 'Wait until the line stands' }; const b = this.blocAt(x, y); if (b) { x = b.x; y = b.y; }
     const A = u.ch ? u.ch.A : u.A, B = u.ch ? u.ch.B : u.B, cx = (u.A[0] + u.B[0]) / 2, cy = (u.A[1] + u.B[1]) / 2, d = hyp(x - cx, y - cy); if (d > 55) return { err: 'Too far away for ' + u.name + '. Take a line that is closer' };
     const T = this.units.filter(q => this.ready(q) && hyp(q.x - cx, q.y - cy) < 45).sort((p, q) => (q.host === u) - (p.host === u) || hyp(p.x - cx, p.y - cy) - hyp(q.x - cx, q.y - cy)).slice(0, 3); if (!T.length) return { err: 'No arrest team is ready near this line' };
-    const r = u.raid = { u, b, x, y, ph: 0, t: 0, A: A.slice(), B: B.slice(), nx: u.nx, ny: u.ny, cx, cy, dx: u.nx, dy: u.ny, w: hyp(u.B[0] - u.A[0], u.B[1] - u.A[1]) / 2, trail: [], T, f: C.field([[x, y]], 8), got: 0, prey: [] }; u.ch = null; u.gap = 0; u.order = 'raid'; u.formed = true; u.stam = Math.max(0, u.stam - 0.1);
+    const r = u.raid = { u, b, x, y, ph: 0, t: 0, A: A.slice(), B: B.slice(), nx: u.nx, ny: u.ny, cx, cy, dx: u.nx, dy: u.ny, w: hyp(u.B[0] - u.A[0], u.B[1] - u.A[1]) / 2, trail: [], T, f: C.field([[x, y]], 8), got: 0, prey: [] }; u.ch = null; r.sq = u.sq; u.sq = false; u.gap = 0; u.order = 'raid'; this.sfx('scream', cx, cy); u.formed = true; u.stam = Math.max(0, u.stam - 0.1);
     { const L = Math.min(r.w, WIDE); u.A = [cx - r.dy * -L, cy + r.dx * -L]; u.B = [cx - r.dy * L, cy + r.dx * L]; this.slots(u); } T.forEach((q, k) => { q.order = 'raid'; q.raid = r; q.rk = k; }); this.sfx('charge', cx, cy); return { units: [u] };
   },
   dRaid(u, dt) {
@@ -38,7 +38,7 @@ export const RAID = {
   endRaid(u, broke) {
     const C = this.crowd, r = u.raid; if (!r) return; u.raid = null; C.drop(r.f); let n = 0; for (const p of r.prey) if (!p.got && C.on[p.i]) C.mark[p.i] = 0;
     for (const q of r.T) { q.raid = null; q.order = 'rest'; const L = r.prey.filter(p => p.got && p.q === q && C.on[p.i]); if (broke) { for (const p of L) { C.st[p.i] = S.FLEE; C.t[p.i] = 5; C.mark[p.i] = 0; } continue; } if (!L.length) continue; n += L.length; for (const p of L) this.booked(p.i, L.length > 1 || r.got > 1); if (q.men.length < 2 || !q.host) { for (const p of L) C.gone(p.i); continue; } const a = q.men[0], c = q.men[1]; q.men = q.men.slice(2); L.forEach((p, k) => { C.ref[p.i] = k % 2 ? c : a; }); q.esc.push({ i: L[0].i, m: [a, c], more: L.slice(1).map(p => p.i) }); }
-    if (broke) return; u.A = r.A; u.B = r.B; u.nx = r.nx; u.ny = r.ny; u.order = 'hold'; this.slots(u); const b = r.b; if (b && n >= 3) this.beaten(b); this.say(n ? `${u.name} is back with ${n} arrested` : u.name + ' is back. They got away', (u.A[0] + u.B[0]) / 2, (u.A[1] + u.B[1]) / 2, { lv: 1 });
+    if (broke) return; u.A = r.A; u.B = r.B; u.nx = r.nx; u.ny = r.ny; u.order = 'hold'; if (r.sq) { u.sq = true; u.formed = false; } this.slots(u); const b = r.b; if (b && n >= 3) this.beaten(b); this.say(n ? `${u.name} is back with ${n} arrested` : u.name + ' is back. They got away', (u.A[0] + u.B[0]) / 2, (u.A[1] + u.B[1]) / 2, { lv: 1 });
   },
   // an attack that was broken counts for good: twice and the group is finished
   beaten(b) {
