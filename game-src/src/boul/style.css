@@ -50,3 +50,11 @@
 
 .ways .bcomp{opacity:.4}.hlab.way{z-index:1}.ways .btop,.ways .bright,.ways .bbar,.ways .balerts{z-index:2}
 .ways{isolation:isolate}.ways .brief,.ways .bhint{z-index:3}
+
+/* on a computer: everything grows with the window, and every button shows its key */
+.pc .btop,.pc .bright,.pc .bbar,.pc .balerts,.pc .bhint,.pc .bman,.pc .bcomp,.pc .brief,.pc .btut,.pc .bmenu,.pc .bsheet>*,.pc .vgo,.pc .bload{zoom:var(--ui,1)}
+.pc .bbar,#app.pc .bbar.tight{max-width:calc((100vw - 24px)/var(--ui,1))}.pc .bsheet .inner,.pc .end .paper{max-height:calc(94vh/var(--ui,1))}.pc .hlab{font-size:calc(16px*var(--ui,1))}
+.pc .bcv{cursor:grab}.pc .bcv:active{cursor:grabbing}#app.pc button{cursor:pointer}#app.pc .tool:hover,#app.pc .btn:hover,#app.pc .rb:hover,#app.pc .ncard:hover,#app.pc .pick button:hover,#app.pc .campb:hover,#app.pc .goals button:hover,#app.pc .cities button:hover{filter:brightness(1.18)}#app.pc button:focus{outline:none}#app.pc button:focus-visible{outline:2px solid #ffd890;outline-offset:2px}
+.pc .tool[data-n]:before{content:attr(data-n);position:absolute;left:6px;top:4px;font:600 13px/1 'Barlow Condensed',sans-serif;opacity:.62}.pc .tool.wide[data-n]:before{left:auto;right:7px}
+.pc .bmenu .nights,.pc .bmenu .mrow{max-width:1240px}.ktab{display:grid;grid-template-columns:auto 1fr;gap:7px 20px;font-size:16px}.ktab b{color:#ffd890;font-weight:500}
+.code{font:800 28px/1 'Barlow Condensed',sans-serif;letter-spacing:.06em;color:#ffd890;-webkit-user-select:text;user-select:text}#app .codein{flex:1;min-width:0;height:44px;padding:0 14px;border:0;border-radius:3px;background:#f3ecd8;color:#171c2c;font:600 20px/1 'Barlow Condensed',sans-serif;letter-spacing:.04em;text-transform:uppercase;-webkit-user-select:text;user-select:text}#app .codein::placeholder{text-transform:none;letter-spacing:0;color:#6b6a62}.note.bad{color:#ff9a80;opacity:1}

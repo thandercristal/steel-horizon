@@ -220,3 +220,8 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 ## Build 78: v4.6 Barriers (Boulevard)
 - kaplan.js: a drawn row is split into pieces of 2 or 3 barriers (`addRow`), each with `off` (how far it was pushed), `hp`, `down`. The crowd pushes from either side (crowd.js `side`). `helper`: the line that stands within 6 m behind, it holds, pushes back and lifts fallen ones (3.4 s, needs room). `stepUp`: men of the first row walk to the barrier. Fallen ones with nobody near go away after 100 s (60% back). Model `fenceL`.
 - Test: tests/bar.mjs 1|4|1L|4L|1F times, tests/bar.py (pictures).
+
+## Build 79: v5.0 Also on PC (Boulevard)
+- pc.js: `PC` (mouse and no Android shell), keys, `pcMove`, `escape`, `say` (Tap -> Click), `--ui` (size of the buttons by window), 60 pictures a second, sharpness "Highest". app.js `bind`: right button moves the map, also while the left one draws; the wheel zooms to the mouse.
+- `toCode` / `fromCode`: the campaign as 12 letters and digits (at, stars, perks, open offer, check sum). `PK` only grows at the end.
+- Played in the browser at https://thandercristal.github.io/steel-horizon/ once GitHub Pages is on (branch main, folder root). Tests: tests/pc.py [w h], tests/ph.py.
