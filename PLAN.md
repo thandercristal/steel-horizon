@@ -206,3 +206,6 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - Charge no longer starts a raid, that is Hunt now. Sound `scream`. Pose `lock` (kneeling behind the shield).
 - Thrown things cost a line about a third less nerve everywhere.
 - Campaign: tools and buttons unlock step by step (`tools`, `lock`, `nw` = the line "New" in the briefing), `black1` / `blackN` / `bsize` limit the groups in black. Checked with camp.mjs: doing nothing loses, a simple player wins about half or more.
+
+## Build 75: v4.3 Clear the road (Boulevard, one campaign level)
+- `convoy(n, c, to)`: the road has four parts (`vip.parts`, red from 20 people, green below 10), the cars wait for the player (`vip.run`) and stop before a red part. `giveUp`: people on the road leave when officers stand next to them. Clear parts nobody watches fill up again. app.js `roadTags`: labels and the button "Send the cars". Test: tests/l4.mjs none|Gg|LRG|VLRG times.
