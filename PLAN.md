@@ -209,3 +209,6 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 
 ## Build 75: v4.3 Clear the road (Boulevard, one campaign level)
 - `convoy(n, c, to)`: the road has four parts (`vip.parts`, red from 20 people, green below 10), the cars wait for the player (`vip.run`) and stop before a red part. `giveUp`: people on the road leave when officers stand next to them. Clear parts nobody watches fill up again. app.js `roadTags`: labels and the button "Send the cars". Test: tests/l4.mjs none|Gg|LRG|VLRG times.
+
+## Build 76: v4.4 Ways down (Boulevard)
+- ways.js: `ways(N)` (spec `ways: 1`): five ways down to the highway, open or closed, found by a flood over the street cells with lines, barriers and vans as walls. `drawWays` (outline of the highway, arrows), app.js `wayTags` (labels). `onRoad` / `drawRoad`: a red ring on everybody on the lanes, on all Tel Aviv evenings. Test: tests/ways.mjs (which lines close what).

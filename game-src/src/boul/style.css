@@ -47,3 +47,6 @@
 @media (orientation:landscape){#app .bbar.tight{gap:4px;width:min(780px,calc(100vw - 20px));max-width:calc(100vw - var(--sl,0px) - var(--sr,0px) - 12px)}#app .bbar.tight .tool{min-width:0;width:auto;flex:1 1 0;padding-left:2px;padding-right:2px}#app .bbar.tight .tool span{font-size:12.5px;letter-spacing:-.1px}#app .bbar.tight .uname{min-width:0;width:78px;padding-left:9px;padding-right:4px}}
 .hlab.road{background:#c5392d;color:#fff;font-size:15px;padding:4px 8px 5px}.hlab.road.ok{background:#2f9455}#app .vgo{position:absolute;right:calc(12px + var(--sr));bottom:92px;min-width:104px}
 #app .vgo.quiet{background:#c5392d;color:#fff}
+
+.ways .bcomp{opacity:.4}.hlab.way{z-index:1}.ways .btop,.ways .bright,.ways .bbar,.ways .balerts{z-index:2}
+.ways{isolation:isolate}.ways .brief,.ways .bhint{z-index:3}
