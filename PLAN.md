@@ -216,3 +216,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 ## Build 77: v4.5 Crowds that move (Boulevard)
 - crowd.js `move`: people who want different ways slip past each other on the right (`by`: half the body width, never slower than 62%), also past those who sit, help or watch. `stk`: whoever got nowhere for 2 s squeezes through, not near police (`cop`), so lines hold as before. Way home: `costH`, around a crowd instead of through it.
 - Campaign: one level counts people above the wall only from 10 m behind it, one level has a smaller crowd, because the crowds now arrive. Test: tests/jam.mjs level home(0|1) times (share of people who stand still though they want to walk), camp.mjs.
+
+## Build 78: v4.6 Barriers (Boulevard)
+- kaplan.js: a drawn row is split into pieces of 2 or 3 barriers (`addRow`), each with `off` (how far it was pushed), `hp`, `down`. The crowd pushes from either side (crowd.js `side`). `helper`: the line that stands within 6 m behind, it holds, pushes back and lifts fallen ones (3.4 s, needs room). `stepUp`: men of the first row walk to the barrier. Fallen ones with nobody near go away after 100 s (60% back). Model `fenceL`.
+- Test: tests/bar.mjs 1|4|1L|4L|1F times, tests/bar.py (pictures).

@@ -77,4 +77,4 @@ export class Fort extends Night {
   turnAway(g) { const C = this.crowd, s = Math.max(0, g.s - g.lag); C.along(g, s); const x = C.rx, y = C.ry; let near = false; for (const L of this.wl) { const q = clamp((x - L.x) * L.dx + (y - L.y) * L.dy, 0, L.l); if (hyp(L.x + L.dx * q - x, L.y + L.dy * q - y) < 17) near = true; } g.blockT = 0; if (!near) return; const old = []; for (let i = 0; i < g.route.length && g.cum[i] < s; i++) old.push(g.route[i]); old.push([x, y]); C.setRoute(g, old); g.s = g.cum[g.cum.length - 1]; g.state = 'stay'; g.stayT = 1e9; g.spread = Math.max(9, Math.sqrt(g.alive) * 0.55); g.up2 = 10 + R0() * 14; C.feel(x, y, 26, 0.05, 0); }
   result() { const r = super.result(); r.inside = this.inside; return r; }
 }
-for (const k of ['fence', 'rowAt', 'unfence', 'showFences', 'dRows', 'setWalls', 'duty', 'barriers']) Fort.prototype[k] = Kaplan.prototype[k];
+for (const k of ['fence', 'addRow', 'at2', 'helper', 'stepUp', 'rowAt', 'unfence', 'showFences', 'dRows', 'setWalls', 'duty', 'barriers']) Fort.prototype[k] = Kaplan.prototype[k];
