@@ -212,3 +212,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 
 ## Build 76: v4.4 Ways down (Boulevard)
 - ways.js: `ways(N)` (spec `ways: 1`): five ways down to the highway, open or closed, found by a flood over the street cells with lines, barriers and vans as walls. `drawWays` (outline of the highway, arrows), app.js `wayTags` (labels). `onRoad` / `drawRoad`: a red ring on everybody on the lanes, on all Tel Aviv evenings. Test: tests/ways.mjs (which lines close what).
+
+## Build 77: v4.5 Crowds that move (Boulevard)
+- crowd.js `move`: people who want different ways slip past each other on the right (`by`: half the body width, never slower than 62%), also past those who sit, help or watch. `stk`: whoever got nowhere for 2 s squeezes through, not near police (`cop`), so lines hold as before. Way home: `costH`, around a crowd instead of through it.
+- Campaign: one level counts people above the wall only from 10 m behind it, one level has a smaller crowd, because the crowds now arrive. Test: tests/jam.mjs level home(0|1) times (share of people who stand still though they want to walk), camp.mjs.
