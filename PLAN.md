@@ -237,3 +237,9 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - `spec.sly` (0 to 1) is how clever the crowd is. Campaign levels rise from 0.3 to 0.9, sandbox and endless have 1.
 - A blocked march waits 38 s (was 11) before it turns into another street.
 - Tests: `spill.mjs`, `spillpic.py`. Method names in the mixins must be unique: `follow` is the water cannon.
+
+## Build 82: Port Sorel, part 1 (Boulevard, Sandbox only)
+- `sorel.js`: the town. One field (`shape`, a value for each square metre) says where people can walk; fences and rails follow its edge (`edgesOf`). Houses only stand next to a street or lane. `path(a, b, not)` finds a way around closed places. `tilesSO`, `groundSO`, `mesh` make the picture. Red and blue together in the ground mask is water (shader in `gl.js`).
+- `port.js`: `Port` (night), the drawbridge (`bridge()`, up at most 150 s, then 120 s wait, only when nobody is on it), `reroute` for groups that are blocked, light of the lighthouse, drawing of the bridge.
+- Part 2, agreed but not built: rioters take the control house and the bridge drops, a ship has to pass, ferry passengers, a football match to protect, endless mode here.
+- Tests: `port.mjs` (without pictures), `port.py` (pictures).
