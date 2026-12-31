@@ -243,3 +243,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - `port.js`: `Port` (night), the drawbridge (`bridge()`, up at most 150 s, then 120 s wait, only when nobody is on it), `reroute` for groups that are blocked, light of the lighthouse, drawing of the bridge.
 - Part 2, agreed but not built: rioters take the control house and the bridge drops, a ship has to pass, ferry passengers, a football match to protect, endless mode here.
 - Tests: `port.mjs` (without pictures), `port.py` (pictures).
+
+## Build 83: night water
+- `sea()` in `gl.js`: dark, long flat ripples; water pixels skip the rest of the ground shader (map draws 3 to 17 % faster than in 82). `streaks()` in `port.js`: lamp streaks on the water.
+- Measured, offered, not built: skip fences, rocks and other small parts when zoomed far out (28k of 46k triangles), draw only visible houses in the mirror picture (all maps).
