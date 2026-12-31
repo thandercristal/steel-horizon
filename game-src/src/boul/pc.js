@@ -38,6 +38,7 @@ export function pcUI(App, { el, tap }) {
         if (c === 'Space' || c === 'KeyP') { e.preventDefault(); if (!this.N || this.N.over) return; if (!this.paused) this.pause(); else if (this.sheetE) this.escape(); return; }
         if (c === 'Escape') { e.preventDefault(); return this.escape(); } if (c === 'KeyF') return this.full();
         if (c === 'Enter' || c === 'NumpadEnter') { e.preventDefault(); const p = this.sheetE || this.root.querySelector('.brief') || this.eB, b = p && p.querySelector('.btn.go, .tool.go'); if (b) b.click(); return; }
+        if (this.sheetE && /^Digit[1-3]$/.test(c)) { const q = this.sheetE.querySelectorAll('.pk .ncard:not(.shut)')[+c[5] - 1]; if (q) q.click(); return; }
         if (!play) return; const n = c.startsWith('Digit') || /^Numpad\d$/.test(c) ? (+c.slice(-1) + 9) % 10 : c === 'Minus' ? 10 : c === 'Equal' ? 11 : -1; if (n >= 0) { const b = this.eB.querySelectorAll('.tool')[n]; if (b) b.click(); return; }
         const R = this.hud.querySelectorAll('.bright .rb'); if (c === 'KeyX' && !this.planning) R[0].click(); if (c === 'KeyM') R[1].click();
       });

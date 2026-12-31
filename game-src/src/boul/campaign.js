@@ -95,3 +95,5 @@ export function campSpec(i, c, size, perks = {}) {
   const sp = L.go(c, k, st), tick = sp.tick, tw = sp.tw; Object.assign(sp, { id: 'c:' + i, name: L.n, len: 1e9, endless: true, k, goal: st, tick(n) { N1 = n; if (st.res) return; st.t++; tick(n); if (st.res) return; if (n.trust < 6) return st.fin(0, 0, 'The city has lost its trust in the police'); direct(n, st, tw); } });
   for (const q in perks) if (PERKS[q]) for (let j = 0; j < perks[q]; j++) PERKS[q][4](sp); return sp;
 }
+
+export { march, up, side, direct, heat, SIDE, ENTRY, FROM, P0, T0, C0, pick, rnd, mixUp, N };

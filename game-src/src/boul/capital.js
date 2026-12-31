@@ -59,6 +59,7 @@ export function groundCap(C, size, cv) {
 export class Fort extends Night {
   staff() { this.fences = []; this.rows = []; this.claim = new Set(); this.fenceLeft = this.spec.fence ?? 0; this.inside = 0; this.heli.on = this.spec.heli ? 1 : 0; super.staff(); this.doorF = this.crowd.field(this.city.shops.map(s => [s.x + s.nx * 2, s.y + s.ny * 2]), 0); }
   late1() { return this.spec.rough ?? 0.6; }
+  hill(x, y) { return y < WALL - 2 && y > 60; }
   come(L) { const C = this.crowd, f = this.kf || (this.kf = C.field([[230, 285]], 0)); let s = 0; for (const [A, B] of L) { const d = hyp(B[0] - A[0], B[1] - A[1]) || 1; C.way(f, (A[0] + B[0]) / 2, (A[1] + B[1]) / 2); s += -(B[1] - A[1]) / d * C.ox + (B[0] - A[0]) / d * C.oy; } return s >= 0 ? 1 : -1; }
   say(t, x, y, o) { if (/smashing a/.test(t)) t = 'They broke a door open'; else if (/attacking the shops/.test(t)) t = 'The group in black is attacking the doors'; return super.say(t, x, y, o); }
   update(dt = 1 / 15) { if (this.over) return; super.update(dt); if (this.rows.length) this.dRows(dt); }

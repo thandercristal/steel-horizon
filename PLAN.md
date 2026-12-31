@@ -225,3 +225,8 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - pc.js: `PC` (mouse and no Android shell), keys, `pcMove`, `escape`, `say` (Tap -> Click), `--ui` (size of the buttons by window), 60 pictures a second, sharpness "Highest". app.js `bind`: right button moves the map, also while the left one draws; the wheel zooms to the mouse.
 - `toCode` / `fromCode`: the campaign as 12 letters and digits (at, stars, perks, open offer, check sum). `PK` only grows at the end.
 - Played in the browser at https://thandercristal.github.io/steel-horizon/ once GitHub Pages is on (branch main, folder root). Tests: tests/pc.py [w h], tests/ph.py.
+
+## Build 80: v5.1 Endless (Boulevard)
+- endless.js / endui.js: waves in `paris` (8 of the 21 marked shops around the square), `tlv` (marked junction and the Ayalon, 2:00), `cap` (100 inside). `HARD`: how angry per city, `KIND`: what a wave can be, every 5th is a big one, `PICKS`: upgrades after each wave. Best in `o.best['e:'+city]`. Play key `e:<city>`.
+- behind.js: in a charge only the front row runs, the others stay (`stays`, a second wall). `dBehind`: the line's own arrest team takes those who got past, others who are alone go back through the line.
+- Tests: tests/end.mjs <city> idle|bot|good <times>, tests/end.py <city> [pc]. Do not run long rounds of these again: one round is enough.
