@@ -247,3 +247,7 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 ## Build 83: night water
 - `sea()` in `gl.js`: dark, long flat ripples; water pixels skip the rest of the ground shader (map draws 3 to 17 % faster than in 82). `streaks()` in `port.js`: lamp streaks on the water.
 - Measured, offered, not built: skip fences, rocks and other small parts when zoomed far out (28k of 46k triangles), draw only visible houses in the mirror picture (all maps).
+
+## Build 84: lighter graphics (Boulevard, all maps)
+- Ground shader looks up only the materials that lie under a pixel. The mirror picture leaves out houses that cannot be seen in it. Port Sorel: below 5.2 pixels a metre fences are a painted line and small rocks are left out (`lod`, `far`).
+- Measured with `cmp.py` (software drawing, 1.6 times sharpness): Paris 4 to 20 %, Tel Aviv 7 to 17 %, capital 11 to 23 %, Port Sorel 3 to 10 % less time. The first three look the same, pixel by pixel (difference below 10 of 255).
