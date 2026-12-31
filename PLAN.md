@@ -230,3 +230,10 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 - endless.js / endui.js: waves in `paris` (8 of the 21 marked shops around the square), `tlv` (marked junction and the Ayalon, 2:00), `cap` (100 inside). `HARD`: how angry per city, `KIND`: what a wave can be, every 5th is a big one, `PICKS`: upgrades after each wave. Best in `o.best['e:'+city]`. Play key `e:<city>`.
 - behind.js: in a charge only the front row runs, the others stay (`stays`, a second wall). `dBehind`: the line's own arrest team takes those who got past, others who are alone go back through the line.
 - Tests: tests/end.mjs <city> idle|bot|good <times>, tests/end.py <city> [pc]. Do not run long rounds of these again: one round is enough.
+
+## Build 81: new crowd (Boulevard)
+- `spill.js`: twice a second. Lines side by side are one front with bins of 3 m; blocked groups and rioters take places where it is emptier (`fill`, `C.gm` 1). Scouts (`gm` 2, at most 18) walk to the ends of a front; an end is open if people can pass 3.6 m from the last officer (`openEnd`); then others run through (`gm` 3) and become a group of their own.
+- Groups of 8 to 25 walk around the block (`around`, only if `trace` finds a way without a line). Rioters push in waves (`waves`). A charge frightens people up to 15 m away (`fright`).
+- `spec.sly` (0 to 1) is how clever the crowd is. Campaign levels rise from 0.3 to 0.9, sandbox and endless have 1.
+- A blocked march waits 38 s (was 11) before it turns into another street.
+- Tests: `spill.mjs`, `spillpic.py`. Method names in the mixins must be unique: `follow` is the water cannon.

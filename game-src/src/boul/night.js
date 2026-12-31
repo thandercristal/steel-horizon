@@ -7,6 +7,7 @@ import { W, H, CX, CY, segDist } from './city.js';
 import { PI, clamp, mix } from './solid.js';
 import { TACTICS } from './tactics.js';
 import { BEHIND } from './behind.js';
+import { SPILL } from './spill.js';
 const R = Math.random, rnd = (a, b) => a + R() * (b - a), pick = a => a[R() * a.length | 0], hyp = Math.hypot;
 export const DT = 1 / 15, SQUAD = 40, REACH = 20.5; // officers in a line, and how many metres they can close shoulder to shoulder
 const STRIPE = [0xd6bf3c, 0xe4e6ea, 0x5c9ade, 0xe07a3a, 0x7cc06a, 0xd6bf3c, 0xe4e6ea, 0x5c9ade, 0xe07a3a, 0x7cc06a, 0xd6bf3c];
@@ -52,9 +53,9 @@ export class Night {
   // ---------- what an angry person goes for ----------
   targetFor(i, x, y) {
     const C = this.crowd, role = C.role[i], o = this.tmpT || (this.tmpT = {}); o.press = 0; o.f = null; o.r = 1.2; if (this.build && C.tp[i] < (role === 1 ? 0.75 : 0.42)) { const b = this.build; if (hyp(b.x - x, b.y - y) < 60) { const t = (C.tp[i] * 37.7) % 1; o.k = 'bar'; o.x = mix(b.A[0], b.B[0], t); o.y = mix(b.A[1], b.B[1], t); o.o = b; o.f = b.f; o.r = 1.8; return o; } }
-    const bk = C.bl[i] ? this.blocs[C.bl[i] - 1] : null; let best = null, bd = 95; for (const u of this.units) { if (u.k !== 'line' && u.k !== 'snatch') continue; if (u.order === 'rest' && u.k === 'snatch') continue; let d; if (u.A && u.order !== 'rest' && !u.sq) d = segDist(x, y, u.A, u.B); else d = hyp(u.x - x, u.y - y) + (u.order === 'rest' ? 30 : 0); if (d < bd) { bd = d; best = u; } }
+    const bk = C.bl[i] ? this.blocs[C.bl[i] - 1] : null; let best = null, bd = 95; const own = C.gm[i] === 1 ? this.units[C.gu[i]] : null; if (own && own.A && own.formed && own.order !== 'rest' && !own.sq) { best = own; bd = segDist(x, y, own.A, own.B); } else for (const u of this.units) { if (u.k !== 'line' && u.k !== 'snatch') continue; if (u.order === 'rest' && u.k === 'snatch') continue; let d; if (u.A && u.order !== 'rest' && !u.sq) d = segDist(x, y, u.A, u.B); else d = hyp(u.x - x, u.y - y) + (u.order === 'rest' ? 30 : 0); if (d < bd) { bd = d; best = u; } }
     if (role === 1 && !this.ta && (bk ? !!bk.shop : C.tp[i] < 0.62) && bd > 13) { const r = C.ref[i], L = this.city.shops; let s = r >= 0 && r < L.length && L[r].hp > 0 ? L[r] : null; if (!s && C.cool[i] <= 0) { let m = this.core ? 95 : 46; for (let k = 0; k < L.length; k++) { const q = L[k]; if (q.hp <= 0 || this.core && !q.core) continue; const d = hyp(q.x - x, q.y - y) + q.w * 5 + (q.shut || 0) * 14; if (d < m && !this.guarded(q.x, q.y)) { m = d; s = q; C.ref[i] = k; } } if (s) s.w++; else C.cool[i] = 2; } if (s) { o.k = 'shop'; const t = clamp(C.tp[i] / (bk ? 1 : 0.62) - 0.5, -0.5, 0.5); o.x = s.x - s.ny * t * s.l * 0.7 + s.nx * 0.9; o.y = s.y + s.nx * t * s.l * 0.7 + s.ny * 0.9; o.o = s; o.r = 0.8; return o; } }
-    if (!best) return null; const u = best; o.k = 'pol'; o.u = u; if (u.A && u.order !== 'rest' && !u.sq) { const dx = u.B[0] - u.A[0], dy = u.B[1] - u.A[1], t = clamp(((x - u.A[0]) * dx + (y - u.A[1]) * dy) / (dx * dx + dy * dy || 1), 0.04, 0.96); o.x = u.A[0] + dx * t; o.y = u.A[1] + dy * t; o.press = u.rush > 0 && C.tp[i] < 0.8 ? 1 : 0; } else { o.x = u.x; o.y = u.y; } if (!u.tf) { u.tf = C.field([[u.x, u.y]], 5); } o.f = u.tf; return o;
+    if (!best || C.thru[i] > 0) return null; const u = best; o.k = 'pol'; o.u = u; if (u.A && u.order !== 'rest' && !u.sq) { const dx = u.B[0] - u.A[0], dy = u.B[1] - u.A[1]; let t = clamp(((x - u.A[0]) * dx + (y - u.A[1]) * dy) / (dx * dx + dy * dy || 1), 0.04, 0.96); if (C.gm[i] === 1 && this.units[C.gu[i]] === u) t = clamp(C.gt[i] / (hyp(dx, dy) || 1), 0.04, 0.96); o.x = u.A[0] + dx * t; o.y = u.A[1] + dy * t; o.press = u.rush > 0 && C.tp[i] < 0.8 ? 1 : 0; } else { o.x = u.x; o.y = u.y; } if (!u.tf) { u.tf = C.field([[u.x, u.y]], 5); } o.f = u.tf; return o;
   }
   guarded(x, y) { for (const u of this.units) if (u.k === 'line' && u.order !== 'rest' && hyp(u.x - x, u.y - y) < (u.sq ? 9 : 17)) return true; return false; }
   work(i, tg, dt) {
@@ -213,4 +214,4 @@ export class Night {
   ev_shower(C) { this.rainT = 40; let k = 0; for (let i = 0; i < C.n; i++) if (C.on[i] && !C.kind[i] && C.st[i] === S.GROUP && C.anger[i] < 0.35 && R() < 0.12) { C.st[i] = S.HOME; k++; } this.say('The rain gets heavier. Some go home', undefined, undefined, { lv: 0, key: 'rain' }); }
 }
 
-Object.assign(Night.prototype, TACTICS, RAID, grab, HUNT, BEHIND);
+Object.assign(Night.prototype, TACTICS, RAID, grab, HUNT, BEHIND, SPILL);

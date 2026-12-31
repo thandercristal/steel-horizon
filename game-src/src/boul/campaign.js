@@ -92,7 +92,7 @@ export const PERKS = {
 export const offer = p => mixUp(Object.keys(PERKS).filter(k => (p[k] || 0) < PERKS[k][2])).slice(0, 3);
 export function campSpec(i, c, size, perks = {}) {
   const L = LEVELS[i], k = size, st = { id: 'camp', t: 0, k: 0, txt: '', res: null, i }; let N1 = null; st.fin = (win, stars, why = '') => { if (st.res) return; st.res = { win: !!win, stars, why }; N1.finish(); };
-  const sp = L.go(c, k, st), tick = sp.tick, tw = sp.tw; Object.assign(sp, { id: 'c:' + i, name: L.n, len: 1e9, endless: true, k, goal: st, tick(n) { N1 = n; if (st.res) return; st.t++; tick(n); if (st.res) return; if (n.trust < 6) return st.fin(0, 0, 'The city has lost its trust in the police'); direct(n, st, tw); } });
+  const sp = L.go(c, k, st), tick = sp.tick, tw = sp.tw; /* how clever the crowd is on this level: the first ones hardly look for open ends */ Object.assign(sp, { sly: [0.3, 0.35, 0.4, 0.5, 0.5, 0.6, 0.6, 0.7, 0.4, 0.6, 0.8, 0.9][i] ?? 1, id: 'c:' + i, name: L.n, len: 1e9, endless: true, k, goal: st, tick(n) { N1 = n; if (st.res) return; st.t++; tick(n); if (st.res) return; if (n.trust < 6) return st.fin(0, 0, 'The city has lost its trust in the police'); direct(n, st, tw); } });
   for (const q in perks) if (PERKS[q]) for (let j = 0; j < perks[q]; j++) PERKS[q][4](sp); return sp;
 }
 
