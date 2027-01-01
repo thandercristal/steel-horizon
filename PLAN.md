@@ -251,3 +251,12 @@ Boots for every officer (sound.js steps, app.js boots), charge returns to the dr
 ## Build 84: lighter graphics (Boulevard, all maps)
 - Ground shader looks up only the materials that lie under a pixel. The mirror picture leaves out houses that cannot be seen in it. Port Sorel: below 5.2 pixels a metre fences are a painted line and small rocks are left out (`lod`, `far`).
 - Measured with `cmp.py` (software drawing, 1.6 times sharpness): Paris 4 to 20 %, Tel Aviv 7 to 17 %, capital 11 to 23 %, Port Sorel 3 to 10 % less time. The first three look the same, pixel by pixel (difference below 10 of 255).
+
+## Build 85: Arena Nord, part 1 (Boulevard, Sandbox only)
+- New city `arena.js` (kind `are`), night and light in `match.js`. It borrows `f, town, grid, edgesOf, path, mesh` from `sorel.js`; the tools there were split out (`fields`, `big(M)`, `hedge`). Port Sorel keeps the same fingerprint.
+- Stadium with a match that is played, station with trains, brewery, beer garden, park, car park, training ground. `land` 1.5 in the field means: no houses, a rail; 3: no houses, a fence.
+- `sq()` gives points at equal distance on a rounded box: always use it for anything that goes around the stadium.
+- Goals: hold the station (`ZONE`), shops, groups in black, get everyone home.
+- Part 2 (agreed 2027-01-01, not built): two groups of fans that go after each other, and the away gate: the player decides when the away fans come out after the match, and they get angrier while they wait.
+- After that, one at a time, Sandbox first: Santa Brisa, Hochwald, Neon Bay. The drawbridge that rioters can lower belongs to Port Sorel in Sandbox too. Campaign levels for the new maps come when all maps exist.
+- Tests: `arena.mjs` (nights without pictures), `arena.py` (pictures), `arenaf.py` (phone-like, random orders), `cost.py` (drawing cost of all cities).
